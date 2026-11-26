@@ -22,6 +22,7 @@ from delivery_contracts.context import (
     Sku,
     UatScenario,
 )
+from mcp_delivery_data.structure import PROGRAM_WEEKS
 
 PERCENT = 100
 PARETO_SHARE_PCT = 80
@@ -52,14 +53,18 @@ TABLE_SPECS: tuple[tuple[str, str, bool], ...] = (
 )
 """Name, owner role and criticality of the 18 Master Data tables, in ID order."""
 
-TABLE_START_WEEKS = (1, 4)
-TABLE_DURATION_WEEKS = (2, 5)
+READY_BY_WEEK = 6
+"""In the baseline every table is Ready and every SKU Cleansed by this week: SIT completes
+in week 6, so UAT starts in week 7 (Assumption ASM-01). Story 1.6 plants the late tables."""
+
+TABLE_START_WEEKS = (1, 3)
+TABLE_DURATION_WEEKS = (2, 3)
 """Ranges (inclusive) of a table's start week and of the weeks until it is ready."""
 
 SKU_COUNT = 40
 SKU_NUMBER_RANGE = (10000, 99999)
-SKU_START_WEEKS = (1, 6)
-SKU_CLEANSING_WEEKS = (1, 3)
+SKU_START_WEEKS = (1, 4)
+SKU_CLEANSING_WEEKS = (1, 2)
 """Ranges (inclusive) of a SKU's cleansing start week and of its cleansing duration."""
 SKU_PRODUCTS = (
     "Steel bracket",
@@ -142,9 +147,10 @@ def plan_tables(rng: random.Random) -> tuple[TablePlan, ...]:
 def plan_skus(rng: random.Random) -> tuple[SkuPlan, ...]:
     """Plan the Item Master SKUs with unique seeded 5-digit IDs, sorted by ID."""
     numbers = sorted(rng.sample(range(SKU_NUMBER_RANGE[0], SKU_NUMBER_RANGE[1] + 1), SKU_COUNT))
+    combinations = [f"{product}, {variant}" for product in SKU_PRODUCTS for variant in SKU_VARIANTS]
+    descriptions = rng.sample(combinations, SKU_COUNT)
     plans: list[SkuPlan] = []
-    for number in numbers:
-        description = f"{rng.choice(SKU_PRODUCTS)}, {rng.choice(SKU_VARIANTS)}"
+    for number, description in zip(numbers, descriptions, strict=True):
         start = rng.randint(*SKU_START_WEEKS)
         cleansed = start + rng.randint(*SKU_CLEANSING_WEEKS)
         plans.append(SkuPlan(f"SKU-{number}", description, start, cleansed))
@@ -154,9 +160,9 @@ def plan_skus(rng: random.Random) -> tuple[SkuPlan, ...]:
 def plan_uat(sku_ids: Sequence[str], rng: random.Random) -> tuple[UatScenario, ...]:
     """Plan the static SKU-to-UAT map.
 
-    A seeded share of scenarios is blocked. Each blocked scenario draws its primary blocker
-    with Zipf-like weights (1/rank over a seeded SKU order), so a minority of SKUs block
-    most scenarios, plus up to two other blocking SKUs drawn evenly.
+    A fixed number of scenarios is blocked; which ones is seeded. Each blocked scenario
+    draws its primary blocker with Zipf-like weights (1/rank over a seeded SKU order), so a
+    minority of SKUs block most scenarios, plus up to two other blocking SKUs drawn evenly.
     """
     ordered = sorted(sku_ids)
     ranking = rng.sample(ordered, len(ordered))
@@ -228,6 +234,15 @@ def render_tables(
             )
         )
     return tuple(sorted(records, key=lambda table: table.table_id))
+
+
+def critical_ready_week(tables: Sequence[TablePlan], skus: Sequence[SkuPlan]) -> int | None:
+    """Return the first week in which every critical table is Ready, or ``None`` if none."""
+    for week in range(1, PROGRAM_WEEKS + 1):
+        rendered = render_tables(tables, skus, week)
+        if all(t.readiness_status is ReadinessStatus.READY for t in rendered if t.critical):
+            return week
+    return None
 
 
 def _table_readiness(plan: TablePlan, week: int) -> int:

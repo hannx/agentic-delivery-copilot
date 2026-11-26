@@ -27,6 +27,7 @@ from mcp_delivery_data.calendar import ProgramCalendar
 from mcp_delivery_data.master_data import (
     SkuPlan,
     TablePlan,
+    critical_ready_week,
     follow_up_answer,
     plan_skus,
     plan_tables,
@@ -103,7 +104,7 @@ def plan_context(
     tables = plan_tables(rng)
     skus = plan_skus(rng)
     scenarios = plan_uat(tuple(sku.sku_id for sku in skus), rng)
-    assumptions = plan_assumptions(rng)
+    assumptions = plan_assumptions(rng, critical_ready_week(tables, skus))
     dependencies = plan_dependencies(calendar, work_item_plans, milestone_plans, rng)
     roles = {person.role for person in structure.people}
     owners = {

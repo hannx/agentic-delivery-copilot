@@ -87,9 +87,16 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
     structure = build_structure(calendar, rng)
     plans = plan_work_items(structure, calendar, rng)
     milestones = plan_milestones(calendar)
-    # Context draws come after every Story 1.3 draw, so earlier output is unchanged.
+    # Context draws come after every Story 1.3 draw, so Story 1.3's random draws are unchanged.
     context = plan_context(structure, calendar, plans, milestones, rng)
-    return GeneratedProgram(seed, calendar, structure, plans, milestones, context)
+    return GeneratedProgram(
+        seed=seed,
+        calendar=calendar,
+        structure=structure,
+        work_item_plans=plans,
+        milestone_plans=milestones,
+        context=context,
+    )
 
 
 def snapshot(program: GeneratedProgram, week: int) -> Snapshot:

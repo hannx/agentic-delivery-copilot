@@ -12,6 +12,8 @@ from mcp_delivery_data.generator import DEFAULT_START_DATE, GeneratedProgram, bu
 from mcp_delivery_data.milestones import MilestonePlan
 from mcp_delivery_data.raid import (
     CRITICAL_TABLES_ASSUMPTION_ID,
+    DEPENDENCY_SPECS,
+    RESOLVE_LEAD_WEEKS,
     AssumptionPlan,
     DependencyPlan,
     milestone_for,
@@ -57,12 +59,13 @@ def test_assumption_without_validation_week_stays_open() -> None:
 
 
 def test_eight_assumptions_baseline_open_then_validated() -> None:
-    plans = plan_assumptions(_rng())
+    plans = plan_assumptions(_rng(), 5)
     assert [p.assumption_id for p in plans] == [f"ASM-{n:02d}" for n in range(1, 9)]
     critical = plans[0]
     assert critical.assumption_id == CRITICAL_TABLES_ASSUMPTION_ID
     assert "14 critical Master Data tables" in critical.description
-    assert critical.validated_week is None
+    assert critical.validated_week == 5
+    assert plan_assumptions(_rng(), None)[0].validated_week is None
     for plan in plans[1:]:
         assert plan.validated_week is not None
         assert 2 <= plan.validated_week <= 10
@@ -107,14 +110,15 @@ def test_ten_dependencies_planned_from_the_program() -> None:
     )
     assert [p.dependency_id for p in plans] == [f"DEP-{n:02d}" for n in range(1, 11)]
     assert {p.provider_type for p in plans} == set(DependencyProviderType)
-    week_one = {p.work_item_id for p in program.work_item_plans if is_known(p, 1)}
+    week_one = {p.work_item_id: p.workstream_id for p in program.work_item_plans if is_known(p, 1)}
+    fridays = {program.calendar.friday(w): w for w in WEEKS}
     baselines = {m.milestone_id: m.baseline_date for m in program.milestone_plans}
-    for plan in plans:
+    for plan, spec in zip(plans, DEPENDENCY_SPECS, strict=True):
         assert 1 <= len(plan.work_item_ids) <= 2
-        assert set(plan.work_item_ids) <= week_one
-        assert plan.needed_by.weekday() == 4
-        resolved_by = program.calendar.week_start(plan.resolved_week)
-        assert resolved_by <= plan.needed_by
+        assert set(plan.work_item_ids) <= set(week_one)
+        assert {week_one[i] for i in plan.work_item_ids} == {spec.workstream_id}
+        needed_week = fridays[plan.needed_by]
+        assert needed_week - RESOLVE_LEAD_WEEKS <= plan.resolved_week <= needed_week
         assert plan.milestone_id is not None
         assert baselines[plan.milestone_id] >= plan.needed_by
         chosen = baselines[plan.milestone_id]

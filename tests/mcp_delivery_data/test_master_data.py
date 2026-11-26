@@ -12,10 +12,12 @@ from mcp_delivery_data.master_data import (
     BLOCKED_SCENARIOS,
     FOLLOW_UP_QUESTION,
     ITEM_MASTER_ID,
+    READY_BY_WEEK,
     SCENARIO_COUNT,
     SKU_COUNT,
     SkuPlan,
     TablePlan,
+    critical_ready_week,
     follow_up_answer,
     pareto_skus,
     plan_skus,
@@ -197,3 +199,26 @@ def test_primary_blockers_are_skewed_to_a_minority_of_skus() -> None:
     sku_ids = tuple(s.sku_id for s in plan_skus(_rng()))
     pareto = pareto_skus(plan_uat(sku_ids, _rng()))
     assert len(pareto) * 2 < len(sku_ids)
+
+
+def test_sku_descriptions_are_unique() -> None:
+    descriptions = [s.description for s in plan_skus(_rng())]
+    assert len(set(descriptions)) == len(descriptions)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_baseline_tables_and_skus_are_ready_by_week_six(seed: int) -> None:
+    rng = _rng(seed)
+    tables, skus = plan_tables(rng), plan_skus(rng)
+    assert READY_BY_WEEK == 6
+    rendered = render_tables(tables, skus, READY_BY_WEEK)
+    assert all(t.readiness_status is ReadinessStatus.READY for t in rendered)
+    assert all(s.cleansing_status is CleansingStatus.CLEANSED for s in render_skus(skus, 6))
+
+
+def test_critical_ready_week_is_the_first_week_all_critical_tables_are_ready() -> None:
+    skus = (_sku("SKU-10001", 1, 3),)
+    non_critical = TablePlan("MD-15", "Payment Terms", "Business Analyst", False, 1, 9)
+    tables = (_item_master(), _table(1, 4), non_critical)
+    assert critical_ready_week(tables, skus) == 4
+    assert critical_ready_week((_table(1, 11),), skus) is None

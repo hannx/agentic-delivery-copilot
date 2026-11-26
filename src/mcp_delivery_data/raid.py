@@ -1,8 +1,9 @@
 """Assumptions and Dependencies: planned once from the Program, rendered per week.
 
 This is the baseline only: Assumptions go from Open to Validated and Dependencies from Open
-to Resolved by the week they are needed. Invalidated Assumptions and Blocked Dependencies are
-planted by storylines (Story 1.6).
+to Resolved by the week they are needed. ASM-01 (all 14 critical Master Data tables ready
+before UAT) is validated in the first week all of them are Ready. Invalidated Assumptions and
+Blocked Dependencies are planted by storylines (Story 1.6).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from mcp_delivery_data.structure import PROGRAM_WEEKS
 from mcp_delivery_data.work_items import WorkItemPlan, is_known
 
 CRITICAL_TABLES_ASSUMPTION_ID = "ASM-01"
-"""The Assumption that all 14 critical Master Data tables are ready; it stays Open."""
+"""The Assumption that all 14 critical Master Data tables are ready before UAT starts."""
 
 ASSUMPTION_SPECS: tuple[tuple[str, str], ...] = (
     (
@@ -155,13 +156,19 @@ class DependencyPlan:
     milestone_id: str | None
 
 
-def plan_assumptions(rng: random.Random) -> tuple[AssumptionPlan, ...]:
-    """Plan the eight Assumptions; all but the critical-tables one get a validation week."""
+def plan_assumptions(
+    rng: random.Random, critical_ready_week: int | None
+) -> tuple[AssumptionPlan, ...]:
+    """Plan the eight Assumptions with the week each is validated.
+
+    The critical-tables Assumption is validated in ``critical_ready_week``, the first week all
+    critical tables are Ready (``None``: it stays Open); the others in a seeded week.
+    """
     plans: list[AssumptionPlan] = []
     for number, (description, owner_role) in enumerate(ASSUMPTION_SPECS, start=1):
         assumption_id = f"ASM-{number:02d}"
         validated = (
-            None
+            critical_ready_week
             if assumption_id == CRITICAL_TABLES_ASSUMPTION_ID
             else rng.randint(*VALIDATED_WEEKS)
         )

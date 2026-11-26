@@ -18,6 +18,7 @@ from delivery_contracts.base import ContractModel
 from delivery_contracts.boundary import validate_records
 from delivery_contracts.context import (
     Assumption,
+    AssumptionStatus,
     CleansingStatus,
     Dependency,
     MasterDataTable,
@@ -26,6 +27,7 @@ from delivery_contracts.context import (
     UatScenario,
 )
 from delivery_contracts.work_items import WorkItem
+from mcp_delivery_data.calendar import ProgramCalendar
 from mcp_delivery_data.clock import FixedClock
 from mcp_delivery_data.context_data import (
     CONTEXT_FILES,
@@ -41,7 +43,9 @@ from mcp_delivery_data.generator import (
     snapshot,
     write_program,
 )
-from mcp_delivery_data.master_data import ITEM_MASTER_ID
+from mcp_delivery_data.master_data import ITEM_MASTER_ID, READY_BY_WEEK
+from mcp_delivery_data.structure import build_structure
+from mcp_delivery_data.work_items import plan_work_items
 
 CLOCK = FixedClock(datetime.combine(DEFAULT_START_DATE, time(0), UTC))
 WEEKS = range(1, 11)
@@ -263,3 +267,34 @@ def test_plan_refuses_owner_roles_nobody_holds(generated: GeneratedProgram) -> N
             generated.milestone_plans,
             _rng(7),
         )
+
+
+def test_asm_01_is_validated_when_all_critical_tables_are_ready(written: Path) -> None:
+    ready_weeks = [
+        week
+        for week in WEEKS
+        if all(
+            t.readiness_status is ReadinessStatus.READY
+            for t in _records(written, week, "master_data_tables", MasterDataTable)
+            if t.critical
+        )
+    ]
+    first_ready = ready_weeks[0]
+    assert first_ready <= READY_BY_WEEK
+    asm_01 = next(
+        a for a in _records(written, 10, "assumptions", Assumption) if a.assumption_id == "ASM-01"
+    )
+    for entry in asm_01.status_by_week:
+        expected = (
+            AssumptionStatus.VALIDATED if entry.week >= first_ready else AssumptionStatus.OPEN
+        )
+        assert entry.status is expected, entry.week
+
+
+def test_context_draws_leave_story_1_3_draws_unchanged(generated: GeneratedProgram) -> None:
+    rng = _rng(7)
+    calendar = ProgramCalendar.from_clock(CLOCK)
+    structure = build_structure(calendar, rng)
+    plans = plan_work_items(structure, calendar, rng)
+    assert structure == generated.structure
+    assert plans == generated.work_item_plans
