@@ -5,12 +5,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from delivery_contracts.base import ContractModel, ExactDecimal, SourceId, Text, Week, WeekCount
 
 DAYS_PER_WEEK = 7
 """Upper bound of absence days in one week."""
+
+Email = Annotated[str, StringConstraints(pattern=r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$")]
+"""An email address: one ``@``, a dotted domain and no whitespace."""
 
 
 class Program(ContractModel):
@@ -36,6 +39,8 @@ class Person(ContractModel):
     person_id: SourceId
     display_name: Text
     role: Text
+    email: Email | None = None
+    company: Text | None = None
 
 
 class StaffingRecord(ContractModel):

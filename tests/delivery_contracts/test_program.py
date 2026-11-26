@@ -104,3 +104,53 @@ def test_absence_days_are_capped_at_the_days_of_a_week() -> None:
     assert StaffingRecord.model_validate(_staffing(absence_days="7")).absence_days == Decimal(7)
     with pytest.raises(ValidationError):
         StaffingRecord.model_validate(_staffing(absence_days="7.01"))
+
+
+def test_person_email_and_company_are_optional() -> None:
+    person = Person.model_validate(
+        {"person_id": "P-007", "display_name": "Alex Example", "role": "Tech Lead"}
+    )
+    assert person.email is None
+    assert person.company is None
+
+
+def test_person_carries_email_and_company() -> None:
+    person = Person.model_validate(
+        {
+            "person_id": "P-007",
+            "display_name": "Alex Example",
+            "role": "Tech Lead",
+            "email": "alex.example@example.com",
+            "company": "Example Partners",
+        }
+    )
+    assert person.email == "alex.example@example.com"
+    assert person.company == "Example Partners"
+
+
+@pytest.mark.parametrize(
+    "bad_email",
+    ["", "alex.example", "alex@example", "alex @example.com", "@example.com", "a@..c"],
+)
+def test_person_email_must_look_like_an_address(bad_email: str) -> None:
+    with pytest.raises(ValidationError):
+        Person.model_validate(
+            {
+                "person_id": "P-007",
+                "display_name": "Alex Example",
+                "role": "Tech Lead",
+                "email": bad_email,
+            }
+        )
+
+
+def test_person_company_must_not_be_blank() -> None:
+    with pytest.raises(ValidationError):
+        Person.model_validate(
+            {
+                "person_id": "P-007",
+                "display_name": "Alex Example",
+                "role": "Tech Lead",
+                "company": " ",
+            }
+        )
