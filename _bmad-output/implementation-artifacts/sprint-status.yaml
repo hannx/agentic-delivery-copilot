@@ -50,7 +50,7 @@ development_status:
   epic-2: backlog
   2-1-program-configuration-and-a-weekly-run-command-that-loads-a: backlog
   2-2-run-report-page-with-data-gap-notices: backlog
-  2-3-signal-model-identity-and-the-link-function-eval-matcher: in-progress
+  2-3-signal-model-identity-and-the-link-function-eval-matcher: done
   2-4-fact-registry-with-margin-vs-plan-burn-and-forecast: backlog
   2-5-earned-value-and-earned-schedule: backlog
   2-6-contingency-drawdown-with-its-causes: backlog
