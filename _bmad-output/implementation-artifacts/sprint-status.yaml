@@ -37,7 +37,7 @@ story_location: _bmad-output/implementation-artifacts
 development_status:
   epic-1: in-progress
   1-1-project-scaffold-with-enforced-quality-gates: done
-  1-2-common-program-data-model-with-boundary-validation: backlog
+  1-2-common-program-data-model-with-boundary-validation: done
   1-3-seeded-program-structure-work-items-and-staffing: backlog
   1-4-contract-finance-and-contingency-data: backlog
   1-5-program-context-data: backlog
@@ -60,7 +60,7 @@ development_status:
   epic-2-retrospective: optional
 
   epic-3: backlog
-  3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: backlog
+  3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: in-progress
   3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: backlog
   3-3-traces-and-logs-without-personal-data-or-secrets: backlog
   3-4-source-text-marked-as-untrusted-with-injection-flags: backlog
