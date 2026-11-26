@@ -38,7 +38,7 @@ development_status:
   epic-1: in-progress
   1-1-project-scaffold-with-enforced-quality-gates: done
   1-2-common-program-data-model-with-boundary-validation: done
-  1-3-seeded-program-structure-work-items-and-staffing: backlog
+  1-3-seeded-program-structure-work-items-and-staffing: in-progress
   1-4-contract-finance-and-contingency-data: backlog
   1-5-program-context-data: backlog
   1-6-seeded-storylines-data-defects-and-the-answer-key: backlog
@@ -50,7 +50,7 @@ development_status:
   epic-2: backlog
   2-1-program-configuration-and-a-weekly-run-command-that-loads-a: backlog
   2-2-run-report-page-with-data-gap-notices: backlog
-  2-3-signal-model-identity-and-the-link-function-eval-matcher: backlog
+  2-3-signal-model-identity-and-the-link-function-eval-matcher: in-progress
   2-4-fact-registry-with-margin-vs-plan-burn-and-forecast: backlog
   2-5-earned-value-and-earned-schedule: backlog
   2-6-contingency-drawdown-with-its-causes: backlog
@@ -60,7 +60,7 @@ development_status:
   epic-2-retrospective: optional
 
   epic-3: backlog
-  3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: in-progress
+  3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: done
   3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: backlog
   3-3-traces-and-logs-without-personal-data-or-secrets: backlog
   3-4-source-text-marked-as-untrusted-with-injection-flags: backlog
