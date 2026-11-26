@@ -70,7 +70,7 @@ class RagSubjectType(StrEnum):
 
 
 class SignalAnchors(ContractModel):
-    """The source records an expected finding must cite (AD-6); at least one is required."""
+    """The source records a finding (expected or produced) is anchored to (AD-6); at least one."""
 
     work_item_ids: UniqueIds = ()
     workstream_ids: UniqueIds = ()
