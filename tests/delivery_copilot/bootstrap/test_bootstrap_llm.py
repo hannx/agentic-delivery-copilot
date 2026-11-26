@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from claude_agent_sdk import tool
+from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
 from pydantic import BaseModel
 
 from delivery_contracts.model_roles import (
@@ -16,10 +17,13 @@ from delivery_contracts.model_roles import (
     ModelRoles,
     ModelRoleSettings,
 )
+from delivery_copilot.adapters import llm_claude_sdk
 from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.adapters.llm_recording import RecordingLLM, ReplayLLM
+from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
 from delivery_copilot.bootstrap.llm import LLMMode, build_llm_port
+from delivery_copilot.domain.redaction import Redactor
 from delivery_copilot.ports.llm import LLMRequest, ReplayMissError
 
 
@@ -89,3 +93,41 @@ def test_custom_roles_and_tools_reach_the_sdk_adapter(mode: LLMMode, tmp_path: P
     assert options.model == "claude-opus-5-5"
     assert options.effort == "max"
     assert options.allowed_tools == ["mcp__copilot__get_facts"]
+
+
+@pytest.mark.parametrize("mode", ["live", "record"])
+def test_tracer_reaches_the_sdk_adapter(
+    mode: LLMMode, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registered: list[SdkMcpTool[Any]] = []
+
+    def spy(
+        name: str, version: str = "1.0.0", tools: list[SdkMcpTool[Any]] | None = None
+    ) -> McpSdkServerConfig:
+        registered.extend(tools or [])
+        return create_sdk_mcp_server(name, version, tools)
+
+    monkeypatch.setattr(llm_claude_sdk, "create_sdk_mcp_server", spy)
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools())
+    roles = dict(DEFAULT_MODEL_ROLES.roles)
+    roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
+        model="claude-opus-5-5", effort="max", allowed_tools=("get_facts",)
+    )
+    port = build_llm_port(
+        mode, tmp_path, roles=ModelRoles(roles=roles), tools=(get_facts,), tracer=tracer
+    )
+    adapter = port.inner if isinstance(port, RecordingLLM) else port
+    assert isinstance(adapter, ClaudeSdkLLM)
+    adapter.build_options(REQUEST)
+    [registered_tool] = registered
+    _run_tool(registered_tool.handler({}))
+    assert [event.name for event in sink.events] == ["get_facts"]
+
+
+# Any: SDK tool handlers return untyped JSON-like dicts.
+def _run_tool(awaitable: Awaitable[dict[str, Any]]) -> dict[str, Any]:
+    async def wait() -> dict[str, Any]:
+        return await awaitable
+
+    return asyncio.run(wait())
