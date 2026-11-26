@@ -180,7 +180,7 @@ Where a requirement is split, the code part comes first and the LLM part later.
 | FR-14 | E2 (EVM P1 set, Earned Schedule); E3 (interpretation); E10 (VAC, TCPI, burn extrapolation) | Earned Value |
 | FR-15 | E2 (tracking, data gap); E3 (explanation) | Contingency |
 | FR-16 | E2 (reopened Work Items by code); E3 (Scope Analyst) | Scope Creep and CR Candidates |
-| FR-17 | E2 (figures, data gaps); E3 (Signals, Citations); E5 (Overrides) | Run Report page |
+| FR-17 | E2 (figures, data gaps); E3 (Signals, Citations); E5 (Overrides); E8 (unowned problems, client-caused delays) | Run Report page |
 | FR-73 | E2 (figure trends, run records); E3 (new / ongoing / closed Signals); E5 (Override carry-forward) | Run history |
 | FR-18 | E5 | SteerCo Pack .pptx |
 | FR-19 | E5 | Writing rules |
@@ -266,7 +266,7 @@ One command replays UJ-1 offline with no keys; prompts are frozen and the held-o
 ### Phase 2 (named only; no stories yet)
 
 ### Epic 8: Tech Lead Signals in Slack
-**FRs:** FR-28–FR-32, FR-48, FR-6 (client-caused delay), FR-45 (Tech Lead reports), FR-67 (UJ-2 replay). **NFRs:** NFR-8.
+**FRs:** FR-28–FR-32, FR-48, FR-6 (client-caused delay), FR-17 (unowned problems and client-caused delays sections), FR-45 (Tech Lead reports), FR-67 (UJ-2 replay). **NFRs:** NFR-8.
 
 ### Epic 9: Standing Rules and lineage
 **FRs:** FR-33–FR-37.

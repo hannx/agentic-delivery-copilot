@@ -1,0 +1,26 @@
+---
+title: Phase 1 build waves
+date: 2026-11-26
+---
+
+# Phase 1 build waves
+
+Owner decision (2026-11-26): stories are built in parallel waves. Each story runs in its own session and git worktree with `bmad-build-auto` (TDD, subagent review). The coordinating session merges each branch into `main` after the full checks pass on the merged result. Only the coordinator updates `sprint-status.yaml`. The owner gets one plain-language walkthrough per wave.
+
+A story joins a wave only when everything it reads already exists on `main`. Two stories in one wave never own the same module; where they share a file (`pyproject.toml`, package `__init__`), the coordinator resolves the merge.
+
+| Wave | Stories in parallel | Why they are independent |
+| --- | --- | --- |
+| 0 | 1.1 | Scaffold; everything needs it |
+| 1 | 1.2, 3.1 | 1.2 is the data model; 3.1 is LLMPort and the Skill-loading spike, which need only the scaffold |
+| 2 | 1.3, 2.3 | 1.3 generates the Program; 2.3 is the Signal model and link function, which need only `delivery_contracts` |
+| 3 | 1.4, 1.5, 3.3 | Finance and context data extend the generator in separate modules; 3.3 redaction needs the name pools from 1.3 |
+| 4 | 1.6 | Storylines and answer key; **owner reviews the detection-week rules** |
+| 5 | 1.7 | Transcripts need the storylines |
+| 6 | 1.8, 1.9 | Variability tests and the MCP server both read finished data |
+| 7 | 2.1 | Config and Weekly Run command; needs the MCP server |
+| 8 | 2.2 | Run Report page; every later section plugs into it |
+| 9 | 2.4, 2.5, 2.6, 2.7, 2.8 | Each adds its own domain functions and its own Run Report section (separate template partials) |
+| 10 | 2.9 | Finalise and trends need all facts |
+
+Epics 3 to 7 are planned into waves when Epic 2 is merged, from the stories' actual dependencies at that point. Stories with an owner step (1.6, 3.5, 3.8, 3.10, 4.1, 4.3, 5.2, 7.1, 7.2) pause their track until the owner acts.
