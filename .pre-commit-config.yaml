@@ -1,0 +1,37 @@
+# Local hooks only: they need no network. ruff and mypy come from uv.lock; gitleaks
+# must be installed separately (>= 8.24, see README).
+# Install once per clone with: uv run pre-commit install
+# BMAD method files are vendored tooling, not project code.
+exclude: ^(_bmad|\.agents|\.claude)/
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: ruff
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy (strict)
+        entry: uv run mypy
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: lint-imports
+        name: import-linter (AD-2 dependency direction)
+        entry: uv run lint-imports
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: gitleaks
+        name: gitleaks (staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --verbose
+        language: system
+        pass_filenames: false
+        # Scans the whole staged change itself, including the excluded BMAD folders.
+        always_run: true

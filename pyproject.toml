@@ -1,0 +1,228 @@
+[project]
+name = "agentic-delivery-copilot"
+version = "0.1.0"
+description = "Multi-agent delivery copilot on the Claude Agent SDK, running on synthetic data."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.11"]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.3",
+    "mypy>=1.18",
+    "pre-commit>=4.3",
+    "pytest>=8.4",
+    "pytest-cov>=7.0",
+    "pyyaml>=6.0",
+    "ruff>=0.14",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# `evals` sits at the repository root because the answer key lives under evals/ (AD-3).
+packages = [
+    "src/delivery_contracts",
+    "src/delivery_copilot",
+    "src/mcp_delivery_data",
+    "evals",
+]
+
+# --- Ruff (engineering guidelines §4) ---
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# BMAD method files are vendored tooling, not project code.
+extend-exclude = ["_bmad", ".agents", ".claude"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF", "D", "S", "PL"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests: assert is the point; subprocess runs trusted local tools; test names say what they check.
+"tests/**" = ["S101", "S603", "S607", "D100", "D103", "PLR2004", "PLR0913", "PLR0917"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["delivery_contracts", "delivery_copilot", "mcp_delivery_data", "evals"]
+
+# --- mypy (engineering guidelines §4) ---
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+python_version = "3.12"
+files = ["src", "evals", "scripts", "tests"]
+mypy_path = ["src", "scripts"]
+explicit_package_bases = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# --- pytest and coverage (engineering guidelines §5) ---
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+addopts = [
+    "--import-mode=importlib",
+    "--strict-markers",
+    "--cov",
+    "--cov-report=term-missing",
+    "--cov-report=json",
+]
+
+[tool.coverage.run]
+source = ["src", "evals", "scripts"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+# Overall threshold. The domain threshold (95%) is checked separately by
+# scripts/check_domain_coverage.py, and skipped while domain has no statements.
+fail_under = 85
+exclude_also = ["if __name__ == .__main__.:"]
+show_missing = true
+
+[tool.coverage.json]
+output = "coverage.json"
+
+# --- import-linter: AD-2 dependency direction ---
+
+[tool.importlinter]
+root_packages = ["delivery_contracts", "delivery_copilot", "mcp_delivery_data", "evals"]
+
+[[tool.importlinter.contracts]]
+name = "Contracts import nothing from the project"
+type = "forbidden"
+source_modules = ["delivery_contracts"]
+forbidden_modules = ["delivery_copilot", "mcp_delivery_data", "evals"]
+
+[[tool.importlinter.contracts]]
+name = "Domain imports only delivery_contracts"
+type = "forbidden"
+source_modules = ["delivery_copilot.domain"]
+forbidden_modules = [
+    "delivery_copilot.ports",
+    "delivery_copilot.application",
+    "delivery_copilot.agents",
+    "delivery_copilot.hooks",
+    "delivery_copilot.adapters",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+    "evals",
+]
+
+[[tool.importlinter.contracts]]
+name = "Ports depend only on domain"
+type = "forbidden"
+source_modules = ["delivery_copilot.ports"]
+forbidden_modules = [
+    "delivery_copilot.application",
+    "delivery_copilot.agents",
+    "delivery_copilot.hooks",
+    "delivery_copilot.adapters",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+    "evals",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application reaches the outside only through ports"
+type = "forbidden"
+source_modules = ["delivery_copilot.application"]
+forbidden_modules = [
+    "delivery_copilot.hooks",
+    "delivery_copilot.adapters",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+    "evals",
+]
+
+[[tool.importlinter.contracts]]
+name = "Agents reach the outside only through ports"
+type = "forbidden"
+source_modules = ["delivery_copilot.agents"]
+forbidden_modules = [
+    "delivery_copilot.application",
+    "delivery_copilot.hooks",
+    "delivery_copilot.adapters",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+    "evals",
+]
+
+[[tool.importlinter.contracts]]
+name = "Hooks reach the outside only through ports"
+type = "forbidden"
+source_modules = ["delivery_copilot.hooks"]
+forbidden_modules = [
+    "delivery_copilot.application",
+    "delivery_copilot.agents",
+    "delivery_copilot.adapters",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+    "evals",
+]
+
+[[tool.importlinter.contracts]]
+name = "Adapters depend only on ports and domain"
+type = "forbidden"
+source_modules = ["delivery_copilot.adapters"]
+forbidden_modules = [
+    "delivery_copilot.application",
+    "delivery_copilot.agents",
+    "delivery_copilot.hooks",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+    "evals",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only bootstrap constructs adapters"
+type = "forbidden"
+source_modules = ["delivery_copilot.cli"]
+forbidden_modules = ["delivery_copilot.adapters"]
+# cli -> bootstrap -> adapters is the intended path.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+# The answer key lives under evals/ (AD-3); the source is reached only over MCP (AD-15).
+name = "Copilot never imports evals or the source server"
+type = "forbidden"
+source_modules = ["delivery_copilot"]
+forbidden_modules = ["evals", "mcp_delivery_data"]
+
+[[tool.importlinter.contracts]]
+name = "Source server depends only on delivery_contracts"
+type = "forbidden"
+source_modules = ["mcp_delivery_data"]
+forbidden_modules = ["delivery_copilot", "evals"]
+
+[[tool.importlinter.contracts]]
+name = "Evals use application, domain and contracts only"
+type = "forbidden"
+source_modules = ["evals"]
+forbidden_modules = [
+    "delivery_copilot.agents",
+    "delivery_copilot.hooks",
+    "delivery_copilot.adapters",
+    "delivery_copilot.cli",
+    "delivery_copilot.bootstrap",
+    "mcp_delivery_data",
+]
+allow_indirect_imports = true
