@@ -7,7 +7,17 @@ from typing import Annotated, Self
 
 from pydantic import Field, model_validator
 
-from delivery_contracts.base import ContractModel, SourceId, Text, UniqueIds, Week
+from delivery_contracts.base import (
+    ContractModel,
+    ExactDecimal,
+    Hours,
+    Money,
+    NonNegativeMoney,
+    SourceId,
+    Text,
+    UniqueIds,
+    Week,
+)
 
 MIN_DUPLICATES = 2
 """A Duplicate defect involves at least this many Work Items."""
@@ -223,6 +233,55 @@ class Storyline(ContractModel):
         return self
 
 
+class ExpectedEvmFigures(ContractModel):
+    """Expected Earned Value figures of one scope (the Program or a Workstream) in a week.
+
+    Money is rounded to 0.01 and ratios and weeks to 0.0001. A figure that is undefined
+    (for example CPI before any Earned Value) is ``None``.
+    """
+
+    scope_id: SourceId
+    planned_value: NonNegativeMoney
+    earned_value: NonNegativeMoney
+    actual_cost: NonNegativeMoney
+    budget_at_completion: NonNegativeMoney
+    burn_hours: Hours
+    cost_variance: Money
+    schedule_variance: Money
+    cpi: ExactDecimal | None
+    spi: ExactDecimal | None
+    eac: Money | None
+    etc: Money | None
+    vac: Money | None
+    tcpi: ExactDecimal | None
+    earned_schedule: Annotated[ExactDecimal, Field(ge=0)]
+    schedule_variance_time: ExactDecimal
+    spi_time: Annotated[ExactDecimal, Field(ge=0)]
+
+
+class ExpectedFinanceFigures(ContractModel):
+    """Expected Program finance figures of one week: margin, contingency, Milestone terms, EVM."""
+
+    week: Week
+    planned_margin: Money
+    forecast_margin: Money | None
+    margin_vs_plan: Money | None
+    contingency_used: NonNegativeMoney
+    contingency_remaining: Money
+    penalty_exposure: NonNegativeMoney
+    bonus_at_risk: NonNegativeMoney
+    evm: Annotated[tuple[ExpectedEvmFigures, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check_unique_scopes(self) -> Self:
+        """Each scope has one set of EVM figures."""
+        scopes = [figures.scope_id for figures in self.evm]
+        if len(set(scopes)) != len(scopes):
+            msg = "EVM figures must name each scope_id once"
+            raise ValueError(msg)
+        return self
+
+
 type DetectedItem = (
     ExpectedSignal | ExpectedRisk | ExpectedIssue | ExpectedCRCandidate | ExpectedDataDefect
 )
@@ -239,6 +298,7 @@ class WeeklyAnswerKey(ContractModel):
     cr_candidates: tuple[ExpectedCRCandidate, ...] = ()
     data_defects: tuple[ExpectedDataDefect, ...] = ()
     rag_statuses: tuple[ExpectedRagStatus, ...] = ()
+    finance: ExpectedFinanceFigures | None = None
 
     def detected_items(self) -> tuple[tuple[str, DetectedItem], ...]:
         """All items of this week that carry a detection week, each with its position."""
@@ -255,7 +315,7 @@ class WeeklyAnswerKey(ContractModel):
 
     @model_validator(mode="after")
     def _check_weeks_and_rag_subjects(self) -> Self:
-        """No item is detected after this week; each subject has one RAG Status."""
+        """No item is detected after this week; one RAG Status per subject; finance of this week."""
         for position, item in self.detected_items():
             if item.detection_week > self.week:
                 msg = f"{position}: detection week must not be later than its answer-key week"
@@ -263,6 +323,9 @@ class WeeklyAnswerKey(ContractModel):
         subjects = [(rag.subject_type, rag.subject_id) for rag in self.rag_statuses]
         if len(set(subjects)) != len(subjects):
             msg = "one RAG Status per subject type and subject ID per week"
+            raise ValueError(msg)
+        if self.finance is not None and self.finance.week != self.week:
+            msg = "finance figures must be for the answer-key week"
             raise ValueError(msg)
         return self
 

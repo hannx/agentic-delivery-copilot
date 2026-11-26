@@ -1,0 +1,482 @@
+{
+  "_note": "Hand-checked week: every expected figure was computed by hand from the snapshot, not by the code.",
+  "expected": {
+    "bonus_at_risk": "300.00",
+    "contingency_remaining": "450.00",
+    "contingency_used": "350.00",
+    "evm": [
+      {
+        "actual_cost": "6760.00",
+        "budget_at_completion": "9200.00",
+        "burn_hours": "80",
+        "cost_variance": "-4760.00",
+        "cpi": "0.2959",
+        "eac": "31096.00",
+        "earned_schedule": "1.4545",
+        "earned_value": "2000.00",
+        "etc": "24336.00",
+        "planned_value": "6800.00",
+        "schedule_variance": "-4800.00",
+        "schedule_variance_time": "-1.5455",
+        "scope_id": "PRG-HC",
+        "spi": "0.2941",
+        "spi_time": "0.4848",
+        "tcpi": "2.9508",
+        "vac": "-21896.00"
+      },
+      {
+        "actual_cost": "5160.00",
+        "budget_at_completion": "6000.00",
+        "burn_hours": "55",
+        "cost_variance": "-3160.00",
+        "cpi": "0.3876",
+        "eac": "15480.00",
+        "earned_schedule": "1.4545",
+        "earned_value": "2000.00",
+        "etc": "10320.00",
+        "planned_value": "5200.00",
+        "schedule_variance": "-3200.00",
+        "schedule_variance_time": "-1.5455",
+        "scope_id": "WS-A",
+        "spi": "0.3846",
+        "spi_time": "0.4848",
+        "tcpi": "4.7619",
+        "vac": "-9480.00"
+      },
+      {
+        "actual_cost": "1600.00",
+        "budget_at_completion": "3200.00",
+        "burn_hours": "25",
+        "cost_variance": "-1600.00",
+        "cpi": null,
+        "eac": null,
+        "earned_schedule": "2.0000",
+        "earned_value": "0.00",
+        "etc": null,
+        "planned_value": "1600.00",
+        "schedule_variance": "-1600.00",
+        "schedule_variance_time": "-1.0000",
+        "scope_id": "WS-B",
+        "spi": "0.0000",
+        "spi_time": "0.6667",
+        "tcpi": "2.0000",
+        "vac": null
+      }
+    ],
+    "forecast_margin": "-19046.00",
+    "margin_vs_plan": "-21546.00",
+    "penalty_exposure": "1000.00",
+    "planned_margin": "2500.00",
+    "week": 3
+  },
+  "snapshot": {
+    "change_requests": [
+      {
+        "added_hours": "5",
+        "approved_on": "2026-02-02",
+        "change_request_id": "CR-001",
+        "title": "Extra report",
+        "value": "500.00"
+      }
+    ],
+    "contingency_drawdowns": [
+      {
+        "amount": "200.00",
+        "dependency_id": null,
+        "drawdown_id": "CD-001",
+        "reason": "Overrun on A-1",
+        "risk_id": null,
+        "week": 2,
+        "work_item_id": "A-1"
+      },
+      {
+        "amount": "150.00",
+        "dependency_id": null,
+        "drawdown_id": "CD-002",
+        "reason": "Extra effort",
+        "risk_id": null,
+        "week": 3,
+        "work_item_id": null
+      }
+    ],
+    "contingency_reserve": {
+      "amount": "800.00",
+      "program_id": "PRG-HC"
+    },
+    "contract": {
+      "contract_id": "CTR-HC",
+      "contract_value": "12000.00",
+      "currency": "EUR",
+      "planned_margin": "2500.00",
+      "program_id": "PRG-HC",
+      "signed_on": "2026-01-19"
+    },
+    "milestone_payments": [
+      {
+        "amount": "3000.00",
+        "due_date": "2026-03-13",
+        "milestone_id": "MS-01"
+      },
+      {
+        "amount": "4000.00",
+        "due_date": "2026-04-03",
+        "milestone_id": "MS-02"
+      },
+      {
+        "amount": "5000.00",
+        "due_date": "2026-04-10",
+        "milestone_id": "MS-03"
+      }
+    ],
+    "milestones": [
+      {
+        "baseline_date": "2026-03-13",
+        "bonus": null,
+        "forecast_date": "2026-03-20",
+        "milestone_id": "MS-01",
+        "name": "First",
+        "penalty": "1000.00"
+      },
+      {
+        "baseline_date": "2026-04-03",
+        "bonus": "500.00",
+        "forecast_date": "2026-04-03",
+        "milestone_id": "MS-02",
+        "name": "Second",
+        "penalty": "2000.00"
+      },
+      {
+        "baseline_date": "2026-04-10",
+        "bonus": "300.00",
+        "forecast_date": "2026-04-17",
+        "milestone_id": "MS-03",
+        "name": "Third",
+        "penalty": null
+      }
+    ],
+    "planned_value": [
+      {
+        "planned_value": "1000.00",
+        "week": 1,
+        "work_item_id": "A-1"
+      },
+      {
+        "planned_value": "1000.00",
+        "week": 2,
+        "work_item_id": "A-1"
+      },
+      {
+        "planned_value": "1200.00",
+        "week": 2,
+        "work_item_id": "A-2"
+      },
+      {
+        "planned_value": "1200.00",
+        "week": 3,
+        "work_item_id": "A-2"
+      },
+      {
+        "planned_value": "800.00",
+        "week": 3,
+        "work_item_id": "A-3"
+      },
+      {
+        "planned_value": "800.00",
+        "week": 4,
+        "work_item_id": "A-3"
+      },
+      {
+        "planned_value": "1600.00",
+        "week": 3,
+        "work_item_id": "B-1"
+      },
+      {
+        "planned_value": "1600.00",
+        "week": 4,
+        "work_item_id": "B-1"
+      },
+      {
+        "planned_value": "0.00",
+        "week": 3,
+        "work_item_id": "B-2"
+      }
+    ],
+    "program": {
+      "name": "Hand-checked Program",
+      "program_id": "PRG-HC",
+      "start_date": "2026-03-02",
+      "weeks": 4
+    },
+    "rate_card": [
+      {
+        "effective_from": "2026-03-02",
+        "hourly_bill_rate": "150.00",
+        "hourly_cost_rate": "100.00",
+        "role": "Consultant"
+      },
+      {
+        "effective_from": "2026-03-16",
+        "hourly_bill_rate": "170.00",
+        "hourly_cost_rate": "120.00",
+        "role": "Consultant"
+      },
+      {
+        "effective_from": "2026-03-02",
+        "hourly_bill_rate": "120.00",
+        "hourly_cost_rate": "80.00",
+        "role": "Developer"
+      },
+      {
+        "effective_from": "2026-03-02",
+        "hourly_bill_rate": "0.00",
+        "hourly_cost_rate": "0.00",
+        "role": "Process Owner"
+      }
+    ],
+    "week": 3,
+    "work_items": [
+      {
+        "acceptance_criteria": [
+          "Works"
+        ],
+        "baseline_due": "2026-03-27",
+        "baseline_start": "2026-03-02",
+        "created_at": "2026-03-02T08:00:00Z",
+        "current_due": "2026-03-27",
+        "current_start": "2026-03-02",
+        "dependency_ids": [],
+        "estimate_hours": "20",
+        "logged_hours": [
+          {
+            "hours": "10",
+            "person_id": "P-001",
+            "week": 1
+          },
+          {
+            "hours": "12",
+            "person_id": "P-001",
+            "week": 2
+          }
+        ],
+        "on_critical_path": false,
+        "owner_id": "P-001",
+        "owner_role": "Consultant",
+        "requirement_links": [
+          "REQ-A-001"
+        ],
+        "severity": null,
+        "status_history": [
+          {
+            "changed_at": "2026-03-02T08:00:00Z",
+            "status": "To Do"
+          },
+          {
+            "changed_at": "2026-03-02T09:00:00Z",
+            "status": "In Progress"
+          },
+          {
+            "changed_at": "2026-03-13T16:00:00Z",
+            "status": "Done"
+          }
+        ],
+        "title": "Hand-checked item A-1",
+        "type": "Task",
+        "work_item_id": "A-1",
+        "workstream_id": "WS-A"
+      },
+      {
+        "acceptance_criteria": [
+          "Works"
+        ],
+        "baseline_due": "2026-03-27",
+        "baseline_start": "2026-03-02",
+        "created_at": "2026-03-02T08:00:00Z",
+        "current_due": "2026-03-27",
+        "current_start": "2026-03-02",
+        "dependency_ids": [],
+        "estimate_hours": "30",
+        "logged_hours": [
+          {
+            "hours": "10",
+            "person_id": "P-001",
+            "week": 2
+          },
+          {
+            "hours": "15",
+            "person_id": "P-001",
+            "week": 3
+          }
+        ],
+        "on_critical_path": false,
+        "owner_id": "P-001",
+        "owner_role": "Developer",
+        "requirement_links": [
+          "REQ-A-001"
+        ],
+        "severity": null,
+        "status_history": [
+          {
+            "changed_at": "2026-03-02T08:00:00Z",
+            "status": "To Do"
+          },
+          {
+            "changed_at": "2026-03-02T09:00:00Z",
+            "status": "In Progress"
+          }
+        ],
+        "title": "Hand-checked item A-2",
+        "type": "Task",
+        "work_item_id": "A-2",
+        "workstream_id": "WS-A"
+      },
+      {
+        "acceptance_criteria": [
+          "Works"
+        ],
+        "baseline_due": "2026-03-27",
+        "baseline_start": "2026-03-02",
+        "created_at": "2026-03-02T08:00:00Z",
+        "current_due": "2026-03-27",
+        "current_start": "2026-03-02",
+        "dependency_ids": [],
+        "estimate_hours": "16",
+        "logged_hours": [
+          {
+            "hours": "8",
+            "person_id": "P-001",
+            "week": 3
+          }
+        ],
+        "on_critical_path": false,
+        "owner_id": "P-001",
+        "owner_role": "Consultant",
+        "requirement_links": [
+          "REQ-A-001"
+        ],
+        "severity": null,
+        "status_history": [
+          {
+            "changed_at": "2026-03-02T08:00:00Z",
+            "status": "To Do"
+          },
+          {
+            "changed_at": "2026-03-02T09:00:00Z",
+            "status": "In Progress"
+          }
+        ],
+        "title": "Hand-checked item A-3",
+        "type": "Task",
+        "work_item_id": "A-3",
+        "workstream_id": "WS-A"
+      },
+      {
+        "acceptance_criteria": [
+          "Works"
+        ],
+        "baseline_due": "2026-03-27",
+        "baseline_start": "2026-03-02",
+        "created_at": "2026-03-02T08:00:00Z",
+        "current_due": "2026-03-27",
+        "current_start": "2026-03-02",
+        "dependency_ids": [],
+        "estimate_hours": "40",
+        "logged_hours": [
+          {
+            "hours": "20",
+            "person_id": "P-001",
+            "week": 3
+          }
+        ],
+        "on_critical_path": false,
+        "owner_id": "P-001",
+        "owner_role": "Developer",
+        "requirement_links": [
+          "REQ-A-001"
+        ],
+        "severity": null,
+        "status_history": [
+          {
+            "changed_at": "2026-03-02T08:00:00Z",
+            "status": "To Do"
+          },
+          {
+            "changed_at": "2026-03-02T09:00:00Z",
+            "status": "In Progress"
+          }
+        ],
+        "title": "Hand-checked item B-1",
+        "type": "Task",
+        "work_item_id": "B-1",
+        "workstream_id": "WS-B"
+      },
+      {
+        "acceptance_criteria": [
+          "Works"
+        ],
+        "baseline_due": "2026-03-27",
+        "baseline_start": "2026-03-02",
+        "created_at": "2026-03-02T08:00:00Z",
+        "current_due": "2026-03-27",
+        "current_start": "2026-03-02",
+        "dependency_ids": [],
+        "estimate_hours": "10",
+        "logged_hours": [
+          {
+            "hours": "5",
+            "person_id": "P-001",
+            "week": 3
+          }
+        ],
+        "on_critical_path": false,
+        "owner_id": "P-001",
+        "owner_role": "Process Owner",
+        "requirement_links": [
+          "REQ-A-001"
+        ],
+        "severity": null,
+        "status_history": [
+          {
+            "changed_at": "2026-03-02T08:00:00Z",
+            "status": "To Do"
+          },
+          {
+            "changed_at": "2026-03-02T09:00:00Z",
+            "status": "In Progress"
+          },
+          {
+            "changed_at": "2026-03-20T16:00:00Z",
+            "status": "Done"
+          }
+        ],
+        "title": "Hand-checked item B-2",
+        "type": "Task",
+        "work_item_id": "B-2",
+        "workstream_id": "WS-B"
+      }
+    ],
+    "workstream_budgets": [
+      {
+        "budget": "6000.00",
+        "budget_hours": "66",
+        "workstream_id": "WS-A"
+      },
+      {
+        "budget": "3200.00",
+        "budget_hours": "50",
+        "workstream_id": "WS-B"
+      }
+    ],
+    "workstreams": [
+      {
+        "name": "Alpha",
+        "program_id": "PRG-HC",
+        "workstream_id": "WS-A"
+      },
+      {
+        "name": "Beta",
+        "program_id": "PRG-HC",
+        "workstream_id": "WS-B"
+      }
+    ]
+  }
+}

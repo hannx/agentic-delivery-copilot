@@ -26,6 +26,13 @@ from delivery_contracts.program import Person, Program, StaffingRecord, Workstre
 from delivery_contracts.work_items import WorkItem
 from mcp_delivery_data.calendar import ProgramCalendar
 from mcp_delivery_data.clock import Clock, FixedClock
+from mcp_delivery_data.finance import (
+    FINANCE_FILES,
+    FinancePlan,
+    FinanceSnapshot,
+    plan_finance,
+    render_finance,
+)
 from mcp_delivery_data.milestones import MilestonePlan, forecast, plan_milestones
 from mcp_delivery_data.structure import ProgramStructure, build_structure
 from mcp_delivery_data.work_items import WorkItemPlan, is_known, plan_work_items, render
@@ -35,7 +42,15 @@ logger = logging.getLogger(__name__)
 DEFAULT_START_DATE = date(2026, 3, 2)
 """Start date used when the CLI is given none, so runs never depend on the wall clock."""
 DEFAULT_OUT = Path(__file__).resolve().parent / "data"
-SNAPSHOT_FILES = ("program", "workstreams", "people", "work_items", "staffing", "milestones")
+SNAPSHOT_FILES = (
+    "program",
+    "workstreams",
+    "people",
+    "work_items",
+    "staffing",
+    "milestones",
+    *FINANCE_FILES,
+)
 """File names (without ``.json``) written into every week folder."""
 
 
@@ -48,6 +63,7 @@ class GeneratedProgram:
     structure: ProgramStructure
     work_item_plans: tuple[WorkItemPlan, ...]
     milestone_plans: tuple[MilestonePlan, ...]
+    finance: FinancePlan
 
 
 @dataclass(frozen=True)
@@ -61,6 +77,7 @@ class Snapshot:
     work_items: tuple[WorkItem, ...]
     staffing: tuple[StaffingRecord, ...]
     milestones: tuple[Milestone, ...]
+    finance: FinanceSnapshot
 
 
 def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgram:
@@ -68,7 +85,8 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
     calendar = ProgramCalendar.from_clock(clock)
     structure = build_structure(calendar, rng)
     plans = plan_work_items(structure, calendar, rng)
-    return GeneratedProgram(seed, calendar, structure, plans, plan_milestones(calendar))
+    finance = plan_finance(structure, calendar, plans, plan_milestones(calendar), rng)
+    return GeneratedProgram(seed, calendar, structure, plans, finance.milestone_plans, finance)
 
 
 def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
@@ -99,6 +117,7 @@ def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
                 key=lambda milestone: milestone.milestone_id,
             )
         ),
+        finance=render_finance(program.finance, week, plans),
     )
 
 
@@ -112,7 +131,7 @@ def write_program(program: GeneratedProgram, out_root: Path) -> Path:
 
 
 def _write_snapshot(view: Snapshot, folder: Path) -> None:
-    """Write one week's files: ``program.json`` is one object, the others lists."""
+    """Write one week's files: program, contract and reserve are objects, the others lists."""
     folder.mkdir(parents=True, exist_ok=True)
     contents: dict[str, BaseModel | tuple[BaseModel, ...]] = {
         "program": view.program,
@@ -122,6 +141,7 @@ def _write_snapshot(view: Snapshot, folder: Path) -> None:
         "staffing": view.staffing,
         "milestones": view.milestones,
     }
+    contents |= view.finance.files()
     for name in SNAPSHOT_FILES:
         records = contents[name]
         data = (

@@ -96,3 +96,12 @@ def test_forecast_ignores_non_critical_and_later_items() -> None:
         _plan(baseline_end=5, actual_end=7, work_item_id="FIN-102"),
     )
     assert forecast(milestone, plans, 10).forecast_date == date(2026, 3, 27)
+
+
+def test_forecast_carries_penalty_and_bonus_terms() -> None:
+    milestone = MilestonePlan(
+        "MS-05", "Go-live readiness", CALENDAR.friday(10), Decimal("5000.00"), Decimal("2500.00")
+    )
+    result = forecast(milestone, (), 10)
+    assert result.penalty == Decimal("5000.00")
+    assert result.bonus == Decimal("2500.00")

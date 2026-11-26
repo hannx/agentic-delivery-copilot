@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 
 from delivery_contracts.context import Milestone
 from mcp_delivery_data.calendar import ProgramCalendar
@@ -22,11 +23,13 @@ MILESTONE_WEEKS: tuple[tuple[str, int], ...] = (
 
 @dataclass(frozen=True)
 class MilestonePlan:
-    """A Milestone's fixed identity and baseline date."""
+    """A Milestone's fixed identity, baseline date and contract terms (penalty, bonus)."""
 
     milestone_id: str
     name: str
     baseline_date: date
+    penalty: Decimal | None = None
+    bonus: Decimal | None = None
 
 
 def plan_milestones(calendar: ProgramCalendar) -> tuple[MilestonePlan, ...]:
@@ -42,7 +45,7 @@ def forecast(milestone: MilestonePlan, plans: Iterable[WorkItemPlan], week: int)
 
     The forecast is the later of the baseline and the latest due date, as re-planned
     that week, among critical-path Work Items whose baseline due date is on or before the
-    baseline. Penalty and bonus are left empty here (Story 1.4).
+    baseline. Penalty and bonus are the Milestone's contract terms.
     """
     due_dates = (
         current_due_at(plan, week)
@@ -54,4 +57,6 @@ def forecast(milestone: MilestonePlan, plans: Iterable[WorkItemPlan], week: int)
         name=milestone.name,
         baseline_date=milestone.baseline_date,
         forecast_date=max((milestone.baseline_date, *due_dates)),
+        penalty=milestone.penalty,
+        bonus=milestone.bonus,
     )
