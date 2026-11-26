@@ -26,6 +26,14 @@ from delivery_contracts.program import Person, Program, StaffingRecord, Workstre
 from delivery_contracts.work_items import WorkItem
 from mcp_delivery_data.calendar import ProgramCalendar
 from mcp_delivery_data.clock import Clock, FixedClock
+from mcp_delivery_data.context_data import (
+    CONTEXT_FILES,
+    ContextPlan,
+    ContextSnapshot,
+    link_dependencies,
+    plan_context,
+    render_context,
+)
 from mcp_delivery_data.milestones import MilestonePlan, forecast, plan_milestones
 from mcp_delivery_data.structure import ProgramStructure, build_structure
 from mcp_delivery_data.work_items import WorkItemPlan, is_known, plan_work_items, render
@@ -35,7 +43,15 @@ logger = logging.getLogger(__name__)
 DEFAULT_START_DATE = date(2026, 3, 2)
 """Start date used when the CLI is given none, so runs never depend on the wall clock."""
 DEFAULT_OUT = Path(__file__).resolve().parent / "data"
-SNAPSHOT_FILES = ("program", "workstreams", "people", "work_items", "staffing", "milestones")
+SNAPSHOT_FILES = (
+    "program",
+    "workstreams",
+    "people",
+    "work_items",
+    "staffing",
+    "milestones",
+    *CONTEXT_FILES,
+)
 """File names (without ``.json``) written into every week folder."""
 
 
@@ -48,6 +64,7 @@ class GeneratedProgram:
     structure: ProgramStructure
     work_item_plans: tuple[WorkItemPlan, ...]
     milestone_plans: tuple[MilestonePlan, ...]
+    context: ContextPlan
 
 
 @dataclass(frozen=True)
@@ -61,6 +78,7 @@ class Snapshot:
     work_items: tuple[WorkItem, ...]
     staffing: tuple[StaffingRecord, ...]
     milestones: tuple[Milestone, ...]
+    context: ContextSnapshot
 
 
 def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgram:
@@ -68,7 +86,10 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
     calendar = ProgramCalendar.from_clock(clock)
     structure = build_structure(calendar, rng)
     plans = plan_work_items(structure, calendar, rng)
-    return GeneratedProgram(seed, calendar, structure, plans, plan_milestones(calendar))
+    milestones = plan_milestones(calendar)
+    # Context draws come after every Story 1.3 draw, so earlier output is unchanged.
+    context = plan_context(structure, calendar, plans, milestones, rng)
+    return GeneratedProgram(seed, calendar, structure, plans, milestones, context)
 
 
 def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
@@ -84,12 +105,15 @@ def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
     plans = program.work_item_plans
     known = (render(plan, week) for plan in plans if is_known(plan, week))
     staffing = (record for record in structure.staffing if record.week <= week)
+    context = render_context(program.context, week)
     return Snapshot(
         week=week,
         program=structure.program,
         workstreams=tuple(sorted(structure.workstreams, key=lambda ws: ws.workstream_id)),
         people=tuple(sorted(structure.people, key=lambda person: person.person_id)),
-        work_items=tuple(sorted(known, key=lambda item: item.work_item_id)),
+        work_items=link_dependencies(
+            sorted(known, key=lambda item: item.work_item_id), context.dependencies
+        ),
         staffing=tuple(
             sorted(staffing, key=lambda r: (r.week, r.workstream_id, r.person_id)),
         ),
@@ -99,6 +123,7 @@ def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
                 key=lambda milestone: milestone.milestone_id,
             )
         ),
+        context=context,
     )
 
 
@@ -122,6 +147,7 @@ def _write_snapshot(view: Snapshot, folder: Path) -> None:
         "staffing": view.staffing,
         "milestones": view.milestones,
     }
+    contents.update(view.context.files())
     for name in SNAPSHOT_FILES:
         records = contents[name]
         data = (
