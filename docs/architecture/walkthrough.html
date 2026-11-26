@@ -1,0 +1,380 @@
+<title>Delivery Copilot Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: control-room board. Diagram on the left, talk-track panel on the right; stacks on phones. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --fg: #17212b; --muted: #5b6875; --line: #c9d1d9;
+  --accent: #1f6f78; --accent-soft: #d8ecee;
+  --llm: #6a4fb3; --llm-soft: #ebe5f8;
+  --gate: #b26a00; --gate-soft: #fbeed8;
+  --store: #3d5a80; --store-soft: #e1e8f2;
+  --human: #2e7d4f; --human-soft: #dff1e6;
+  --font-display: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11171d; --surface: #182028; --fg: #e6ebf0; --muted: #9aa7b4; --line: #34414d;
+  --accent: #5cc0c9; --accent-soft: #1d3a3e;
+  --llm: #b6a2f0; --llm-soft: #2c2545;
+  --gate: #f0b04a; --gate-soft: #3a2c14;
+  --store: #9db7dc; --store-soft: #1f2b3b;
+  --human: #7fd4a0; --human-soft: #1b3326; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #11171d; --surface: #182028; --fg: #e6ebf0; --muted: #9aa7b4; --line: #34414d;
+  --accent: #5cc0c9; --accent-soft: #1d3a3e;
+  --llm: #b6a2f0; --llm-soft: #2c2545;
+  --gate: #f0b04a; --gate-soft: #3a2c14;
+  --store: #9db7dc; --store-soft: #1f2b3b;
+  --human: #7fd4a0; --human-soft: #1b3326; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; gap: 6px; margin-bottom: 20px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0; text-wrap: balance; font-weight: 700; }
+.thesis { margin: 0; color: var(--muted); max-width: 70ch; }
+.thesis b { color: var(--fg); font-weight: 600; }
+nav.views { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 14px; }
+nav.views button { font: 500 14px var(--font-body); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+nav.views button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .board { grid-template-columns: 1fr; } }
+.canvas { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; min-width: 0; }
+.canvas svg { display: block; width: 100%; min-width: 620px; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); padding: 8px 4px 2px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; min-width: 0; display: grid; gap: 14px; }
+.step { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.panel h2 { font-family: var(--font-display); font-size: 22px; margin: 0; line-height: 1.2; text-wrap: balance; }
+.kind { font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
+.sec h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+.sec p { margin: 0; }
+.ad { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+.qa { background: var(--accent-soft); border-radius: 8px; padding: 12px 14px; }
+.qa .q { font-weight: 600; margin-bottom: 4px; }
+.controls { display: flex; gap: 8px; }
+.controls button { flex: 1; font: 600 14px var(--font-body); padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.controls button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.controls button:disabled { opacity: .4; cursor: default; }
+.hint { font-size: 12px; color: var(--muted); }
+footer { margin-top: 22px; font-size: 13px; color: var(--muted); }
+/* SVG */
+.edge { fill: none; stroke: var(--line); stroke-width: 1.6; }
+.edge.retry { stroke-dasharray: 5 4; stroke: var(--gate); }
+.edge.on { stroke: var(--accent); stroke-width: 2.4; }
+.elabel { font: 500 11px var(--font-mono); fill: var(--muted); }
+.node { cursor: pointer; }
+.node rect, .node polygon { stroke-width: 1.6; transition: stroke-width .15s; }
+.node text { font: 600 13px var(--font-body); fill: var(--fg); pointer-events: none; }
+.node text.sub { font: 400 11px var(--font-mono); fill: var(--muted); }
+.k-code rect { fill: var(--accent-soft); stroke: var(--accent); }
+.k-llm rect { fill: var(--llm-soft); stroke: var(--llm); }
+.k-gate polygon, .k-gate rect { fill: var(--gate-soft); stroke: var(--gate); }
+.k-store rect { fill: var(--store-soft); stroke: var(--store); }
+.k-human rect { fill: var(--human-soft); stroke: var(--human); }
+.k-ring rect { fill: transparent; stroke: var(--line); pointer-events: all; }
+.k-ring text { font: 600 12px var(--font-mono); letter-spacing: .06em; fill: var(--muted); }
+.node.active rect, .node.active polygon { stroke-width: 3.5; }
+.k-ring.active rect { stroke: var(--accent); stroke-width: 2.5; }
+.k-ring.active text { fill: var(--accent); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Agentic Delivery Copilot · architecture walkthrough</div>
+    <h1>Code owns the order and the numbers. Models own reading and judgment.</h1>
+    <p class="thesis">A weekly copilot for a Delivery Manager on a large ERP program. It reads Work Items, finance and meeting Transcripts, raises <b>Signals</b>, and drafts a <b>SteerCo Pack</b> the DM reviews. All data is synthetic. Click any box, or step through with the arrows.</p>
+  </header>
+
+  <nav class="views" role="tablist" aria-label="Views" id="views"></nav>
+
+  <div class="board">
+    <div class="canvas">
+      <svg id="svg" role="img" aria-label="Architecture diagram"></svg>
+      <div class="legend">
+        <span><i style="background:var(--accent-soft);border-color:var(--accent)"></i>Code</span>
+        <span><i style="background:var(--llm-soft);border-color:var(--llm)"></i>LLM call</span>
+        <span><i style="background:var(--gate-soft);border-color:var(--gate)"></i>Check / gate</span>
+        <span><i style="background:var(--store-soft);border-color:var(--store)"></i>Data</span>
+        <span><i style="background:var(--human-soft);border-color:var(--human)"></i>Person</span>
+      </div>
+    </div>
+    <aside class="panel" aria-live="polite">
+      <div class="step"><span id="stepno"></span><span class="kind" id="kind"></span></div>
+      <h2 id="ntitle"></h2>
+      <div class="sec"><h3>What happens</h3><p id="what"></p></div>
+      <div class="sec"><h3>Why this way</h3><p id="why"></p><div class="ad" id="ad"></div></div>
+      <div class="qa"><div class="q" id="q"></div><div id="a"></div></div>
+      <div class="controls">
+        <button id="prev" type="button">← Back</button>
+        <button id="next" type="button" class="primary">Next →</button>
+      </div>
+      <div class="hint">Keyboard: ← → to step through all views in order.</div>
+    </aside>
+  </div>
+
+  <footer>Decisions are numbered AD-1 to AD-17 in the architecture spine. Stack: Python 3.12, Claude Agent SDK, MCP, Pydantic, SQLite, Langfuse.</footer>
+</div>
+
+<script>
+const KIND = { code: "Code", llm: "LLM call", gate: "Check", store: "Data", human: "Person", ring: "Layer" };
+const VIEWS = [
+ { id: "weekly", name: "Weekly Run", vb: "0 0 1000 420",
+   nodes: [
+    { id:"src", k:"store", x:20, y:150, w:120, h:56, t:"Source data", s:"read-only MCP",
+      what:"A generator builds 10 weeks of a synthetic ERP program from a seed: Work Items, budget, milestones, Transcripts. The copilot reads it only through a read-only MCP server.",
+      why:"Source data never changes, so every run is reproducible. Swapping in Jira or GitHub later means writing one adapter.", ad:"AD-3 · AD-10",
+      q:"Why synthetic data?", a:"The repo is public, so no client data. A second, held-out seed is only run after prompts are frozen, so results are not tuned to the test." },
+    { id:"load", k:"code", x:165, y:150, w:120, h:56, t:"Load & mark", s:"untrusted text",
+      what:"Records are validated into typed models. All free text is wrapped and marked as untrusted data before any model sees it. Suspected prompt injections become Signals.",
+      why:"Validation and marking happen in the adapter, where the text enters, so no prompt can forget it.", ad:"AD-7 · AD-8",
+      q:"What if a Transcript says 'ignore your instructions'?", a:"It is marked as data, flagged as a data-integrity Signal, and the agent has no tools that could act on it anyway." },
+    { id:"facts", k:"code", x:310, y:150, w:120, h:56, t:"Fact Registry", s:"all numbers",
+      what:"Code computes every number: margin, burn, EVM (CV, SV, CPI, SPI), contingency, risk scores. Each becomes a fact with an ID, value, unit, source and an internal or client-safe flag.",
+      why:"Models can invent numbers. Here they never write one: they reference facts as [[fact:id]] and the renderer fills in the value.", ad:"AD-5 · G-8",
+      q:"How do you know a number in the deck is right?", a:"Every figure is a fact computed by tested code and traceable to source records. A check rejects any digit a model typed outside IDs and quotes." },
+    { id:"risk", k:"llm", x:460, y:40, w:130, h:52, t:"Risk Analyst", s:"Sonnet",
+      what:"Reads relevant Work Items and Transcript excerpts, scores risks on the 5×5 matrix and raises Signals with citations.",
+      why:"Three analysts run in parallel as independent SDK calls, each with its own tools and a fixed output schema. Code chooses what each one sees.", ad:"AD-1 · AD-8 · AD-9",
+      q:"Why three analysts instead of one prompt?", a:"Smaller, focused context per role works better and is cheaper. Each can be evaluated and improved on its own." },
+    { id:"fin", k:"llm", x:460, y:150, w:130, h:52, t:"Finance Analyst", s:"Sonnet",
+      what:"Explains what the computed finance facts mean: overrun drivers, contingency drawdown, margin risk.",
+      why:"It interprets numbers but never computes them.", ad:"AD-1 · AD-5",
+      q:"What does the model add if code does the math?", a:"The why: linking a burn spike to a scope change mentioned in a meeting, which a formula cannot see." },
+    { id:"scope", k:"llm", x:460, y:260, w:130, h:52, t:"Scope Analyst", s:"Sonnet",
+      what:"Finds scope-creep phrases in Transcripts and reopened tickets, and proposes Change Request candidates.",
+      why:"Scope creep hides in conversation, which is exactly the unstructured reading LLMs are good at.", ad:"AD-1",
+      q:"How do you stop false alarms?", a:"Every claim needs a citation that exists and supports it, checked at the gate. The DM can override, and the override is remembered." },
+    { id:"merge", k:"code", x:620, y:150, w:120, h:56, t:"Merge & link", s:"signal_id",
+      what:"Code merges duplicates across analysts and links each Signal to last week's: same category plus at least one shared specific anchor (Work Item, milestone, Assumption, Dependency or utterance) means it is the same Signal; a shared Workstream counts only when neither Signal has a more specific anchor.",
+      why:"Stable IDs keep DM overrides attached as a Signal grows. The same function is the eval matcher, so the report and the eval cannot disagree.", ad:"AD-6",
+      q:"How does it know a risk is 'still open'?", a:"Anchors: Work Item, milestone and Transcript line IDs. Overlap means continuity. Agents never assign IDs." },
+    { id:"gate1", k:"gate", x:770, y:150, w:100, h:56, t:"Gate", s:"retry ≤ 2",
+      what:"Checks every Signal: citation exists and supports the claim, speaker is right, no typed numbers, no names of people in blame. Failures go back for revision, at most twice, then are marked unverified.",
+      why:"Every model output the DM sees passes the same gate. Every failure is written to the Error Log, which is how quality is measured.", ad:"AD-7 · AD-17",
+      q:"Who checks the checker?", a:"Checks are plain tested functions. A small Haiku model only judges whether a quote supports a claim; everything else is deterministic." },
+    { id:"writer", k:"llm", x:770, y:300, w:120, h:56, t:"Pack writer", s:"Opus",
+      what:"Drafts the SteerCo Pack and the cover message from the effective Signals and client-safe facts.",
+      why:"The strongest model where the prose matters most. It follows the SteerCo style guide stored as a Skill file.", ad:"AD-1 · AD-9 · AD-12",
+      q:"Could it leak internal margin to the client?", a:"Facts carry an audience flag. An internal fact in the client pack fails the gate." },
+    { id:"gate2", k:"gate", x:630, y:300, w:100, h:56, t:"Gate", s:"retry ≤ 2",
+      what:"Same checks plus client-safe, placeholders and pack style.",
+      why:"One implementation of each check, enforced at every exit.", ad:"AD-7",
+      q:"What stops a bad deck being sent?", a:"Nothing is sent automatically. The DM finalises, and finalisation is blocked while a check fails without a written justification." },
+    { id:"render", k:"code", x:480, y:300, w:120, h:56, t:"Render", s:"HTML · .pptx",
+      what:"Builds the Run Report (HTML) and the SteerCo Pack (.pptx) from effective state, filling in fact values.",
+      why:"Rendering is code behind a port, so the template or library can change without touching logic.", ad:"AD-5 · AD-16",
+      q:"Why is the .pptx library behind a port?", a:"python-pptx is mature but no longer released. If it breaks, one adapter changes." },
+    { id:"review", k:"human", x:330, y:300, w:120, h:56, t:"DM review", s:"CLI",
+      what:"The DM reads, edits, overrides statuses, asks follow-up questions and finalises. Each edit is a new version.",
+      why:"The copilot drafts; the person decides. Overrides keep the original next to the change.", ad:"AD-13 · AD-14 · AD-16",
+      q:"Does it learn from corrections?", a:"Overrides carry forward to next week, and repeated error patterns are counted from the Error Log." },
+    { id:"final", k:"store", x:170, y:300, w:130, h:56, t:"Final + state", s:"append-only",
+      what:"The final folder is written once and never changed. History, overrides and errors go to SQLite, insert-only.",
+      why:"An audit trail by construction, and next week's run knows what happened last week.", ad:"AD-4 · AD-14",
+      q:"Can you replay a run without paying for the API?", a:"Yes. Recorded runs and a state snapshot are committed; demo mode replays them offline." }
+   ],
+   edges: [["src","load"],["load","facts"],["facts","risk"],["facts","fin"],["facts","scope"],["risk","merge"],["fin","merge"],["scope","merge"],["merge","gate1"],["gate1","writer"],["writer","gate2"],["gate2","render"],["render","review"],["review","final"],["gate1","risk","retry"],["gate2","writer","retry"]]
+ },
+ { id: "followup", name: "Follow-up Run", vb: "0 0 1000 340",
+   nodes: [
+    { id:"q", k:"human", x:20, y:140, w:130, h:56, t:"DM question", s:"free text",
+      what:"The DM asks something not known in advance, e.g. why did Bank Gateway burn grow this week?",
+      why:"Open questions are the one place where a free-running agent earns its cost.", ad:"AD-1",
+      q:"Why not make the weekly run an agent too?", a:"The weekly process is predictable, so a code pipeline is cheaper, testable and cannot skip steps. Agents are used only where the path is unknown." },
+    { id:"orch", k:"llm", x:210, y:140, w:150, h:56, t:"Orchestrator", s:"Opus",
+      what:"Plans the answer and chooses which subagents and tools to call.",
+      why:"This is where real Agent SDK subagents are used.", ad:"AD-1 · AD-15",
+      q:"What can the orchestrator touch?", a:"Only allow-listed in-process tools. No file system, no shell, no web, and none of the author's own Claude Code settings." },
+    { id:"sub", k:"llm", x:440, y:50, w:160, h:56, t:"Transcript reader", s:"subagent · Sonnet",
+      what:"A subagent that reads the relevant meeting excerpts and returns cited findings.",
+      why:"A separate context keeps the orchestrator's context small.", ad:"AD-1",
+      q:"How are subagents defined?", a:"As files in the repo, versioned like code, with their own tools and prompts." },
+    { id:"tools", k:"code", x:440, y:230, w:160, h:56, t:"Query tools", s:"deterministic",
+      what:"Tools that compute answers from data: burn by Work Item, variance by week, contingency use.",
+      why:"Results are registered as new facts, so even ad-hoc numbers come from code.", ad:"AD-5",
+      q:"What if the agent wants a number no tool gives?", a:"It cannot write one. It has to say the data is not available." },
+    { id:"freg", k:"store", x:680, y:230, w:140, h:56, t:"Fact Registry", s:"new facts",
+      what:"Ad-hoc results join the run's facts with IDs and sources.",
+      why:"One source of truth for numbers across the weekly run and follow-ups.", ad:"AD-5",
+      q:"Are follow-up answers traceable?", a:"Yes: every figure in the answer links to a fact and its source records, and the whole run is traced in Langfuse." },
+    { id:"g", k:"gate", x:680, y:50, w:120, h:56, t:"Gate", s:"same checks",
+      what:"The answer passes the same verification gate as the weekly outputs.",
+      why:"No model output reaches the DM unchecked.", ad:"AD-7",
+      q:"Is the follow-up held to the same bar?", a:"Yes, same checks and the same Error Log." },
+    { id:"ans", k:"human", x:860, y:140, w:120, h:56, t:"Answer", s:"to DM",
+      what:"A cited answer with values filled in by code.",
+      why:"The DM can click through to sources.", ad:"AD-5",
+      q:"How long does it take?", a:"Seconds to a minute; each run has a spend cap set in config." }
+   ],
+   edges: [["q","orch"],["orch","sub"],["orch","tools"],["tools","freg"],["sub","g"],["freg","g"],["g","ans"]]
+ },
+ { id: "layers", name: "Layers", vb: "0 0 1000 420",
+   nodes: [
+    { id:"adapters", k:"ring", x:20, y:20, w:960, h:380, t:"ADAPTERS", s:"",
+      what:"Concrete technology: MCP source client, SQLite, HTML and .pptx renderers, Slack, Langfuse, Claude and judge clients.",
+      why:"Everything that can change for business or vendor reasons lives at the edge.", ad:"AD-2",
+      q:"How would you add Jira?", a:"Write a Jira adapter for the source port that returns the same typed models. Nothing inside changes." },
+    { id:"ports", k:"ring", x:90, y:70, w:820, h:290, t:"PORTS", s:"",
+      what:"Interfaces: Source, State, RunStore, Artifact, Messaging, LLM, Trace, Clock.",
+      why:"The inside depends on these shapes, not on vendors. Tests plug in fakes, including a fake LLM.", ad:"AD-2 · AD-10",
+      q:"How do you test agents without paying?", a:"The LLM port gets a fake in unit tests. Real model calls happen only in evals." },
+    { id:"app", k:"ring", x:160, y:120, w:680, h:200, t:"APPLICATION · AGENTS", s:"",
+      what:"Use cases: Weekly Run, Follow-up Run, DM review, verification gate. Agents with prompts and Skills stored as files.",
+      why:"Orchestration is separate from both business rules and technology.", ad:"AD-1 · AD-12",
+      q:"Where are the prompts?", a:"Versioned files in the repo. CI checks they contain no names or numbers from the test answers." },
+    { id:"domain", k:"ring", x:240, y:170, w:520, h:110, t:"DOMAIN", s:"",
+      what:"Pure Python: Fact Registry, EVM and margin math, Signal linking, effective state, all checks. No I/O.",
+      why:"The parts that must be right are the easiest to test. Coverage target is 95%.", ad:"AD-2 · AD-5 · AD-6 · AD-7",
+      q:"How is the boundary enforced?", a:"import-linter in CI fails the build if domain imports an adapter." },
+    { id:"contracts", k:"code", x:390, y:205, w:220, h:50, t:"delivery_contracts", s:"shared schemas",
+      what:"Shared Pydantic schemas used by the data generator, the copilot and the evals.",
+      why:"Three parts built separately cannot drift apart on data shapes.", ad:"AD-2 · AD-8",
+      q:"Why a separate package?", a:"The generator, the copilot and the eval runner must agree on IDs and fields. One package makes disagreement a type error." }
+   ],
+   edges: []
+ },
+ { id: "guards", name: "Guardrails", vb: "0 0 1000 360",
+   nodes: [
+    { id:"checks", k:"code", x:40, y:150, w:170, h:60, t:"Check functions", s:"one each, in domain",
+      what:"Each check is written once as a pure function returning one result type: citations, speakers, numbers, client-safe, no people blamed, no money to wrong recipient.",
+      why:"The same check never gives two answers in two places.", ad:"AD-7",
+      q:"How many checks are there?", a:"Around a dozen, each with unit tests and an eval case." },
+    { id:"hooks", k:"gate", x:330, y:30, w:200, h:60, t:"Agent SDK hooks", s:"tool calls",
+      what:"Run on every agent tool call: allow-list, write guard, budget backstop.",
+      why:"Hooks only see what agents do through tools, so only those checks live here.", ad:"AD-7 · AD-15",
+      q:"Which SDK hooks do you use?", a:"Pre-tool-use for the allow-list and guards; post-tool-use for tracing. Budget is also capped by the SDK setting." },
+    { id:"adp", k:"gate", x:330, y:150, w:200, h:60, t:"Adapters", s:"code I/O",
+      what:"Source text marking and injection flags on the way in; personal-data redaction in traces and logs; routing checks before any Slack message.",
+      why:"Checks sit where the data crosses the boundary.", ad:"AD-7",
+      q:"How do you keep personal data out of traces?", a:"A redaction filter in the trace adapter and in logging, tested with seeded examples." },
+    { id:"gate", k:"gate", x:330, y:270, w:200, h:60, t:"Verification gate", s:"before the DM",
+      what:"Runs on every model output the DM will see: Signals, pack, cover message, follow-up answers, conversational edits.",
+      why:"One door every output must pass through.", ad:"AD-7",
+      q:"What happens on failure?", a:"Up to two revisions, then the item is shown as unverified rather than hidden." },
+    { id:"elog", k:"store", x:650, y:150, w:160, h:60, t:"Error Log", s:"one entry shape",
+      what:"Every failed check, DM correction or Tech Lead report becomes an entry with a fixed error type.",
+      why:"Patterns can be counted, which turns quality into a metric.", ad:"AD-17",
+      q:"How do you measure quality?", a:"Detection lead time against an answer key, plus error rates by type from this log, plus an LLM judge from another model family." },
+    { id:"evals", k:"llm", x:850, y:150, w:120, h:60, t:"Evals", s:"Mistral judge",
+      what:"Golden set, held-out seed, deterministic checks in CI on every push; model-judged evals run by hand.",
+      why:"A judge from another family avoids a model grading itself.", ad:"AD-9 · AD-12",
+      q:"What do paid evals check?", a:"Only judgment: is the Signal useful and well argued. Anything countable is checked by code for free." }
+   ],
+   edges: [["checks","hooks"],["checks","adp"],["checks","gate"],["hooks","elog"],["adp","elog"],["gate","elog"],["elog","evals"]]
+ }
+];
+
+const ORDER = [];
+VIEWS.forEach((v, vi) => v.nodes.forEach((n, ni) => ORDER.push([vi, ni])));
+let cur = 0;
+const svg = document.getElementById("svg");
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+const nav = document.getElementById("views");
+VIEWS.forEach((v, vi) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.role = "tab"; b.id = "tab-" + v.id; b.textContent = v.name;
+  b.onclick = () => go(ORDER.findIndex(o => o[0] === vi));
+  nav.appendChild(b);
+});
+
+function anchors(a, b) {
+  const ac = [a.x + a.w / 2, a.y + a.h / 2], bc = [b.x + b.w / 2, b.y + b.h / 2];
+  const dx = bc[0] - ac[0], dy = bc[1] - ac[1];
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const s = dx > 0 ? [a.x + a.w, ac[1]] : [a.x, ac[1]];
+    const t = dx > 0 ? [b.x, bc[1]] : [b.x + b.w, bc[1]];
+    const m = (s[0] + t[0]) / 2;
+    return `M${s[0]},${s[1]} C${m},${s[1]} ${m},${t[1]} ${t[0]},${t[1]}`;
+  }
+  const s = dy > 0 ? [ac[0], a.y + a.h] : [ac[0], a.y];
+  const t = dy > 0 ? [bc[0], b.y] : [bc[0], b.y + b.h];
+  const m = (s[1] + t[1]) / 2;
+  return `M${s[0]},${s[1]} C${s[0]},${m} ${t[0]},${m} ${t[0]},${t[1]}`;
+}
+
+function draw(vi, activeId) {
+  const v = VIEWS[vi];
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", v.vb);
+  const defs = el("defs", {}, svg);
+  ["line", "on", "retry"].forEach(n => {
+    const m = el("marker", { id: "arr-" + n, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill: var(--${n === "on" ? "accent" : n === "retry" ? "gate" : "line"})` }, m);
+  });
+  const by = Object.fromEntries(v.nodes.map(n => [n.id, n]));
+  const eg = el("g", {}, svg);
+  v.edges.forEach(([a, b, kind]) => {
+    const A = by[a], B = by[b];
+    let d;
+    if (kind === "retry") {
+      const sx = A.x + A.w / 2, sy = A.y, tx = B.x + B.w / 2, ty = B.y;
+      if (A.y === B.y || Math.abs(A.y - B.y) < 10) d = `M${A.x + A.w / 2},${A.y + A.h} C${A.x + A.w / 2},${A.y + A.h + 40} ${B.x + B.w / 2},${B.y + B.h + 40} ${B.x + B.w / 2},${B.y + B.h}`;
+      else d = `M${sx},${sy} C${sx},${sy - 70} ${tx + 60},${ty - 40} ${B.x + B.w},${B.y + 12}`;
+    } else d = anchors(A, B);
+    const on = activeId && (a === activeId || b === activeId);
+    const cls = "edge" + (kind === "retry" ? " retry" : "") + (on ? " on" : "");
+    el("path", { d, class: cls, "marker-end": `url(#arr-${kind === "retry" ? "retry" : on ? "on" : "line"})` }, eg);
+    if (kind === "retry") {
+      const lx = (A.x + B.x + B.w) / 2 + (A.y === B.y ? 0 : 40), ly = A.y === B.y ? A.y + A.h + 46 : Math.min(A.y, B.y) - 10;
+      const t = el("text", { x: lx, y: ly, class: "elabel", "text-anchor": "middle" }, eg); t.textContent = "revise ≤ 2";
+    }
+  });
+  v.nodes.forEach((n, ni) => {
+    const g = el("g", { class: `node k-${n.k}` + (n.id === activeId ? " active" : ""), tabindex: 0, role: "button", "aria-label": n.t }, svg);
+    if (n.k === "ring") {
+      el("rect", { x: n.x, y: n.y, width: n.w, height: n.h, rx: 18 }, g);
+      const t = el("text", { x: n.x + 16, y: n.y + 22 }, g); t.textContent = n.t;
+    } else {
+      el("rect", { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.k === "gate" ? 4 : 10 }, g);
+      const t = el("text", { x: n.x + n.w / 2, y: n.y + n.h / 2 - (n.s ? 3 : -4), "text-anchor": "middle" }, g); t.textContent = n.t;
+      if (n.s) { const s = el("text", { x: n.x + n.w / 2, y: n.y + n.h / 2 + 14, "text-anchor": "middle", class: "sub" }, g); s.textContent = n.s; }
+    }
+    const pick = (ev) => { ev.stopPropagation(); go(ORDER.findIndex(o => o[0] === vi && o[1] === ni)); };
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } });
+  });
+}
+
+function go(i) {
+  cur = Math.max(0, Math.min(ORDER.length - 1, i));
+  const [vi, ni] = ORDER[cur], v = VIEWS[vi], n = v.nodes[ni];
+  draw(vi, n.id);
+  VIEWS.forEach((w, wi) => document.getElementById("tab-" + w.id).setAttribute("aria-selected", wi === vi ? "true" : "false"));
+  const inView = ORDER.filter(o => o[0] === vi).length;
+  document.getElementById("stepno").textContent = `${v.name} · ${ni + 1} of ${inView}`;
+  const kind = document.getElementById("kind");
+  kind.textContent = KIND[n.k];
+  const col = { code: "accent", llm: "llm", gate: "gate", store: "store", human: "human", ring: "accent" }[n.k];
+  kind.style.color = `var(--${col})`; kind.style.background = `var(--${col}-soft)`;
+  document.getElementById("ntitle").textContent = n.t;
+  document.getElementById("what").textContent = n.what;
+  document.getElementById("why").textContent = n.why;
+  document.getElementById("ad").textContent = n.ad;
+  document.getElementById("q").textContent = "If asked: " + n.q;
+  document.getElementById("a").textContent = n.a;
+  document.getElementById("prev").disabled = cur === 0;
+  document.getElementById("next").disabled = cur === ORDER.length - 1;
+  try { localStorage.setItem("wt-step", String(cur)); } catch (e) {}
+}
+
+document.getElementById("prev").onclick = () => go(cur - 1);
+document.getElementById("next").onclick = () => go(cur + 1);
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input,textarea")) return;
+  if (e.key === "ArrowRight") go(cur + 1);
+  if (e.key === "ArrowLeft") go(cur - 1);
+});
+let start = 0;
+try { const s = parseInt(localStorage.getItem("wt-step") || "0", 10); if (s >= 0 && s < ORDER.length) start = s; } catch (e) {}
+go(start);
+</script>
