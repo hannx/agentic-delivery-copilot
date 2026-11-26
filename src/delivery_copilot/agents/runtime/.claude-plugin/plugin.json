@@ -1,0 +1,5 @@
+{
+  "name": "copilot-agents",
+  "version": "0.1.0",
+  "description": "Product Skills for the Agentic Delivery Copilot agents. Loaded only as a local plugin."
+}

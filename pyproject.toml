@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Multi-agent delivery copilot on the Claude Agent SDK, running on synthetic data."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.11"]
+dependencies = ["claude-agent-sdk==0.2.189", "pydantic>=2.11"]
 
 [dependency-groups]
 dev = [
