@@ -1,0 +1,16 @@
+[
+  {
+    "added_hours": "40",
+    "approved_on": "2026-01-29",
+    "change_request_id": "CR-001",
+    "title": "Extended supplier onboarding workflow",
+    "value": "13000.00"
+  },
+  {
+    "added_hours": "90",
+    "approved_on": "2026-02-21",
+    "change_request_id": "CR-002",
+    "title": "Additional intercompany reconciliation report",
+    "value": "17000.00"
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Finance",
+    "program_id": "PRG-ERP",
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "name": "Integrations",
+    "program_id": "PRG-ERP",
+    "workstream_id": "WS-INT"
+  },
+  {
+    "name": "Supply Chain",
+    "program_id": "PRG-ERP",
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "name": "Testing",
+    "program_id": "PRG-ERP",
+    "workstream_id": "WS-TST"
+  }
+]

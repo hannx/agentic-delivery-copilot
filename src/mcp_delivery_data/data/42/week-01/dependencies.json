@@ -1,0 +1,126 @@
+[
+  {
+    "dependency_id": "DEP-01",
+    "description": "Client provides the cleansed legacy item data extract",
+    "milestone_id": "MS-05",
+    "needed_by": "2026-04-17",
+    "owner_role": "Data Migration Specialist",
+    "provider_type": "Client",
+    "status": "Open",
+    "work_item_ids": [
+      "INT-819"
+    ]
+  },
+  {
+    "dependency_id": "DEP-02",
+    "description": "Bank provides test bank statement files",
+    "milestone_id": "MS-03",
+    "needed_by": "2026-04-03",
+    "owner_role": "Integration Developer",
+    "provider_type": "Third party",
+    "status": "Open",
+    "work_item_ids": [
+      "INT-805",
+      "INT-822"
+    ]
+  },
+  {
+    "dependency_id": "DEP-03",
+    "description": "Client signs off the chart of accounts design",
+    "milestone_id": "MS-03",
+    "needed_by": "2026-04-03",
+    "owner_role": "Process Owner",
+    "provider_type": "Client",
+    "status": "Open",
+    "work_item_ids": [
+      "FIN-455",
+      "FIN-459"
+    ]
+  },
+  {
+    "dependency_id": "DEP-04",
+    "description": "Integrations delivers the supplier master interface to Supply Chain",
+    "milestone_id": "MS-03",
+    "needed_by": "2026-04-10",
+    "owner_role": "Integration Architect",
+    "provider_type": "Workstream",
+    "status": "Open",
+    "work_item_ids": [
+      "SCM-562"
+    ]
+  },
+  {
+    "dependency_id": "DEP-05",
+    "description": "Tax engine vendor provides sandbox access",
+    "milestone_id": "MS-04",
+    "needed_by": "2026-04-17",
+    "owner_role": "Integration Developer",
+    "provider_type": "Third party",
+    "status": "Open",
+    "work_item_ids": [
+      "FIN-445",
+      "FIN-450"
+    ]
+  },
+  {
+    "dependency_id": "DEP-06",
+    "description": "Client nominates the UAT key users",
+    "milestone_id": "MS-04",
+    "needed_by": "2026-04-17",
+    "owner_role": "UAT Coordinator",
+    "provider_type": "Client",
+    "status": "Open",
+    "work_item_ids": [
+      "TST-250"
+    ]
+  },
+  {
+    "dependency_id": "DEP-07",
+    "description": "Finance delivers the period-end close configuration for test scripts",
+    "milestone_id": "MS-03",
+    "needed_by": "2026-04-10",
+    "owner_role": "Workstream Lead",
+    "provider_type": "Workstream",
+    "status": "Open",
+    "work_item_ids": [
+      "TST-247"
+    ]
+  },
+  {
+    "dependency_id": "DEP-08",
+    "description": "Scanner hardware supplier ships the test devices",
+    "milestone_id": "MS-05",
+    "needed_by": "2026-05-01",
+    "owner_role": "Platform Engineer",
+    "provider_type": "Third party",
+    "status": "Open",
+    "work_item_ids": [
+      "SCM-555",
+      "SCM-568"
+    ]
+  },
+  {
+    "dependency_id": "DEP-09",
+    "description": "Client IT opens firewall rules for the event bus",
+    "milestone_id": "MS-03",
+    "needed_by": "2026-04-10",
+    "owner_role": "Platform Engineer",
+    "provider_type": "Client",
+    "status": "Open",
+    "work_item_ids": [
+      "INT-808"
+    ]
+  },
+  {
+    "dependency_id": "DEP-10",
+    "description": "Supply Chain delivers the warehouse bin layout for the migration load",
+    "milestone_id": "MS-02",
+    "needed_by": "2026-03-20",
+    "owner_role": "Data Analyst",
+    "provider_type": "Workstream",
+    "status": "Open",
+    "work_item_ids": [
+      "SCM-561"
+    ]
+  }
+]

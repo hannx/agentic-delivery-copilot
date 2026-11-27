@@ -1,0 +1,146 @@
+[
+  {
+    "critical": true,
+    "name": "Item Master",
+    "owner_role": "Data Migration Specialist",
+    "readiness_pct": "7",
+    "readiness_status": "In progress",
+    "table_id": "MD-01"
+  },
+  {
+    "critical": true,
+    "name": "Customer Master",
+    "owner_role": "Data Analyst",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-02"
+  },
+  {
+    "critical": true,
+    "name": "Supplier Master",
+    "owner_role": "Data Analyst",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-03"
+  },
+  {
+    "critical": true,
+    "name": "Chart of Accounts",
+    "owner_role": "Process Owner",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-04"
+  },
+  {
+    "critical": true,
+    "name": "Cost Centres",
+    "owner_role": "Functional Consultant",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-05"
+  },
+  {
+    "critical": true,
+    "name": "Profit Centres",
+    "owner_role": "Functional Consultant",
+    "readiness_pct": "66",
+    "readiness_status": "In progress",
+    "table_id": "MD-06"
+  },
+  {
+    "critical": true,
+    "name": "Bill of Materials",
+    "owner_role": "Business Analyst",
+    "readiness_pct": "66",
+    "readiness_status": "In progress",
+    "table_id": "MD-07"
+  },
+  {
+    "critical": true,
+    "name": "Routings",
+    "owner_role": "Business Analyst",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-08"
+  },
+  {
+    "critical": true,
+    "name": "Warehouse Locations",
+    "owner_role": "Data Analyst",
+    "readiness_pct": "66",
+    "readiness_status": "In progress",
+    "table_id": "MD-09"
+  },
+  {
+    "critical": true,
+    "name": "Price Lists",
+    "owner_role": "Process Owner",
+    "readiness_pct": "66",
+    "readiness_status": "In progress",
+    "table_id": "MD-10"
+  },
+  {
+    "critical": true,
+    "name": "Open Purchase Orders",
+    "owner_role": "Data Migration Specialist",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-11"
+  },
+  {
+    "critical": true,
+    "name": "Open Sales Orders",
+    "owner_role": "Data Migration Specialist",
+    "readiness_pct": "66",
+    "readiness_status": "In progress",
+    "table_id": "MD-12"
+  },
+  {
+    "critical": true,
+    "name": "Fixed Assets",
+    "owner_role": "Functional Consultant",
+    "readiness_pct": "66",
+    "readiness_status": "In progress",
+    "table_id": "MD-13"
+  },
+  {
+    "critical": true,
+    "name": "Bank Accounts",
+    "owner_role": "Process Owner",
+    "readiness_pct": "36",
+    "readiness_status": "In progress",
+    "table_id": "MD-14"
+  },
+  {
+    "critical": false,
+    "name": "Sales Territories",
+    "owner_role": "Business Analyst",
+    "readiness_pct": "25",
+    "readiness_status": "In progress",
+    "table_id": "MD-15"
+  },
+  {
+    "critical": false,
+    "name": "Payment Terms",
+    "owner_role": "Functional Consultant",
+    "readiness_pct": "0",
+    "readiness_status": "Not started",
+    "table_id": "MD-16"
+  },
+  {
+    "critical": false,
+    "name": "Product Hierarchy Texts",
+    "owner_role": "Data Analyst",
+    "readiness_pct": "50",
+    "readiness_status": "In progress",
+    "table_id": "MD-17"
+  },
+  {
+    "critical": false,
+    "name": "Shipping Carriers",
+    "owner_role": "Business Analyst",
+    "readiness_pct": "33",
+    "readiness_status": "In progress",
+    "table_id": "MD-18"
+  }
+]

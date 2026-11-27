@@ -1,0 +1,242 @@
+[
+  {
+    "cleansing_status": "In Progress",
+    "description": "Cable gland, stainless",
+    "sku_id": "SKU-11526",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Cable gland, small",
+    "sku_id": "SKU-11620",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Cable gland, heavy duty",
+    "sku_id": "SKU-16025",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Hydraulic hose, heavy duty",
+    "sku_id": "SKU-17152",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Copper fitting, heavy duty",
+    "sku_id": "SKU-18301",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Cable gland, large",
+    "sku_id": "SKU-22483",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Drive belt, coated",
+    "sku_id": "SKU-24802",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Bearing housing, small",
+    "sku_id": "SKU-27125",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "In Progress",
+    "description": "Filter cartridge, small",
+    "sku_id": "SKU-29484",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "In Progress",
+    "description": "Flange gasket, small",
+    "sku_id": "SKU-30568",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Brass valve, coated",
+    "sku_id": "SKU-39358",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Steel bracket, heavy duty",
+    "sku_id": "SKU-42581",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Bearing housing, large",
+    "sku_id": "SKU-44290",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Brass valve, large",
+    "sku_id": "SKU-51187",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Bearing housing, coated",
+    "sku_id": "SKU-54341",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Cable gland, coated",
+    "sku_id": "SKU-55318",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Pump seal kit, small",
+    "sku_id": "SKU-60446",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "In Progress",
+    "description": "Pump seal kit, medium",
+    "sku_id": "SKU-63907",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Control relay, stainless",
+    "sku_id": "SKU-66734",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Brass valve, heavy duty",
+    "sku_id": "SKU-67761",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Steel bracket, coated",
+    "sku_id": "SKU-73167",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Pump seal kit, coated",
+    "sku_id": "SKU-73318",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Pump seal kit, stainless",
+    "sku_id": "SKU-73979",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Drive belt, small",
+    "sku_id": "SKU-78039",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Control relay, medium",
+    "sku_id": "SKU-78564",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Control relay, heavy duty",
+    "sku_id": "SKU-78788",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Bearing housing, medium",
+    "sku_id": "SKU-83183",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Filter cartridge, coated",
+    "sku_id": "SKU-84057",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Hydraulic hose, large",
+    "sku_id": "SKU-85582",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Copper fitting, medium",
+    "sku_id": "SKU-90335",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Not Started",
+    "description": "Filter cartridge, heavy duty",
+    "sku_id": "SKU-91033",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Steel bracket, medium",
+    "sku_id": "SKU-94070",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Copper fitting, small",
+    "sku_id": "SKU-94331",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Pressure gauge, small",
+    "sku_id": "SKU-95848",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Pump seal kit, large",
+    "sku_id": "SKU-96732",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Steel bracket, large",
+    "sku_id": "SKU-96993",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Pressure gauge, heavy duty",
+    "sku_id": "SKU-97797",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Steel bracket, small",
+    "sku_id": "SKU-98643",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Filter cartridge, stainless",
+    "sku_id": "SKU-98857",
+    "table_id": "MD-01"
+  },
+  {
+    "cleansing_status": "Cleansed",
+    "description": "Hydraulic hose, medium",
+    "sku_id": "SKU-99714",
+    "table_id": "MD-01"
+  }
+]

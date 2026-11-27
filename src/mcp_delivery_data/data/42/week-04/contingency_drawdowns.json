@@ -1,0 +1,47 @@
+[
+  {
+    "amount": "702.90",
+    "dependency_id": null,
+    "drawdown_id": "CD-001",
+    "reason": "Overrun on TST-238 beyond its Estimate",
+    "risk_id": null,
+    "week": 2,
+    "work_item_id": "TST-238"
+  },
+  {
+    "amount": "8236.80",
+    "dependency_id": null,
+    "drawdown_id": "CD-002",
+    "reason": "Overrun on INT-830 beyond its Estimate",
+    "risk_id": null,
+    "week": 3,
+    "work_item_id": "INT-830"
+  },
+  {
+    "amount": "8697.60",
+    "dependency_id": null,
+    "drawdown_id": "CD-003",
+    "reason": "Overrun on INT-846 beyond its Estimate",
+    "risk_id": null,
+    "week": 4,
+    "work_item_id": "INT-846"
+  },
+  {
+    "amount": "1495.00",
+    "dependency_id": null,
+    "drawdown_id": "CD-004",
+    "reason": "Overrun on SCM-554 beyond its Estimate",
+    "risk_id": null,
+    "week": 4,
+    "work_item_id": "SCM-554"
+  },
+  {
+    "amount": "806.40",
+    "dependency_id": null,
+    "drawdown_id": "CD-005",
+    "reason": "Overrun on SCM-565 beyond its Estimate",
+    "risk_id": null,
+    "week": 4,
+    "work_item_id": "SCM-565"
+  }
+]

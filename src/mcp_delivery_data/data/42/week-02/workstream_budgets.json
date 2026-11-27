@@ -1,0 +1,22 @@
+[
+  {
+    "budget": "193961.00",
+    "budget_hours": "2595",
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "budget": "220540.00",
+    "budget_hours": "2700",
+    "workstream_id": "WS-INT"
+  },
+  {
+    "budget": "187333.00",
+    "budget_hours": "2629",
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "budget": "123777.00",
+    "budget_hours": "2059",
+    "workstream_id": "WS-TST"
+  }
+]

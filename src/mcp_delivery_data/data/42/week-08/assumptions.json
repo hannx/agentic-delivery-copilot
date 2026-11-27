@@ -1,0 +1,314 @@
+[
+  {
+    "assumption_id": "ASM-01",
+    "description": "All 14 critical Master Data tables are ready for migration before UAT starts",
+    "owner_role": "Data Migration Specialist",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Open",
+        "week": 3
+      },
+      {
+        "status": "Open",
+        "week": 4
+      },
+      {
+        "status": "Open",
+        "week": 5
+      },
+      {
+        "status": "Open",
+        "week": 6
+      },
+      {
+        "status": "Invalidated",
+        "week": 7
+      },
+      {
+        "status": "Invalidated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-02",
+    "description": "Key users are released for UAT at least three days a week",
+    "owner_role": "UAT Coordinator",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Validated",
+        "week": 3
+      },
+      {
+        "status": "Validated",
+        "week": 4
+      },
+      {
+        "status": "Validated",
+        "week": 5
+      },
+      {
+        "status": "Validated",
+        "week": 6
+      },
+      {
+        "status": "Validated",
+        "week": 7
+      },
+      {
+        "status": "Validated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-03",
+    "description": "The legacy system freeze is agreed before the cutover rehearsal",
+    "owner_role": "Workstream Lead",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Open",
+        "week": 3
+      },
+      {
+        "status": "Open",
+        "week": 4
+      },
+      {
+        "status": "Open",
+        "week": 5
+      },
+      {
+        "status": "Validated",
+        "week": 6
+      },
+      {
+        "status": "Validated",
+        "week": 7
+      },
+      {
+        "status": "Validated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-04",
+    "description": "Standard ERP processes cover the period-end close without custom code",
+    "owner_role": "Process Owner",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Validated",
+        "week": 3
+      },
+      {
+        "status": "Validated",
+        "week": 4
+      },
+      {
+        "status": "Validated",
+        "week": 5
+      },
+      {
+        "status": "Validated",
+        "week": 6
+      },
+      {
+        "status": "Validated",
+        "week": 7
+      },
+      {
+        "status": "Validated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-05",
+    "description": "The client test environment is available from week 3",
+    "owner_role": "Platform Engineer",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Open",
+        "week": 3
+      },
+      {
+        "status": "Open",
+        "week": 4
+      },
+      {
+        "status": "Open",
+        "week": 5
+      },
+      {
+        "status": "Validated",
+        "week": 6
+      },
+      {
+        "status": "Validated",
+        "week": 7
+      },
+      {
+        "status": "Validated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-06",
+    "description": "Supplier portal API specifications do not change after design sign-off",
+    "owner_role": "Integration Architect",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Validated",
+        "week": 3
+      },
+      {
+        "status": "Validated",
+        "week": 4
+      },
+      {
+        "status": "Validated",
+        "week": 5
+      },
+      {
+        "status": "Validated",
+        "week": 6
+      },
+      {
+        "status": "Validated",
+        "week": 7
+      },
+      {
+        "status": "Validated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-07",
+    "description": "The client data team can cleanse the Item Master SKUs",
+    "owner_role": "Data Analyst",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Open",
+        "week": 3
+      },
+      {
+        "status": "Open",
+        "week": 4
+      },
+      {
+        "status": "Validated",
+        "week": 5
+      },
+      {
+        "status": "Validated",
+        "week": 6
+      },
+      {
+        "status": "Validated",
+        "week": 7
+      },
+      {
+        "status": "Validated",
+        "week": 8
+      }
+    ]
+  },
+  {
+    "assumption_id": "ASM-08",
+    "description": "Test data volumes match production for performance testing",
+    "owner_role": "Test Lead",
+    "status_by_week": [
+      {
+        "status": "Open",
+        "week": 1
+      },
+      {
+        "status": "Open",
+        "week": 2
+      },
+      {
+        "status": "Open",
+        "week": 3
+      },
+      {
+        "status": "Open",
+        "week": 4
+      },
+      {
+        "status": "Open",
+        "week": 5
+      },
+      {
+        "status": "Open",
+        "week": 6
+      },
+      {
+        "status": "Open",
+        "week": 7
+      },
+      {
+        "status": "Open",
+        "week": 8
+      }
+    ]
+  }
+]
