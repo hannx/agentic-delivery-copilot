@@ -16,6 +16,7 @@ from delivery_contracts.context import (
 )
 from delivery_contracts.finance import ContingencyDrawdown, ContingencyReserve, Contract
 from delivery_contracts.program import Program, StaffingRecord
+from delivery_contracts.transcripts import Participant, Transcript, Utterance
 from delivery_contracts.work_items import (
     StatusChange,
     WeeklyHours,
@@ -40,6 +41,7 @@ from mcp_delivery_data.detection import (
     overspend_weeks,
     readiness_at_risk_week,
     unlinked_drawdown_weeks,
+    utterance_weeks,
     week_of,
     workstream_burn,
     wrong_work_item_weeks,
@@ -111,6 +113,7 @@ def _view(
     tables: tuple[MasterDataTable, ...] = (),
     staffing: tuple[StaffingRecord, ...] = (),
     drawdowns: tuple[ContingencyDrawdown, ...] = (),
+    transcripts: tuple[Transcript, ...] = (),
 ) -> Snapshot:
     return Snapshot(
         week=week,
@@ -138,6 +141,7 @@ def _view(
             change_requests=(),
         ),
         context=ContextSnapshot(tables, (), (), (), dependencies),
+        transcripts=transcripts,
     )
 
 
@@ -406,3 +410,34 @@ def test_unlinked_drawdown() -> None:
     )
     views = [_view(3, drawdowns=drawdowns[:1]), _view(4, drawdowns=drawdowns)]
     assert unlinked_drawdown_weeks(views) == {"CD-001": 3}
+
+
+def _transcript(transcript_id: str, week: int, count: int) -> Transcript:
+    return Transcript(
+        transcript_id=transcript_id,
+        week=week,
+        held_at=_at(week, 1, 15),
+        participants=(Participant(speaker_id="P-018", role="Integration Architect"),),
+        utterances=tuple(
+            Utterance(utterance_id=f"{transcript_id}-U{n:02d}", speaker_id="P-018", text="Hello.")
+            for n in range(1, count + 1)
+        ),
+    )
+
+
+def test_utterance_week_is_the_first_snapshot_that_holds_it() -> None:
+    first, second = _transcript("TR-01-3", 1, 2), _transcript("TR-02-3", 2, 1)
+    # A meeting of week 2 that reaches the data only in week 3's snapshot counts from week 3.
+    late = _transcript("TR-02-4", 2, 1)
+    views = [
+        _view(1, transcripts=(first,)),
+        _view(2, transcripts=(first, second)),
+        _view(3, transcripts=(first, second, late)),
+    ]
+    assert utterance_weeks(views) == {
+        "TR-01-3-U01": 1,
+        "TR-01-3-U02": 1,
+        "TR-02-3-U01": 2,
+        "TR-02-4-U01": 3,
+    }
+    assert utterance_weeks([]) == {}

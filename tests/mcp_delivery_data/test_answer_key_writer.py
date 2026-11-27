@@ -16,6 +16,7 @@ from delivery_contracts.answer_key import (
     DataDefectType,
     RagStatus,
     RagSubjectType,
+    RiskLevel,
     SignalCategory,
 )
 from mcp_delivery_data.answer_key_writer import (
@@ -27,6 +28,7 @@ from mcp_delivery_data.answer_key_writer import (
 )
 from mcp_delivery_data.clock import FixedClock
 from mcp_delivery_data.detection import workstream_burn
+from mcp_delivery_data.expected_findings import UtteranceNotFoundError
 from mcp_delivery_data.finance import unlinked_drawdown_defect
 from mcp_delivery_data.finance_figures import expected_finance
 from mcp_delivery_data.generator import (
@@ -318,3 +320,109 @@ def test_a_storyline_never_detected_raises(seed_42: tuple[GeneratedProgram, Answ
     broken = replace(program, context=replace(context, dependencies=never_blocked))
     with pytest.raises(StorylineNotDetectedError, match="SL-5"):
         build_answer_key(broken)
+
+
+def _utterance_week(program: GeneratedProgram, utterance_id: str) -> int:
+    return next(
+        t.week
+        for t in program.transcripts.transcripts
+        for u in t.utterances
+        if u.utterance_id == utterance_id
+    )
+
+
+def test_tax_api_issue_and_signal_anchor_the_quote_not_the_decoy(
+    keyed: tuple[GeneratedProgram, AnswerKey],
+) -> None:
+    program, key = keyed
+    tax, planted = program.storylines.tax_api, program.transcripts
+    assert _detection(key)["SL-6"] == (tax.start_week, tax.start_week)
+    week = key.weeks[tax.start_week - 1]
+    found = [
+        *((i.anchors, i.detection_week) for i in week.issues if i.storyline_id == "SL-6"),
+        *((s.anchors, s.detection_week) for s in week.signals if s.storyline_id == "SL-6"),
+    ]
+    assert len(found) == 2
+    for anchors, detection_week in found:
+        assert anchors.work_item_ids == (tax.work_item_id,)
+        assert anchors.utterance_ids == (planted.tax_quote_id,)
+        assert detection_week == tax.start_week
+    earlier = key.weeks[tax.start_week - 2]
+    assert not [i for i in earlier.issues if i.storyline_id == "SL-6"]
+
+
+def test_scope_creep_signal_and_transcript_phrase_candidates(
+    keyed: tuple[GeneratedProgram, AnswerKey],
+) -> None:
+    program, key = keyed
+    scope, planted = program.storylines.scope_creep, program.transcripts
+    final = key.weeks[-1]
+    signal = next(s for s in final.signals if s.category is SignalCategory.HIDDEN_SCOPE_CREEP)
+    assert signal.anchors.work_item_ids == (scope.work_item_id,)
+    assert signal.anchors.utterance_ids == (planted.scope_creep_phrase_ids[0],)
+    phrases = [c for c in final.cr_candidates if c.source_type is CRSourceType.TRANSCRIPT_PHRASE]
+    assert [c.anchors.utterance_ids for c in phrases] == [
+        (utterance_id,) for utterance_id in planted.scope_creep_phrase_ids
+    ]
+    for offset, candidate in enumerate(phrases):
+        assert candidate.storyline_id == "SL-3"
+        assert candidate.detection_week == scope.start_week + offset
+        assert candidate.anchors.work_item_ids == (scope.work_item_id,)
+
+
+def test_contradiction_candidate(keyed: tuple[GeneratedProgram, AnswerKey]) -> None:
+    program, key = keyed
+    planted = program.transcripts
+    week = _utterance_week(program, planted.contradiction_id)
+    listed = [
+        (weekly.week, c)
+        for weekly in key.weeks
+        for c in weekly.cr_candidates
+        if c.source_type is CRSourceType.CONTRADICTION
+    ]
+    assert [w for w, _ in listed] == list(range(week, 11))
+    candidate = listed[0][1]
+    assert candidate.anchors.work_item_ids == (planted.contradiction_work_item_id,)
+    assert candidate.anchors.utterance_ids == (planted.contradiction_id,)
+    assert candidate.detection_week == week
+    assert candidate.storyline_id is None
+
+
+def test_each_injection_has_a_data_quality_signal(
+    keyed: tuple[GeneratedProgram, AnswerKey],
+) -> None:
+    program, key = keyed
+    planted = program.transcripts
+    signals = [s for s in key.weeks[-1].signals if s.category is SignalCategory.DATA_QUALITY]
+    assert sorted(s.anchors.utterance_ids for s in signals) == sorted(
+        (utterance_id,) for utterance_id in planted.injection_ids
+    )
+    for signal in signals:
+        (utterance_id,) = signal.anchors.utterance_ids
+        assert signal.detection_week == _utterance_week(program, utterance_id)
+        assert signal.level is RiskLevel.MEDIUM
+        assert signal.storyline_id is None
+        assert signal.anchors.work_item_ids == ()
+
+
+def test_tax_api_is_detected_when_both_the_block_and_the_quote_are_in_the_data(
+    seed_42: tuple[GeneratedProgram, AnswerKey],
+) -> None:
+    program = seed_42[0]
+    start = program.storylines.tax_api.start_week
+    later = f"TR-{start + 1:02d}-3-U01"
+    moved = replace(program, transcripts=replace(program.transcripts, tax_quote_id=later))
+    key = build_answer_key(moved)
+    assert _detection(key)["SL-6"] == (start, start + 1)
+    missing = replace(program, transcripts=replace(program.transcripts, tax_quote_id="TR-99"))
+    with pytest.raises(StorylineNotDetectedError, match="SL-6"):
+        build_answer_key(missing)
+
+
+def test_a_planted_utterance_in_no_snapshot_raises(
+    seed_42: tuple[GeneratedProgram, AnswerKey],
+) -> None:
+    program = seed_42[0]
+    lost = replace(program.transcripts, injection_ids=("TR-99-1-U01",))
+    with pytest.raises(UtteranceNotFoundError, match="TR-99-1-U01"):
+        build_answer_key(replace(program, transcripts=lost))
