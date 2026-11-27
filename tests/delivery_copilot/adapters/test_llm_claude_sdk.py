@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,10 @@ from delivery_contracts.model_roles import (
     ModelRoleSettings,
 )
 from delivery_copilot.adapters import llm_claude_sdk
-from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM, traced_tools
+from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer
+from delivery_copilot.domain.redaction import Redactor
+from delivery_copilot.domain.tracing import TraceKind, Usage
 from delivery_copilot.ports.llm import LLMCallError, LLMConfigError, LLMRequest
 
 
@@ -340,3 +344,277 @@ def test_sdk_failure_is_wrapped(runtime_dir: Path) -> None:
     with pytest.raises(LLMCallError, match="risk_analyst") as caught:
         asyncio.run(adapter.call(_request()))
     assert isinstance(caught.value.__cause__, ClaudeSDKError)
+
+
+# --- tracing (Story 3.3) ---
+
+
+def _traced(
+    runtime_dir: Path, messages: Sequence[Message] = ()
+) -> tuple[ClaudeSdkLLM, InMemoryTraceSink, RunTracer]:
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools())
+    adapter = ClaudeSdkLLM(
+        _roles(), runtime_dir, tools=TOOLBOX, query=FakeQuery(messages), tracer=tracer
+    )
+    return adapter, sink, tracer
+
+
+SDK_USAGE = {
+    "input_tokens": 120,
+    "output_tokens": 30,
+    "cache_creation_input_tokens": 7,
+    "cache_read_input_tokens": 50,
+    "service_tier": "standard",
+}
+
+
+def test_success_records_an_agent_call_with_usage_and_cost(runtime_dir: Path) -> None:
+    result = _result(
+        usage=SDK_USAGE, total_cost_usd=0.0123, num_turns=3, duration_ms=900, duration_api_ms=700
+    )
+    adapter, sink, tracer = _traced(runtime_dir, [result])
+    asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.kind is TraceKind.AGENT_CALL
+    assert event.name == "risk_analyst"
+    assert event.role == "risk_analyst"
+    assert event.model == "claude-sonnet-5-5"
+    assert event.input == {
+        "system_prompt": "You verify Claims.",
+        "user_prompt": "Is the Claim supported?",
+    }
+    assert event.output == {"supported": True, "reason": "quoted"}
+    assert event.usage == Usage(
+        input_tokens=120,
+        output_tokens=30,
+        cache_creation_input_tokens=7,
+        cache_read_input_tokens=50,
+    )
+    assert event.cost_usd == Decimal("0.0123")
+    assert not event.is_error
+    assert event.metadata == {
+        "subtype": "success",
+        "num_turns": 3,
+        "session_id": "session",
+        "duration_ms": 900,
+        "duration_api_ms": 700,
+    }
+    assert tracer.cost_summary().cost_usd == Decimal("0.0123")
+
+
+def test_error_result_is_traced_with_usage_and_cost_then_raises(runtime_dir: Path) -> None:
+    result = _result(
+        subtype="error_max_turns",
+        is_error=True,
+        structured_output=None,
+        usage=SDK_USAGE,
+        total_cost_usd=0.5,
+    )
+    adapter, sink, _ = _traced(runtime_dir, [result])
+    with pytest.raises(LLMCallError, match="error_max_turns"):
+        asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.is_error
+    assert event.error == "error_max_turns"
+    assert event.cost_usd == Decimal("0.5")
+    assert event.usage is not None
+    assert event.usage.input_tokens == 120
+
+
+def test_result_without_cost_is_traced_without_cost(runtime_dir: Path) -> None:
+    adapter, sink, tracer = _traced(runtime_dir, [_result()])
+    asyncio.run(adapter.call(_request()))
+    assert sink.events[0].cost_usd is None
+    assert sink.events[0].usage is None
+    assert not tracer.cost_summary().complete
+
+
+def test_sdk_raise_is_traced_without_usage_then_raises(runtime_dir: Path) -> None:
+    class BrokenQuery(FakeQuery):
+        async def _stream(self) -> AsyncIterator[Message]:
+            raise ClaudeSDKError("cli died")
+            yield  # pragma: no cover  # makes this an async generator
+
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools())
+    adapter = ClaudeSdkLLM(
+        _roles(), runtime_dir, tools=TOOLBOX, query=BrokenQuery([]), tracer=tracer
+    )
+    with pytest.raises(LLMCallError, match="risk_analyst"):
+        asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.kind is TraceKind.AGENT_CALL
+    assert event.is_error
+    assert event.error == "ClaudeSDKError"
+    assert event.usage is None
+    assert event.cost_usd is None
+
+
+def test_missing_result_is_traced_as_error(runtime_dir: Path) -> None:
+    adapter, sink, _ = _traced(runtime_dir, [])
+    with pytest.raises(LLMCallError):
+        asyncio.run(adapter.call(_request()))
+    assert sink.events[0].is_error
+    assert sink.events[0].error == "no result"
+
+
+def test_traced_tool_records_args_and_result() -> None:
+    sink = InMemoryTraceSink()
+    [wrapped] = traced_tools([get_facts], RunTracer(sink, Redactor.from_name_pools()))
+    assert wrapped.name == "get_facts"
+    assert wrapped.description == get_facts.description
+    assert wrapped.input_schema == get_facts.input_schema
+    result = _run_tool(wrapped.handler({"fact_id": "Ada"}))
+    assert result == {"content": [{"type": "text", "text": "{'fact_id': 'Ada'}"}]}
+    [event] = sink.events
+    assert event.kind is TraceKind.TOOL_CALL
+    assert event.name == "get_facts"
+    assert event.input == {"fact_id": "[PERSON]"}
+    assert event.output == {"content": [{"type": "text", "text": "{'fact_id': '[PERSON]'}"}]}
+    assert not event.is_error
+    assert isinstance(event.metadata["duration_ms"], int)
+
+
+def test_traced_tool_error_result_is_flagged() -> None:
+    @tool("failing", "Return an error result.", {})
+    async def failing(args: dict[str, Any]) -> dict[str, Any]:
+        return {"content": [], "is_error": True}
+
+    sink = InMemoryTraceSink()
+    [wrapped] = traced_tools([failing], RunTracer(sink, Redactor.from_name_pools()))
+    _run_tool(wrapped.handler({}))
+    assert sink.events[0].is_error
+
+
+def test_traced_tool_exception_is_traced_and_re_raised() -> None:
+    @tool("broken", "Raise.", {})
+    async def broken(args: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("Ada broke it")
+
+    sink = InMemoryTraceSink()
+    [wrapped] = traced_tools([broken], RunTracer(sink, Redactor.from_name_pools()))
+    with pytest.raises(RuntimeError, match="Ada"):
+        _run_tool(wrapped.handler({"q": 1}))
+    [event] = sink.events
+    assert event.is_error
+    assert event.error == "RuntimeError: [PERSON] broke it"
+    assert event.output is None
+
+
+def test_adapter_with_tracer_registers_traced_tools(
+    runtime_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[list[SdkMcpTool[Any]]] = []
+
+    def spy(
+        name: str, version: str = "1.0.0", tools: list[SdkMcpTool[Any]] | None = None
+    ) -> McpSdkServerConfig:
+        built.append(list(tools or []))
+        return create_sdk_mcp_server(name, version, tools)
+
+    monkeypatch.setattr(llm_claude_sdk, "create_sdk_mcp_server", spy)
+    adapter, sink, _ = _traced(runtime_dir)
+    adapter.build_options(_request())
+    [registered] = built
+    assert [t.name for t in registered] == ["get_facts", "list_work_items"]
+    _run_tool(registered[1].handler({}))
+    assert [e.name for e in sink.events] == ["list_work_items"]
+
+
+def test_options_turn_off_session_persistence_telemetry_and_other_secrets(
+    runtime_dir: Path,
+) -> None:
+    adapter, _ = _adapter(runtime_dir)
+    options = adapter.build_options(_request())
+    assert options.extra_args == {"no-session-persistence": None}
+    assert options.env == llm_claude_sdk.CHILD_ENV
+    assert options.env["DISABLE_TELEMETRY"] == "1"
+    assert options.env["DISABLE_ERROR_REPORTING"] == "1"
+    for name in ("LANGFUSE_SECRET_KEY", "LANGFUSE_PUBLIC_KEY", "SLACK_BOT_TOKEN"):
+        assert options.env[name] == ""
+    assert "ANTHROPIC_API_KEY" not in options.env
+    assert "--no-session-persistence" in _argv(options)
+
+
+# Any: SDK tool handlers return untyped JSON-like dicts.
+def _run_tool(awaitable: Awaitable[dict[str, Any]]) -> dict[str, Any]:
+    async def wait() -> dict[str, Any]:
+        return await awaitable
+
+    return asyncio.run(wait())
+
+
+# --- review fixes: every way a call can end is traced ---
+
+
+def test_bad_structured_output_is_traced_as_error_with_cost(runtime_dir: Path) -> None:
+    result = _result(structured_output={"supported": "maybe"}, total_cost_usd=0.2, usage=SDK_USAGE)
+    adapter, sink, _ = _traced(runtime_dir, [result])
+    with pytest.raises(LLMCallError, match="Verdict"):
+        asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.is_error
+    assert event.error == "structured output does not fit Verdict"
+    assert event.cost_usd == Decimal("0.2")
+    assert event.usage is not None
+
+
+class _ScriptedFailure(FakeQuery):
+    """Yields the scripted messages, then raises ``error``."""
+
+    def __init__(self, messages: Sequence[Message], error: BaseException) -> None:
+        super().__init__(messages)
+        self.error = error
+
+    async def _stream(self) -> AsyncIterator[Message]:
+        for message in self.messages:
+            yield message
+        raise self.error
+
+
+def _failing(
+    runtime_dir: Path, messages: Sequence[Message], error: BaseException
+) -> tuple[ClaudeSdkLLM, InMemoryTraceSink]:
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools())
+    query = _ScriptedFailure(messages, error)
+    return ClaudeSdkLLM(_roles(), runtime_dir, tools=TOOLBOX, query=query, tracer=tracer), sink
+
+
+def test_sdk_error_after_a_result_keeps_its_usage_and_cost(runtime_dir: Path) -> None:
+    result = _result(usage=SDK_USAGE, total_cost_usd=0.3)
+    adapter, sink = _failing(runtime_dir, [result], ClaudeSDKError("late"))
+    with pytest.raises(LLMCallError, match="risk_analyst"):
+        asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.is_error
+    assert event.error == "ClaudeSDKError"
+    assert event.cost_usd == Decimal("0.3")
+    assert event.usage is not None
+
+
+@pytest.mark.parametrize("error", [RuntimeError("boom"), asyncio.CancelledError()])
+def test_other_exceptions_are_traced_and_re_raised_unchanged(
+    runtime_dir: Path, error: BaseException
+) -> None:
+    adapter, sink = _failing(runtime_dir, [], error)
+    with pytest.raises(type(error)):
+        asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.is_error
+    assert event.error == type(error).__name__
+    assert event.usage is None
+
+
+def test_cancelled_tool_run_is_traced_as_error() -> None:
+    @tool("slow", "Cancelled mid-run.", {})
+    async def slow(args: dict[str, Any]) -> dict[str, Any]:
+        raise asyncio.CancelledError
+
+    sink = InMemoryTraceSink()
+    [wrapped] = traced_tools([slow], RunTracer(sink, Redactor.from_name_pools()))
+    with pytest.raises(asyncio.CancelledError):
+        _run_tool(wrapped.handler({}))
+    assert sink.events[0].is_error
+    assert sink.events[0].error == "CancelledError: "

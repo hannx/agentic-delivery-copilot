@@ -13,6 +13,7 @@ from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.adapters.llm_recording import CallRecordStore, RecordingLLM, ReplayLLM
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
 from delivery_copilot.ports.llm import LLMPort
+from delivery_copilot.ports.trace import TracePort
 
 LLMMode = Literal["live", "record", "replay"]
 """``live`` calls the model; ``record`` also saves each call; ``replay`` only reads saves."""
@@ -23,6 +24,7 @@ def build_llm_port(
     recordings_dir: Path,
     roles: ModelRoles = DEFAULT_MODEL_ROLES,
     tools: Sequence[SdkMcpTool[Any]] = (),
+    tracer: TracePort | None = None,
 ) -> LLMPort:
     """Return the LLMPort for ``mode``, running agents in the product plugin directory.
 
@@ -31,6 +33,7 @@ def build_llm_port(
         recordings_dir: Where call records are written (record) or read (replay).
         roles: Model, effort, tools and Skills per agent role.
         tools: Every in-process tool a role may be granted.
+        tracer: Traces live agent and tool calls; replayed calls are not traced.
 
     Raises:
         ValueError: ``mode`` is not one of ``live``, ``record`` or ``replay``.
@@ -40,5 +43,5 @@ def build_llm_port(
         return ReplayLLM(store)
     if mode not in {"live", "record"}:
         raise ValueError(f"unknown LLM mode {mode!r}; expected live, record or replay")
-    live = ClaudeSdkLLM(roles, AGENT_RUNTIME_DIR, tools=tools)
+    live = ClaudeSdkLLM(roles, AGENT_RUNTIME_DIR, tools=tools, tracer=tracer)
     return live if mode == "live" else RecordingLLM(live, store)
