@@ -137,6 +137,7 @@ def _plant_duplicate(
             if _plain(p, used, DEFECT_WORKSTREAMS)
             and DUPLICATE_WEEKS[0] <= p.start_week <= DUPLICATE_WEEKS[1]
             and " (part" not in p.title
+            and book.movable(p.owner_id, p.start_week, keep=(*used, p.work_item_id))
         ],
         "the duplicate defect",
     )
@@ -172,7 +173,9 @@ def _plant_due_past(
     owners = sorted(
         p.person_id
         for p in structure.people
-        if structure.workstream_of[p.person_id] in DEFECT_WORKSTREAMS and p.role not in CLIENT_ROLES
+        if structure.workstream_of[p.person_id] in DEFECT_WORKSTREAMS
+        and p.role not in CLIENT_ROLES
+        and book.movable(p.person_id, week, keep=used)
     )
     owner_id = choose(rng, owners, "the due-date-past defect")
     owner = next(p for p in structure.people if p.person_id == owner_id)

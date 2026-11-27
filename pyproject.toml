@@ -79,9 +79,14 @@ pythonpath = ["scripts"]
 addopts = [
     "--import-mode=importlib",
     "--strict-markers",
+    "-m",
+    "not slow",
     "--cov",
     "--cov-report=term-missing",
     "--cov-report=json",
+]
+markers = [
+    "slow: long seed sweeps; deselected by default, run with `uv run pytest -m slow --no-cov`",
 ]
 
 [tool.coverage.run]

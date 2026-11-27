@@ -223,3 +223,7 @@ Planted (drawn per seed): SL-3 lines go in the Finance sync (the lead names the 
 
 - 2026-11-27: Hanna approved the meeting wording in `src/mcp_delivery_data/transcripts/lines.py` as written (planted Scope Creep phrases, the Tax API quote and its decoys, the injections). This settles the deferred "meeting wording needs owner review" item.
 - 2026-11-27: Hanna chose to fix the Story 1.6 planting failures before Story 1.8: skip absent people when planting defects; for SL-1, take the next critical Integrations Work Item that has hours.
+
+## Resolution of the Story 1.6 deferrals
+
+- 2026-11-27: the five deferred Story 1.6 planting items (duplicate and due-past owners with no hours, SL-1 lead with no candidate, SL-1 overtime for absent developers, the missing "no developers" error, SL-3 weeks with no hours) are fixed on branch `fix-storyline-planting`. See `spec-fix-storyline-planting-every-seed-generates.md`. Seeds 0-1499 all generate and pass the storyline-script checks.

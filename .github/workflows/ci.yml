@@ -61,5 +61,9 @@ jobs:
       - name: Domain coverage gate
         run: uv run python scripts/check_domain_coverage.py coverage.json
 
+      - name: Seed sweep (slow tests)
+        timeout-minutes: 15
+        run: uv run pytest -m slow --no-cov
+
       - name: Secret scan (full history)
         run: gitleaks git --redact --verbose .

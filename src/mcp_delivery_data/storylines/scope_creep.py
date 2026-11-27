@@ -4,7 +4,8 @@ A Finance Work Item Done the week before the start week becomes the reporting pa
 acceptance criteria that cover the agreed reports only. In the start week the client's
 finance team reopens it (Monday 10:00) asking for three more reports, with no Change Request;
 the team works on it again and closes it on Friday of start+1. Its hours come from the
-owner's other Work Items in those weeks.
+owner's other Work Items in those weeks, so only Work Items whose owner has hours to move in
+both weeks are candidates.
 """
 
 from __future__ import annotations
@@ -16,7 +17,12 @@ from decimal import Decimal
 
 from delivery_contracts.work_items import StatusChange, WorkItemStatus
 from mcp_delivery_data.calendar import ProgramCalendar
-from mcp_delivery_data.storylines.editing import PlanBook, choose, is_bug
+from mcp_delivery_data.storylines.editing import (
+    PlanBook,
+    StorylinePlantingError,
+    choose,
+    is_bug,
+)
 from mcp_delivery_data.work_items import (
     DONE_HOUR,
     DONE_WEEKDAY,
@@ -72,6 +78,10 @@ def plant_scope_creep(
             and not p.on_critical_path
             and not is_bug(p)
             and p.work_item_id not in used
+            and all(
+                book.movable(p.owner_id, week, keep=(*used, p.work_item_id))
+                for week in (start, start + 1)
+            )
         ),
         key=lambda p: p.work_item_id,
     )
@@ -102,5 +112,7 @@ def plant_scope_creep(
     )
     for week in (start, start + 1):
         share = book.hours_of(plan.owner_id, week) * SHARE_OF_WEEK
-        book.move(plan.owner_id, week, share, plan.work_item_id, keep=used)
+        if book.move(plan.owner_id, week, share, plan.work_item_id, keep=used) <= 0:
+            msg = f"cannot plant {STORYLINE_ID}: no hours could be moved onto it in week {week}"
+            raise StorylinePlantingError(msg)
     return ScopeCreep(start, plan.work_item_id)

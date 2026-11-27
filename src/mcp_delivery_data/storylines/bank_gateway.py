@@ -1,10 +1,11 @@
 """SL-1 Bank Gateway overrun (Integrations): overtime on three Bank Gateway Work Items.
 
-The lead is the critical-path Integrations Work Item active in the start week; two
-Integration Developer Work Items active in the next two weeks are the others. From the start
-week the Integration Developers book overtime on them, on top of their staffed hours. The
-overtime is sized by code (:func:`size_overtime`) once the rate card is known: the lead ends
-at 1.5 times its Estimate or more, the three together at twice their Estimates or more, and
+The lead is the critical-path Integrations Work Item active in the start week (or, if none
+of those has work, the next one to start that has); two Integration Developer Work Items
+active in the next two weeks are the others. From the start week the Integration Developers
+present that week book overtime on them, on top of their staffed hours. The overtime is sized
+by code (:func:`size_overtime`) once the rate card is known: the lead ends at 1.5 times its
+Estimate or more, the three together at twice their Estimates or more, and
 Integrations Actual Cost / Planned Value to date is at least 1.20 at the end of start+1.
 """
 
@@ -24,7 +25,7 @@ from mcp_delivery_data.storylines.editing import (
     choose,
     logged_total,
 )
-from mcp_delivery_data.structure import PROGRAM_WEEKS, ProgramStructure
+from mcp_delivery_data.structure import PROGRAM_WEEKS, WORKING_DAYS, ProgramStructure
 from mcp_delivery_data.work_items import TENTH, WorkItemPlan, is_known
 
 STORYLINE_ID = "SL-1"
@@ -74,15 +75,7 @@ class BankGateway:
 def plant_bank_gateway(book: PlanBook, rng: random.Random, used: set[str]) -> BankGateway:
     """Draw the start week, pick the three Work Items and give them Bank Gateway titles."""
     start = rng.randint(*START_WEEKS)
-    lead = choose(
-        rng,
-        [
-            p
-            for p in book.active(start)
-            if p.workstream_id == WORKSTREAM_ID and p.on_critical_path and _has_work(p)
-        ],
-        f"{STORYLINE_ID} lead Work Item",
-    )
+    lead = _choose_lead(book, rng, start)
     used.add(lead.work_item_id)
     others: list[str] = []
     for week in (start + 1, start + 2):
@@ -106,6 +99,40 @@ def plant_bank_gateway(book: PlanBook, rng: random.Random, used: set[str]) -> Ba
     for work_item_id, title in zip((lead.work_item_id, *others), TITLES, strict=True):
         book.put(replace(book[work_item_id], title=title))
     return BankGateway(start, lead.work_item_id, (others[0], others[1]))
+
+
+def _choose_lead(book: PlanBook, rng: random.Random, start: int) -> WorkItemPlan:
+    """Draw the lead among critical Integrations Work Items active in the start week.
+
+    If none of them has work, take the first (by start week, then ID) critical Integrations
+    Work Item starting after the start week that has work, with no extra draw, so seeds with
+    a candidate in the start week keep the same draws.
+
+    Raises:
+        StorylinePlantingError: If no critical Integrations Work Item with work is left.
+    """
+    active = [
+        p
+        for p in book.active(start)
+        if p.workstream_id == WORKSTREAM_ID and p.on_critical_path and _has_work(p)
+    ]
+    if active:
+        return choose(rng, active, f"{STORYLINE_ID} lead Work Item")
+    later = sorted(
+        (
+            p
+            for p in book
+            if p.workstream_id == WORKSTREAM_ID
+            and p.on_critical_path
+            and p.start_week > start
+            and _has_work(p)
+        ),
+        key=lambda p: (p.start_week, p.work_item_id),
+    )
+    if not later:
+        msg = f"cannot plant {STORYLINE_ID} lead Work Item: no critical Work Item with work"
+        raise StorylinePlantingError(msg)
+    return later[0]
 
 
 def _has_work(plan: WorkItemPlan) -> bool:
@@ -207,44 +234,75 @@ def size_overtime(
     """Add the Integration Developers' overtime on the Bank Gateway Work Items.
 
     Each Work Item's overtime is spread evenly over its weeks from its first overtime week
-    (the start week for the lead, then start+1 and start+2) and over the developers, one
-    entry per week and person. If Integrations burn at the end of start+1 is still below
-    the target, the missing cost is added as more overtime, split evenly over the Bank
-    Gateway weeks up to start+1.
+    (the start week for the lead, then start+1 and start+2) and over the developers present
+    that week, one entry per week and person; a week with no developer present is skipped.
+    If Integrations burn at the end of start+1 is still below the target, the missing cost
+    is added as more overtime, split evenly over the Bank Gateway weeks up to start+1.
+
+    Raises:
+        StorylinePlantingError: If there is no Integration Developer, or a Bank Gateway Work
+            Item has no week with a developer present.
     """
     book = PlanBook(plans)
-    developers = sorted(
-        p.person_id
-        for p in structure.people
-        if p.role == DEVELOPER_ROLE and structure.workstream_of[p.person_id] == WORKSTREAM_ID
-    )
+    present = _present_developers(structure)
     firsts = dict(zip(bank.work_item_ids, (0, 1, 2), strict=True))
-    weeks = {i: _overtime_weeks(book[i], bank.start_week + offset) for i, offset in firsts.items()}
+    weeks: dict[str, tuple[int, ...]] = {}
+    for work_item_id, offset in firsts.items():
+        in_progress = _overtime_weeks(book[work_item_id], bank.start_week + offset)
+        weeks[work_item_id] = tuple(w for w in in_progress if present[w])
+        if in_progress and not weeks[work_item_id]:
+            msg = f"cannot plant {STORYLINE_ID}: no developer present to book {work_item_id}"
+            raise StorylinePlantingError(msg)
     for work_item_id, hours in _burn_targets({i: book[i] for i in weeks}, bank).items():
-        _book_overtime(book, developers, work_item_id, weeks[work_item_id], hours)
+        _book_overtime(book, present, work_item_id, weeks[work_item_id], hours)
     check_week = bank.start_week + 1
     actual, planned = _integrations_burn(book, structure, calendar, rate_card, check_week)
     missing = (TARGET_BURN + SIZING_MARGIN) * planned - actual
     if missing > 0:
         early = [(i, w) for i in bank.work_item_ids for w in weeks[i] if w <= check_week]
+        if not early:
+            msg = f"cannot plant {STORYLINE_ID}: no overtime week up to week {check_week}"
+            raise StorylinePlantingError(msg)
         for work_item_id, week in early:
             rate = cost_rate(rate_card, book[work_item_id].owner_role, calendar.week_start(week))
             hours = missing / len(early) / rate
-            _book_overtime(book, developers, work_item_id, (week,), hours)
+            _book_overtime(book, present, work_item_id, (week,), hours)
     return tuple(book)
+
+
+def _present_developers(structure: ProgramStructure) -> dict[int, tuple[str, ...]]:
+    """The Integration Developers present at least one day, per Program week.
+
+    Raises:
+        StorylinePlantingError: If Integrations has no Integration Developer.
+    """
+    developers = sorted(
+        p.person_id
+        for p in structure.people
+        if p.role == DEVELOPER_ROLE and structure.workstream_of[p.person_id] == WORKSTREAM_ID
+    )
+    if not developers:
+        msg = f"cannot plant {STORYLINE_ID}: {WORKSTREAM_ID} has no {DEVELOPER_ROLE}"
+        raise StorylinePlantingError(msg)
+    absent = {(r.person_id, r.week) for r in structure.staffing if r.absence_days >= WORKING_DAYS}
+    return {
+        week: tuple(d for d in developers if (d, week) not in absent)
+        for week in range(1, PROGRAM_WEEKS + 1)
+    }
 
 
 def _book_overtime(
     book: PlanBook,
-    developers: Sequence[str],
+    present: Mapping[int, Sequence[str]],
     work_item_id: str,
     weeks: Sequence[int],
     hours: Decimal,
 ) -> None:
-    """Book ``hours`` of overtime on a Work Item, evenly over weeks and developers."""
+    """Book ``hours`` of overtime on a Work Item, evenly over weeks and present developers."""
     if hours <= 0 or not weeks:
         return
-    each = _per_person(hours / len(weeks), len(developers))
     for week in weeks:
+        developers = present[week]
+        each = _per_person(hours / len(weeks), len(developers))
         for person_id in developers:
             book.give(work_item_id, person_id, week, each)

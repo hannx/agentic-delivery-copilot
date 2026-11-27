@@ -29,8 +29,13 @@ from mcp_delivery_data.generator import (
     snapshot,
 )
 from mcp_delivery_data.master_data import SkuPlan
-from mcp_delivery_data.storylines.editing import logged_total, normalised_title
+from mcp_delivery_data.storylines.editing import (
+    StorylinePlantingError,
+    logged_total,
+    normalised_title,
+)
 from mcp_delivery_data.storylines.item_master import stalled_skus
+from mcp_delivery_data.structure import WORKING_DAYS
 
 CLOCK = FixedClock(datetime.combine(DEFAULT_START_DATE, time(0), UTC))
 WEEKS = range(1, 11)
@@ -336,3 +341,111 @@ def test_every_storyline_and_defect_is_planted_and_detected(seed: int) -> None:
     assert said.tax_decoy_id not in anchored
     tax = next(s for s in key.storylines if s.storyline_id == "SL-6")
     assert tax.detection_week == tax.start_week
+
+
+# Seeds that could not be generated, or broke a storyline script, before the planting fix:
+# 43 duplicate owner absent, 88 due-past owner absent, 133 and 1462 SL-1 lead with no hours,
+# 198 SL-1 overtime for an absent developer, 67/94/111/151 SL-3 with an absent owner.
+PREVIOUSLY_FAILING = (43, 88, 133, 1462, 67, 94, 111, 151, 198)
+SWEEP_SEEDS = range(1500)
+SAMPLE_SEEDS = range(0, 1500, 25)
+"""Every 25th sweep seed, checked against the scripts in the default (fast) run."""
+
+
+def _fully_absent(program: GeneratedProgram) -> set[tuple[str, int]]:
+    return {
+        (r.person_id, r.week) for r in program.structure.staffing if r.absence_days >= WORKING_DAYS
+    }
+
+
+def _overtime_for_absent(program: GeneratedProgram) -> list[tuple[str, str, int]]:
+    """Bank Gateway hours booked by a person in a week they are absent all week."""
+    absent = _fully_absent(program)
+    bank = set(program.storylines.bank_gateway.work_item_ids)
+    return [
+        (plan.work_item_id, entry.person_id, entry.week)
+        for plan in program.work_item_plans
+        if plan.work_item_id in bank
+        for entry in plan.logged_hours
+        if (entry.person_id, entry.week) in absent and entry.hours > 0
+    ]
+
+
+def _scope_creep_weeks_without_hours(program: GeneratedProgram) -> list[int]:
+    scope = program.storylines.scope_creep
+    plan = next(p for p in program.work_item_plans if p.work_item_id == scope.work_item_id)
+    hours: dict[int, Decimal] = defaultdict(Decimal)
+    for entry in plan.logged_hours:
+        hours[entry.week] += entry.hours
+    return [w for w in (scope.start_week, scope.start_week + 1) if hours[w] <= 0]
+
+
+def _check_scripts(program: GeneratedProgram) -> None:
+    """The storyline-script properties the planting fix must keep, on any seed."""
+    key = build_answer_key(program)
+    assert all(s.start_week <= s.detection_week for s in key.storylines)
+    bank = program.storylines.bank_gateway
+    sl1 = next(s for s in key.storylines if s.storyline_id == "SL-1")
+    assert 2 <= bank.start_week <= 4
+    assert sl1.start_week == bank.start_week
+    assert sl1.detection_week <= bank.start_week + 2
+    plans = {p.work_item_id: p for p in program.work_item_plans}
+    lead = plans[bank.lead_id]
+    assert lead.on_critical_path
+    assert lead.workstream_id == "WS-INT"
+    assert lead.estimate_hours is not None
+    assert logged_total(lead) >= Decimal("1.5") * lead.estimate_hours
+    estimates = sum((plans[i].estimate_hours or Decimal(0) for i in bank.work_item_ids), Decimal(0))
+    logged = sum((logged_total(plans[i]) for i in bank.work_item_ids), Decimal(0))
+    assert logged >= 2 * estimates
+    assert _overtime_for_absent(program) == []
+    assert _scope_creep_weeks_without_hours(program) == []
+
+
+@pytest.mark.parametrize("seed", PREVIOUSLY_FAILING)
+def test_previously_failing_seeds_generate_and_keep_the_scripts(seed: int) -> None:
+    _check_scripts(_build(seed))
+
+
+@pytest.mark.parametrize("seed", SAMPLE_SEEDS)
+def test_sampled_seeds_keep_the_scripts(seed: int) -> None:
+    _check_scripts(_build(seed))
+
+
+@pytest.mark.parametrize("seed", (133, 1462))
+def test_bank_gateway_lead_falls_back_to_the_next_critical_item_with_hours(seed: int) -> None:
+    program = _build(seed)
+    bank = program.storylines.bank_gateway
+    later = [
+        p
+        for p in program.work_item_plans
+        if p.workstream_id == "WS-INT"
+        and p.on_critical_path
+        and p.start_week > bank.start_week
+        and p.estimate_hours
+        and logged_total(p) > 0
+    ]
+    first = min(later, key=lambda p: (p.start_week, p.work_item_id))
+    assert bank.lead_id == first.work_item_id
+    assert 2 <= bank.start_week <= 4
+
+
+def test_no_bank_gateway_overtime_for_a_developer_absent_all_week() -> None:
+    assert _overtime_for_absent(_build(198)) == []
+
+
+@pytest.mark.parametrize("seed", (67, 94, 111, 151))
+def test_scope_creep_work_item_gets_hours_in_both_weeks(seed: int) -> None:
+    assert _scope_creep_weeks_without_hours(_build(seed)) == []
+
+
+@pytest.mark.slow
+def test_every_seed_in_the_sweep_generates_and_keeps_the_scripts() -> None:
+    """Every sweep seed generates and passes the same script checks as the sampled seeds."""
+    broken: dict[int, str] = {}
+    for seed in SWEEP_SEEDS:
+        try:
+            _check_scripts(_build(seed))
+        except (StorylinePlantingError, AssertionError) as error:
+            broken[seed] = repr(error)
+    assert broken == {}
