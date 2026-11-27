@@ -218,3 +218,8 @@ Planted (drawn per seed): SL-3 lines go in the Finance sync (the lead names the 
 - The high deferral: about 6% of seeds cannot be generated (Story 1.6 code). It must be fixed before Story 1.8.
 - Some review-round tests passed on first run, because the code already met them (they were test gaps).
 - The `_distinct_keys` "no free meetings" error is not exercised by a test.
+
+## Owner review
+
+- 2026-11-27: Hanna approved the meeting wording in `src/mcp_delivery_data/transcripts/lines.py` as written (planted Scope Creep phrases, the Tax API quote and its decoys, the injections). This settles the deferred "meeting wording needs owner review" item.
+- 2026-11-27: Hanna chose to fix the Story 1.6 planting failures before Story 1.8: skip absent people when planting defects; for SL-1, take the next critical Integrations Work Item that has hours.
