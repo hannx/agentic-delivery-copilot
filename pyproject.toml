@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "claude-agent-sdk==0.2.189",
     "langfuse>=5.2,<6",
+    "mcp==2.3.0",
     "pydantic>=2.11",
 ]
 
