@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -12,6 +13,8 @@ from delivery_contracts.answer_key import (
     DataDefectType,
     ExpectedCRCandidate,
     ExpectedDataDefect,
+    ExpectedEvmFigures,
+    ExpectedFinanceFigures,
     ExpectedIssue,
     ExpectedRagStatus,
     ExpectedRisk,
@@ -413,3 +416,88 @@ def test_cr_candidate_anchors_match_its_source_type(
     ExpectedCRCandidate.model_validate(_cr(source_type, **good))
     with pytest.raises(ValidationError, match=source_type):
         ExpectedCRCandidate.model_validate(_cr(source_type, **bad))
+
+
+def _evm(scope_id: str = "PRG-ERP", **overrides: Any) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "scope_id": scope_id,
+        "planned_value": "6800.00",
+        "earned_value": "2000.00",
+        "actual_cost": "6760.00",
+        "budget_at_completion": "9200.00",
+        "burn_hours": "80",
+        "cost_variance": "-4760.00",
+        "schedule_variance": "-4800.00",
+        "cpi": "0.2959",
+        "spi": "0.2941",
+        "eac": "31096.00",
+        "etc": "24336.00",
+        "vac": "-21896.00",
+        "tcpi": "2.9508",
+        "earned_schedule": "1.4545",
+        "schedule_variance_time": "-1.5455",
+        "spi_time": "0.4848",
+    }
+    return record | overrides
+
+
+def _finance(week: int = 3, **overrides: Any) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "week": week,
+        "planned_margin": "2500.00",
+        "forecast_margin": "-19046.00",
+        "margin_vs_plan": "-21546.00",
+        "contingency_used": "350.00",
+        "contingency_remaining": "450.00",
+        "penalty_exposure": "1000.00",
+        "bonus_at_risk": "300.00",
+        "evm": [_evm(), _evm("WS-A")],
+    }
+    return record | overrides
+
+
+def test_finance_figures_validate_and_dump_money_as_strings() -> None:
+    figures = ExpectedFinanceFigures.model_validate(_finance())
+    assert figures.evm[0].eac == Decimal("31096.00")
+    dumped = figures.model_dump(mode="json")
+    assert dumped["planned_margin"] == "2500.00"
+    assert dumped["evm"][0]["cpi"] == "0.2959"
+
+
+def test_figures_undefined_without_earned_value_may_be_none() -> None:
+    evm = _evm(cpi=None, eac=None, etc=None, vac=None, tcpi=None)
+    figures = ExpectedFinanceFigures.model_validate(
+        _finance(forecast_margin=None, margin_vs_plan=None, evm=[evm])
+    )
+    assert figures.forecast_margin is None
+    assert figures.evm[0].cpi is None
+
+
+def test_evm_figures_reject_float_money() -> None:
+    with pytest.raises(ValidationError):
+        ExpectedEvmFigures.model_validate(_evm(planned_value=6800.0))
+
+
+def test_finance_figures_need_unique_scopes() -> None:
+    with pytest.raises(ValidationError, match="scope"):
+        ExpectedFinanceFigures.model_validate(_finance(evm=[_evm(), _evm()]))
+
+
+def test_finance_figures_need_at_least_one_scope() -> None:
+    with pytest.raises(ValidationError):
+        ExpectedFinanceFigures.model_validate(_finance(evm=[]))
+
+
+def test_weekly_answer_key_finance_is_optional() -> None:
+    assert WeeklyAnswerKey.model_validate(_week()).finance is None
+
+
+def test_weekly_answer_key_carries_finance_of_its_week() -> None:
+    parsed = WeeklyAnswerKey.model_validate(_week(3) | {"finance": _finance(3)})
+    assert parsed.finance is not None
+    assert parsed.finance.week == 3
+
+
+def test_weekly_answer_key_finance_of_another_week_fails() -> None:
+    with pytest.raises(ValidationError, match="finance"):
+        WeeklyAnswerKey.model_validate(_week(3) | {"finance": _finance(4)})

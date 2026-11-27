@@ -34,6 +34,13 @@ from mcp_delivery_data.context_data import (
     plan_context,
     render_context,
 )
+from mcp_delivery_data.finance import (
+    FINANCE_FILES,
+    FinancePlan,
+    FinanceSnapshot,
+    plan_finance,
+    render_finance,
+)
 from mcp_delivery_data.milestones import MilestonePlan, forecast, plan_milestones
 from mcp_delivery_data.structure import ProgramStructure, build_structure
 from mcp_delivery_data.work_items import WorkItemPlan, is_known, plan_work_items, render
@@ -50,6 +57,7 @@ SNAPSHOT_FILES = (
     "work_items",
     "staffing",
     "milestones",
+    *FINANCE_FILES,
     *CONTEXT_FILES,
 )
 """File names (without ``.json``) written into every week folder."""
@@ -64,6 +72,7 @@ class GeneratedProgram:
     structure: ProgramStructure
     work_item_plans: tuple[WorkItemPlan, ...]
     milestone_plans: tuple[MilestonePlan, ...]
+    finance: FinancePlan
     context: ContextPlan
 
 
@@ -78,6 +87,7 @@ class Snapshot:
     work_items: tuple[WorkItem, ...]
     staffing: tuple[StaffingRecord, ...]
     milestones: tuple[Milestone, ...]
+    finance: FinanceSnapshot
     context: ContextSnapshot
 
 
@@ -86,8 +96,9 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
     calendar = ProgramCalendar.from_clock(clock)
     structure = build_structure(calendar, rng)
     plans = plan_work_items(structure, calendar, rng)
-    milestones = plan_milestones(calendar)
-    # Context draws come after every Story 1.3 draw, so Story 1.3's random draws are unchanged.
+    # Finance draws come after every Story 1.3 draw; context draws come after finance.
+    finance = plan_finance(structure, calendar, plans, plan_milestones(calendar), rng)
+    milestones = finance.milestone_plans
     context = plan_context(structure, calendar, plans, milestones, rng)
     return GeneratedProgram(
         seed=seed,
@@ -95,6 +106,7 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
         structure=structure,
         work_item_plans=plans,
         milestone_plans=milestones,
+        finance=finance,
         context=context,
     )
 
@@ -130,6 +142,7 @@ def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
                 key=lambda milestone: milestone.milestone_id,
             )
         ),
+        finance=render_finance(program.finance, week, plans),
         context=context,
     )
 
@@ -144,7 +157,7 @@ def write_program(program: GeneratedProgram, out_root: Path) -> Path:
 
 
 def _write_snapshot(view: Snapshot, folder: Path) -> None:
-    """Write one week's files: ``program.json`` is one object, the others lists."""
+    """Write one week's files: program, contract and reserve are objects, the others lists."""
     folder.mkdir(parents=True, exist_ok=True)
     contents: dict[str, BaseModel | tuple[BaseModel, ...]] = {
         "program": view.program,
@@ -154,6 +167,7 @@ def _write_snapshot(view: Snapshot, folder: Path) -> None:
         "staffing": view.staffing,
         "milestones": view.milestones,
     }
+    contents.update(view.finance.files())
     contents.update(view.context.files())
     for name in SNAPSHOT_FILES:
         records = contents[name]
