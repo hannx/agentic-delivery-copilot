@@ -1,0 +1,20 @@
+[
+  {
+    "amount": "702.90",
+    "dependency_id": null,
+    "drawdown_id": "CD-001",
+    "reason": "Overrun on TST-238 beyond its Estimate",
+    "risk_id": null,
+    "week": 2,
+    "work_item_id": "TST-238"
+  },
+  {
+    "amount": "8236.80",
+    "dependency_id": null,
+    "drawdown_id": "CD-002",
+    "reason": "Overrun on INT-830 beyond its Estimate",
+    "risk_id": null,
+    "week": 3,
+    "work_item_id": "INT-830"
+  }
+]

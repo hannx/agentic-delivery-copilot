@@ -1,0 +1,86 @@
+[
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "104.00",
+    "hourly_cost_rate": "65.00",
+    "role": "Business Analyst"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "99.20",
+    "hourly_cost_rate": "62.00",
+    "role": "Data Analyst"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "124.80",
+    "hourly_cost_rate": "78.00",
+    "role": "Data Migration Specialist"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "136.00",
+    "hourly_cost_rate": "85.00",
+    "role": "ERP Developer"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "134.40",
+    "hourly_cost_rate": "84.00",
+    "role": "Functional Consultant"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "163.20",
+    "hourly_cost_rate": "102.00",
+    "role": "Integration Architect"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "115.20",
+    "hourly_cost_rate": "72.00",
+    "role": "Integration Developer"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "124.80",
+    "hourly_cost_rate": "78.00",
+    "role": "Platform Engineer"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "0.00",
+    "hourly_cost_rate": "0.00",
+    "role": "Process Owner"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "100.80",
+    "hourly_cost_rate": "63.00",
+    "role": "Test Analyst"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "115.20",
+    "hourly_cost_rate": "72.00",
+    "role": "Test Automation Engineer"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "158.40",
+    "hourly_cost_rate": "99.00",
+    "role": "Test Lead"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "0.00",
+    "hourly_cost_rate": "0.00",
+    "role": "UAT Coordinator"
+  },
+  {
+    "effective_from": "2026-03-02",
+    "hourly_bill_rate": "166.40",
+    "hourly_cost_rate": "104.00",
+    "role": "Workstream Lead"
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "baseline_date": "2026-03-13",
+    "bonus": null,
+    "forecast_date": "2026-03-13",
+    "milestone_id": "MS-01",
+    "name": "Solution design sign-off",
+    "penalty": "10250.00"
+  },
+  {
+    "baseline_date": "2026-03-27",
+    "bonus": null,
+    "forecast_date": "2026-03-27",
+    "milestone_id": "MS-02",
+    "name": "Core build complete",
+    "penalty": "10250.00"
+  },
+  {
+    "baseline_date": "2026-04-10",
+    "bonus": null,
+    "forecast_date": "2026-04-10",
+    "milestone_id": "MS-03",
+    "name": "System integration test complete",
+    "penalty": "10250.00"
+  },
+  {
+    "baseline_date": "2026-04-24",
+    "bonus": null,
+    "forecast_date": "2026-04-24",
+    "milestone_id": "MS-04",
+    "name": "User acceptance test complete",
+    "penalty": "10250.00"
+  },
+  {
+    "baseline_date": "2026-05-08",
+    "bonus": "15375.00",
+    "forecast_date": "2026-05-08",
+    "milestone_id": "MS-05",
+    "name": "Mock Cutover",
+    "penalty": "15375.00"
+  }
+]

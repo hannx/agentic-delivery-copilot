@@ -1,0 +1,5631 @@
+{
+  "follow_up": {
+    "pareto_sku_ids": [
+      "SKU-11526",
+      "SKU-29484",
+      "SKU-95848",
+      "SKU-24802",
+      "SKU-30568",
+      "SKU-39358",
+      "SKU-91033",
+      "SKU-63907"
+    ],
+    "question": "Which 20% of SKUs block 80% of UAT scenarios?"
+  },
+  "program_id": "PRG-ERP",
+  "storylines": [
+    {
+      "detection_week": 4,
+      "name": "Bank Gateway overrun (Integrations)",
+      "start_week": 3,
+      "storyline_id": "SL-1"
+    },
+    {
+      "detection_week": 3,
+      "name": "Master Data readiness: 6 of 14 critical tables",
+      "start_week": 2,
+      "storyline_id": "SL-2"
+    },
+    {
+      "detection_week": 6,
+      "name": "Scope Creep: three new reports and a reopened Work Item",
+      "start_week": 6,
+      "storyline_id": "SL-3"
+    },
+    {
+      "detection_week": 7,
+      "name": "Finance: 12 open bugs, 10 of them cosmetic",
+      "start_week": 6,
+      "storyline_id": "SL-4"
+    },
+    {
+      "detection_week": 5,
+      "name": "Item Master risk to Mock Cutover",
+      "start_week": 4,
+      "storyline_id": "SL-5"
+    },
+    {
+      "detection_week": 7,
+      "name": "Tax API misattribution trap",
+      "start_week": 7,
+      "storyline_id": "SL-6"
+    }
+  ],
+  "weeks": [
+    {
+      "cr_candidates": [],
+      "data_defects": [],
+      "finance": {
+        "bonus_at_risk": "0.00",
+        "contingency_remaining": "72600.00",
+        "contingency_used": "0.00",
+        "evm": [
+          {
+            "actual_cost": "71794.40",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "989.6",
+            "cost_variance": "-29330.40",
+            "cpi": "0.5915",
+            "eac": "1226799.32",
+            "earned_schedule": "0.5915",
+            "earned_value": "42464.00",
+            "etc": "1155004.92",
+            "planned_value": "71792.84",
+            "schedule_variance": "-29328.84",
+            "schedule_variance_time": "-0.4085",
+            "scope_id": "PRG-ERP",
+            "spi": "0.5915",
+            "spi_time": "0.5915",
+            "tcpi": "1.0449",
+            "vac": "-501188.32"
+          },
+          {
+            "actual_cost": "16286.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "217.6",
+            "cost_variance": "-7534.40",
+            "cpi": "0.5374",
+            "eac": "360937.66",
+            "earned_schedule": "0.5369",
+            "earned_value": "8752.00",
+            "etc": "344651.26",
+            "planned_value": "16301.34",
+            "schedule_variance": "-7549.34",
+            "schedule_variance_time": "-0.4631",
+            "scope_id": "WS-FIN",
+            "spi": "0.5369",
+            "spi_time": "0.5369",
+            "tcpi": "1.0424",
+            "vac": "-166976.66"
+          },
+          {
+            "actual_cost": "22208.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "272.0",
+            "cost_variance": "-4896.00",
+            "cpi": "0.7795",
+            "eac": "282910.83",
+            "earned_schedule": "0.7795",
+            "earned_value": "17312.00",
+            "etc": "260702.83",
+            "planned_value": "22208.00",
+            "schedule_variance": "-4896.00",
+            "schedule_variance_time": "-0.2205",
+            "scope_id": "WS-INT",
+            "spi": "0.7795",
+            "spi_time": "0.7795",
+            "tcpi": "1.0247",
+            "vac": "-62370.83"
+          },
+          {
+            "actual_cost": "21420.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "300.0",
+            "cost_variance": "-8440.00",
+            "cpi": "0.6060",
+            "eac": "309142.75",
+            "earned_schedule": "0.6060",
+            "earned_value": "12980.00",
+            "etc": "287722.75",
+            "planned_value": "21420.00",
+            "schedule_variance": "-8440.00",
+            "schedule_variance_time": "-0.3940",
+            "scope_id": "WS-SCM",
+            "spi": "0.6060",
+            "spi_time": "0.6060",
+            "tcpi": "1.0509",
+            "vac": "-121809.75"
+          },
+          {
+            "actual_cost": "11880.00",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "200.0",
+            "cost_variance": "-8460.00",
+            "cpi": "0.2879",
+            "eac": "429962.21",
+            "earned_schedule": "0.2883",
+            "earned_value": "3420.00",
+            "etc": "418082.21",
+            "planned_value": "11863.50",
+            "schedule_variance": "-8443.50",
+            "schedule_variance_time": "-0.7117",
+            "scope_id": "WS-TST",
+            "spi": "0.2883",
+            "spi_time": "0.2883",
+            "tcpi": "1.0756",
+            "vac": "-306185.21"
+          }
+        ],
+        "forecast_margin": "-244399.32",
+        "margin_vs_plan": "-501188.32",
+        "penalty_exposure": "0.00",
+        "planned_margin": "256789.00",
+        "week": 1
+      },
+      "issues": [],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 1
+    },
+    {
+      "cr_candidates": [],
+      "data_defects": [],
+      "finance": {
+        "bonus_at_risk": "0.00",
+        "contingency_remaining": "71897.10",
+        "contingency_used": "702.90",
+        "evm": [
+          {
+            "actual_cost": "145112.00",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "2003.2",
+            "cost_variance": "-22879.00",
+            "cpi": "0.8423",
+            "eac": "861427.47",
+            "earned_schedule": "1.6908",
+            "earned_value": "122233.00",
+            "etc": "716315.47",
+            "planned_value": "144809.00",
+            "schedule_variance": "-22576.00",
+            "schedule_variance_time": "-0.3092",
+            "scope_id": "PRG-ERP",
+            "spi": "0.8441",
+            "spi_time": "0.8454",
+            "tcpi": "1.0394",
+            "vac": "-135816.47"
+          },
+          {
+            "actual_cost": "37230.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "484.8",
+            "cost_variance": "-5030.40",
+            "cpi": "0.8649",
+            "eac": "224262.29",
+            "earned_schedule": "1.7584",
+            "earned_value": "32200.00",
+            "etc": "187031.89",
+            "planned_value": "37264.00",
+            "schedule_variance": "-5064.00",
+            "schedule_variance_time": "-0.2416",
+            "scope_id": "WS-FIN",
+            "spi": "0.8641",
+            "spi_time": "0.8792",
+            "tcpi": "1.0321",
+            "vac": "-30301.29"
+          },
+          {
+            "actual_cost": "44992.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "552.0",
+            "cost_variance": "-10880.00",
+            "cpi": "0.7582",
+            "eac": "290881.09",
+            "earned_schedule": "1.5225",
+            "earned_value": "34112.00",
+            "etc": "245889.09",
+            "planned_value": "44992.00",
+            "schedule_variance": "-10880.00",
+            "schedule_variance_time": "-0.4775",
+            "scope_id": "WS-INT",
+            "spi": "0.7582",
+            "spi_time": "0.7612",
+            "tcpi": "1.0620",
+            "vac": "-70341.09"
+          },
+          {
+            "actual_cost": "40152.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "568.0",
+            "cost_variance": "-4220.00",
+            "cpi": "0.8949",
+            "eac": "209334.15",
+            "earned_schedule": "1.7747",
+            "earned_value": "35932.00",
+            "etc": "169182.15",
+            "planned_value": "40152.00",
+            "schedule_variance": "-4220.00",
+            "schedule_variance_time": "-0.2253",
+            "scope_id": "WS-SCM",
+            "spi": "0.8949",
+            "spi_time": "0.8874",
+            "tcpi": "1.0287",
+            "vac": "-22001.15"
+          },
+          {
+            "actual_cost": "22737.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "398.4",
+            "cost_variance": "-2748.60",
+            "cpi": "0.8791",
+            "eac": "140797.03",
+            "earned_schedule": "1.7711",
+            "earned_value": "19989.00",
+            "etc": "118059.43",
+            "planned_value": "22401.00",
+            "schedule_variance": "-2412.00",
+            "schedule_variance_time": "-0.2289",
+            "scope_id": "WS-TST",
+            "spi": "0.8923",
+            "spi_time": "0.8856",
+            "tcpi": "1.0272",
+            "vac": "-17020.03"
+          }
+        ],
+        "forecast_margin": "121675.43",
+        "margin_vs_plan": "-135113.57",
+        "penalty_exposure": "0.00",
+        "planned_margin": "256789.00",
+        "week": 2
+      },
+      "issues": [],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 2
+    },
+    {
+      "cr_candidates": [],
+      "data_defects": [],
+      "finance": {
+        "bonus_at_risk": "0.00",
+        "contingency_remaining": "63660.30",
+        "contingency_used": "8939.70",
+        "evm": [
+          {
+            "actual_cost": "228196.00",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "3116.0",
+            "cost_variance": "-47585.00",
+            "cpi": "0.7915",
+            "eac": "916785.40",
+            "earned_schedule": "2.4852",
+            "earned_value": "180611.00",
+            "etc": "688589.40",
+            "planned_value": "218602.00",
+            "schedule_variance": "-37991.00",
+            "schedule_variance_time": "-0.5148",
+            "scope_id": "PRG-ERP",
+            "spi": "0.8262",
+            "spi_time": "0.8284",
+            "tcpi": "1.0957",
+            "vac": "-191174.40"
+          },
+          {
+            "actual_cost": "58174.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "764.8",
+            "cost_variance": "-9762.40",
+            "cpi": "0.8322",
+            "eac": "233073.72",
+            "earned_schedule": "2.5323",
+            "earned_value": "48412.00",
+            "etc": "174899.32",
+            "planned_value": "58208.00",
+            "schedule_variance": "-9796.00",
+            "schedule_variance_time": "-0.4677",
+            "scope_id": "WS-FIN",
+            "spi": "0.8317",
+            "spi_time": "0.8441",
+            "tcpi": "1.0719",
+            "vac": "-39112.72"
+          },
+          {
+            "actual_cost": "73664.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "876.8",
+            "cost_variance": "-16784.00",
+            "cpi": "0.7722",
+            "eac": "285616.36",
+            "earned_schedule": "2.5935",
+            "earned_value": "56880.00",
+            "etc": "211952.36",
+            "planned_value": "65023.00",
+            "schedule_variance": "-8143.00",
+            "schedule_variance_time": "-0.4065",
+            "scope_id": "WS-INT",
+            "spi": "0.8748",
+            "spi_time": "0.8645",
+            "tcpi": "1.1143",
+            "vac": "-65076.36"
+          },
+          {
+            "actual_cost": "60228.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "852.0",
+            "cost_variance": "-15158.00",
+            "cpi": "0.7483",
+            "eac": "250337.07",
+            "earned_schedule": "2.2532",
+            "earned_value": "45070.00",
+            "etc": "190109.07",
+            "planned_value": "59578.00",
+            "schedule_variance": "-14508.00",
+            "schedule_variance_time": "-0.7468",
+            "scope_id": "WS-SCM",
+            "spi": "0.7565",
+            "spi_time": "0.7511",
+            "tcpi": "1.1193",
+            "vac": "-63004.07"
+          },
+          {
+            "actual_cost": "36129.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "622.4",
+            "cost_variance": "-5880.60",
+            "cpi": "0.8372",
+            "eac": "147840.04",
+            "earned_schedule": "2.5860",
+            "earned_value": "30249.00",
+            "etc": "111710.44",
+            "planned_value": "35793.00",
+            "schedule_variance": "-5544.00",
+            "schedule_variance_time": "-0.4140",
+            "scope_id": "WS-TST",
+            "spi": "0.8451",
+            "spi_time": "0.8620",
+            "tcpi": "1.0671",
+            "vac": "-24063.04"
+          }
+        ],
+        "forecast_margin": "74554.30",
+        "margin_vs_plan": "-182234.70",
+        "penalty_exposure": "0.00",
+        "planned_margin": "256789.00",
+        "week": 3
+      },
+      "issues": [],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 3
+    },
+    {
+      "cr_candidates": [],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "0.00",
+        "contingency_remaining": "52661.30",
+        "contingency_used": "19938.70",
+        "evm": [
+          {
+            "actual_cost": "308406.40",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "4240.8",
+            "cost_variance": "-50308.40",
+            "cpi": "0.8369",
+            "eac": "867046.92",
+            "earned_schedule": "3.5670",
+            "earned_value": "258098.00",
+            "etc": "558640.52",
+            "planned_value": "288254.00",
+            "schedule_variance": "-30156.00",
+            "schedule_variance_time": "-0.4330",
+            "scope_id": "PRG-ERP",
+            "spi": "0.8954",
+            "spi_time": "0.8918",
+            "tcpi": "1.1206",
+            "vac": "-141435.92"
+          },
+          {
+            "actual_cost": "76430.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "1012.8",
+            "cost_variance": "-7786.40",
+            "cpi": "0.8981",
+            "eac": "215962.31",
+            "earned_schedule": "3.5716",
+            "earned_value": "68644.00",
+            "etc": "139531.91",
+            "planned_value": "76464.00",
+            "schedule_variance": "-7820.00",
+            "schedule_variance_time": "-0.4284",
+            "scope_id": "WS-FIN",
+            "spi": "0.8977",
+            "spi_time": "0.8929",
+            "tcpi": "1.0662",
+            "vac": "-22001.31"
+          },
+          {
+            "actual_cost": "100806.40",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "1229.6",
+            "cost_variance": "-23678.40",
+            "cpi": "0.7651",
+            "eac": "288246.08",
+            "earned_schedule": "3.6512",
+            "earned_value": "77128.00",
+            "etc": "187439.68",
+            "planned_value": "83612.00",
+            "schedule_variance": "-6484.00",
+            "schedule_variance_time": "-0.3488",
+            "scope_id": "WS-INT",
+            "spi": "0.9225",
+            "spi_time": "0.9128",
+            "tcpi": "1.1978",
+            "vac": "-67706.08"
+          },
+          {
+            "actual_cost": "81648.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "1152.0",
+            "cost_variance": "-13575.00",
+            "cpi": "0.8337",
+            "eac": "224690.62",
+            "earned_schedule": "3.4375",
+            "earned_value": "68073.00",
+            "etc": "143042.62",
+            "planned_value": "78993.00",
+            "schedule_variance": "-10920.00",
+            "schedule_variance_time": "-0.5625",
+            "scope_id": "WS-SCM",
+            "spi": "0.8618",
+            "spi_time": "0.8594",
+            "tcpi": "1.1284",
+            "vac": "-37357.62"
+          },
+          {
+            "actual_cost": "49521.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "846.4",
+            "cost_variance": "-5268.60",
+            "cpi": "0.8936",
+            "eac": "138513.44",
+            "earned_schedule": "3.6317",
+            "earned_value": "44253.00",
+            "etc": "88991.84",
+            "planned_value": "49185.00",
+            "schedule_variance": "-4932.00",
+            "schedule_variance_time": "-0.3683",
+            "scope_id": "WS-TST",
+            "spi": "0.8997",
+            "spi_time": "0.9079",
+            "tcpi": "1.0710",
+            "vac": "-14736.44"
+          }
+        ],
+        "forecast_margin": "135291.78",
+        "margin_vs_plan": "-121497.22",
+        "penalty_exposure": "0.00",
+        "planned_margin": "256789.00",
+        "week": 4
+      },
+      "issues": [],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-1",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 4
+    },
+    {
+      "cr_candidates": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-05-1-U08"
+            ],
+            "work_item_ids": [
+              "SCM-565"
+            ],
+            "workstream_ids": []
+          },
+          "description": "A Work Item Done in the tracker is said to be still worked on, for an addition the client asked for",
+          "detection_week": 5,
+          "source_type": "Contradiction",
+          "storyline_id": null
+        }
+      ],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "0.00",
+        "contingency_remaining": "45667.70",
+        "contingency_used": "26932.30",
+        "evm": [
+          {
+            "actual_cost": "378775.20",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "5221.2",
+            "cost_variance": "-66663.20",
+            "cpi": "0.8240",
+            "eac": "880592.39",
+            "earned_schedule": "4.4107",
+            "earned_value": "312112.00",
+            "etc": "501817.19",
+            "planned_value": "346338.00",
+            "schedule_variance": "-34226.00",
+            "schedule_variance_time": "-0.5893",
+            "scope_id": "PRG-ERP",
+            "spi": "0.9012",
+            "spi_time": "0.8821",
+            "tcpi": "1.1922",
+            "vac": "-154981.39"
+          },
+          {
+            "actual_cost": "93974.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "1252.8",
+            "cost_variance": "-10794.40",
+            "cpi": "0.8851",
+            "eac": "219131.63",
+            "earned_schedule": "4.4239",
+            "earned_value": "83180.00",
+            "etc": "125157.23",
+            "planned_value": "92308.00",
+            "schedule_variance": "-9128.00",
+            "schedule_variance_time": "-0.5761",
+            "scope_id": "WS-FIN",
+            "spi": "0.9011",
+            "spi_time": "0.8848",
+            "tcpi": "1.1080",
+            "vac": "-25170.63"
+          },
+          {
+            "actual_cost": "118819.20",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "1446.0",
+            "cost_variance": "-26791.20",
+            "cpi": "0.7745",
+            "eac": "284743.63",
+            "earned_schedule": "4.5608",
+            "earned_value": "92028.00",
+            "etc": "165924.43",
+            "planned_value": "98620.00",
+            "schedule_variance": "-6592.00",
+            "schedule_variance_time": "-0.4392",
+            "scope_id": "WS-INT",
+            "spi": "0.9332",
+            "spi_time": "0.9122",
+            "tcpi": "1.2634",
+            "vac": "-64203.63"
+          },
+          {
+            "actual_cost": "103068.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "1452.0",
+            "cost_variance": "-22225.00",
+            "cpi": "0.7844",
+            "eac": "238833.76",
+            "earned_schedule": "4.1225",
+            "earned_value": "80843.00",
+            "etc": "135765.76",
+            "planned_value": "94093.00",
+            "schedule_variance": "-13250.00",
+            "schedule_variance_time": "-0.8775",
+            "scope_id": "WS-SCM",
+            "spi": "0.8592",
+            "spi_time": "0.8245",
+            "tcpi": "1.2638",
+            "vac": "-51500.76"
+          },
+          {
+            "actual_cost": "62913.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "1070.4",
+            "cost_variance": "-6852.60",
+            "cpi": "0.8911",
+            "eac": "138906.85",
+            "earned_schedule": "4.5668",
+            "earned_value": "56061.00",
+            "etc": "75993.25",
+            "planned_value": "61317.00",
+            "schedule_variance": "-5256.00",
+            "schedule_variance_time": "-0.4332",
+            "scope_id": "WS-TST",
+            "spi": "0.9143",
+            "spi_time": "0.9134",
+            "tcpi": "1.1126",
+            "vac": "-15129.85"
+          }
+        ],
+        "forecast_margin": "128739.91",
+        "margin_vs_plan": "-128049.09",
+        "penalty_exposure": "0.00",
+        "planned_margin": "256789.00",
+        "week": 5
+      },
+      "issues": [],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-1",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-5",
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "description": "DEP-01 is Blocked: the Item Master load for Mock Cutover cannot run on time (likelihood 4 x impact 5)",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        }
+      ],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-484"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-484 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-842"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-842 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-577"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-577 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-579"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-579 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-587"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-587 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-261"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-261 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-264"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-264 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "A Blocked Dependency on the critical path threatens Mock Cutover",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 5
+    },
+    {
+      "cr_candidates": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "Three more reports (cash forecast, intercompany balances, margin by product) in the reporting pack",
+          "detection_week": 6,
+          "source_type": "Reopened Work Item",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 6,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-05-1-U08"
+            ],
+            "work_item_ids": [
+              "SCM-565"
+            ],
+            "workstream_ids": []
+          },
+          "description": "A Work Item Done in the tracker is said to be still worked on, for an addition the client asked for",
+          "detection_week": 5,
+          "source_type": "Contradiction",
+          "storyline_id": null
+        }
+      ],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "0.00",
+        "contingency_remaining": "34386.10",
+        "contingency_used": "38213.90",
+        "evm": [
+          {
+            "actual_cost": "455792.00",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "6273.6",
+            "cost_variance": "-65230.00",
+            "cpi": "0.8569",
+            "eac": "846799.46",
+            "earned_schedule": "5.6418",
+            "earned_value": "390562.00",
+            "etc": "391007.46",
+            "planned_value": "415245.43",
+            "schedule_variance": "-24683.43",
+            "schedule_variance_time": "-0.3582",
+            "scope_id": "PRG-ERP",
+            "spi": "0.9406",
+            "spi_time": "0.9403",
+            "tcpi": "1.2418",
+            "vac": "-121188.46"
+          },
+          {
+            "actual_cost": "114918.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "1532.8",
+            "cost_variance": "-9130.40",
+            "cpi": "0.9205",
+            "eac": "210701.48",
+            "earned_schedule": "5.7012",
+            "earned_value": "105788.00",
+            "etc": "95783.08",
+            "planned_value": "111533.43",
+            "schedule_variance": "-5745.43",
+            "schedule_variance_time": "-0.2988",
+            "scope_id": "WS-FIN",
+            "spi": "0.9485",
+            "spi_time": "0.9502",
+            "tcpi": "1.1155",
+            "vac": "-16740.48"
+          },
+          {
+            "actual_cost": "142784.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "1742.4",
+            "cost_variance": "-31716.00",
+            "cpi": "0.7779",
+            "eac": "283516.25",
+            "earned_schedule": "5.5463",
+            "earned_value": "111068.00",
+            "etc": "140732.25",
+            "planned_value": "121404.00",
+            "schedule_variance": "-10336.00",
+            "schedule_variance_time": "-0.4537",
+            "scope_id": "WS-INT",
+            "spi": "0.9149",
+            "spi_time": "0.9244",
+            "tcpi": "1.4079",
+            "vac": "-62976.25"
+          },
+          {
+            "actual_cost": "121784.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "1704.0",
+            "cost_variance": "-19763.00",
+            "cpi": "0.8377",
+            "eac": "223622.22",
+            "earned_schedule": "5.5870",
+            "earned_value": "102021.00",
+            "etc": "101838.22",
+            "planned_value": "107599.00",
+            "schedule_variance": "-5578.00",
+            "schedule_variance_time": "-0.4130",
+            "scope_id": "WS-SCM",
+            "spi": "0.9482",
+            "spi_time": "0.9312",
+            "tcpi": "1.3015",
+            "vac": "-36289.22"
+          },
+          {
+            "actual_cost": "76305.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "1294.4",
+            "cost_variance": "-4620.60",
+            "cpi": "0.9394",
+            "eac": "131755.29",
+            "earned_schedule": "5.7742",
+            "earned_value": "71685.00",
+            "etc": "55449.69",
+            "planned_value": "74709.00",
+            "schedule_variance": "-3024.00",
+            "schedule_variance_time": "-0.2258",
+            "scope_id": "WS-TST",
+            "spi": "0.9595",
+            "spi_time": "0.9624",
+            "tcpi": "1.0973",
+            "vac": "-7978.29"
+          }
+        ],
+        "forecast_margin": "173814.44",
+        "margin_vs_plan": "-82974.56",
+        "penalty_exposure": "0.00",
+        "planned_margin": "256789.00",
+        "week": 6
+      },
+      "issues": [],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-1",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-5",
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "description": "DEP-01 is Blocked: the Item Master load for Mock Cutover cannot run on time (likelihood 4 x impact 5)",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        }
+      ],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-481 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-484"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-484 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-842"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-842 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-862"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-862 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-577"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-577 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-579"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-579 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-587"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-587 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-593"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-593 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-261"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-261 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-264"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-264 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 4,
+          "description": "The reporting pack is reopened for three reports outside its acceptance criteria, with no Change Request",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "A Blocked Dependency on the critical path threatens Mock Cutover",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 6
+    },
+    {
+      "cr_candidates": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "Three more reports (cash forecast, intercompany balances, margin by product) in the reporting pack",
+          "detection_week": 6,
+          "source_type": "Reopened Work Item",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 6,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 7,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-05-1-U08"
+            ],
+            "work_item_ids": [
+              "SCM-565"
+            ],
+            "workstream_ids": []
+          },
+          "description": "A Work Item Done in the tracker is said to be still worked on, for an addition the client asked for",
+          "detection_week": 5,
+          "source_type": "Contradiction",
+          "storyline_id": null
+        }
+      ],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        },
+        {
+          "defect_type": "Hours after close",
+          "detection_week": 7,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-269"
+          ]
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "15375.00",
+        "contingency_remaining": "34059.70",
+        "contingency_used": "38540.30",
+        "evm": [
+          {
+            "actual_cost": "522036.00",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "7202.4",
+            "cost_variance": "-74942.00",
+            "cpi": "0.8564",
+            "eac": "847238.08",
+            "earned_schedule": "6.4731",
+            "earned_value": "447094.00",
+            "etc": "325202.08",
+            "planned_value": "482559.09",
+            "schedule_variance": "-35465.09",
+            "schedule_variance_time": "-0.5269",
+            "scope_id": "PRG-ERP",
+            "spi": "0.9265",
+            "spi_time": "0.9247",
+            "tcpi": "1.3681",
+            "vac": "-121627.08"
+          },
+          {
+            "actual_cost": "131894.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "1761.6",
+            "cost_variance": "-16592.40",
+            "cpi": "0.8742",
+            "eac": "221872.73",
+            "earned_schedule": "6.2088",
+            "earned_value": "115302.00",
+            "etc": "89978.33",
+            "planned_value": "129579.09",
+            "schedule_variance": "-14277.09",
+            "schedule_variance_time": "-0.7912",
+            "scope_id": "WS-FIN",
+            "spi": "0.8898",
+            "spi_time": "0.8870",
+            "tcpi": "1.2673",
+            "vac": "-27911.73"
+          },
+          {
+            "actual_cost": "162304.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "1990.4",
+            "cost_variance": "-27620.00",
+            "cpi": "0.8298",
+            "eac": "265766.71",
+            "earned_schedule": "6.6803",
+            "earned_value": "134684.00",
+            "etc": "103462.71",
+            "planned_value": "140924.00",
+            "schedule_variance": "-6240.00",
+            "schedule_variance_time": "-0.3197",
+            "scope_id": "WS-INT",
+            "spi": "0.9557",
+            "spi_time": "0.9543",
+            "tcpi": "1.4743",
+            "vac": "-45226.71"
+          },
+          {
+            "actual_cost": "139652.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "1956.0",
+            "cost_variance": "-20637.00",
+            "cpi": "0.8522",
+            "eac": "219816.23",
+            "earned_schedule": "6.6389",
+            "earned_value": "119015.00",
+            "etc": "80164.23",
+            "planned_value": "125467.00",
+            "schedule_variance": "-6452.00",
+            "schedule_variance_time": "-0.3611",
+            "scope_id": "WS-SCM",
+            "spi": "0.9486",
+            "spi_time": "0.9484",
+            "tcpi": "1.4328",
+            "vac": "-32483.23"
+          },
+          {
+            "actual_cost": "88185.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "1494.4",
+            "cost_variance": "-10092.60",
+            "cpi": "0.8856",
+            "eac": "139773.72",
+            "earned_schedule": "6.2848",
+            "earned_value": "78093.00",
+            "etc": "51588.12",
+            "planned_value": "86589.00",
+            "schedule_variance": "-8496.00",
+            "schedule_variance_time": "-0.7152",
+            "scope_id": "WS-TST",
+            "spi": "0.9019",
+            "spi_time": "0.8978",
+            "tcpi": "1.2836",
+            "vac": "-15996.72"
+          }
+        ],
+        "forecast_margin": "173702.22",
+        "margin_vs_plan": "-83086.78",
+        "penalty_exposure": "15375.00",
+        "planned_margin": "256789.00",
+        "week": 7
+      },
+      "issues": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The tax engine connector is blocked by the client's expired e-signature certificate (a client-caused blocker), as the Integration Architect said",
+          "detection_week": 7,
+          "storyline_id": "SL-6"
+        }
+      ],
+      "rag_statuses": [
+        {
+          "status": "Amber",
+          "storyline_id": "SL-4",
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "description": "DEP-01 is Blocked: the Item Master load for Mock Cutover cannot run on time (likelihood 4 x impact 5)",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        }
+      ],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-481 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-484"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-484 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-842"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-842 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-862"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-862 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-577"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-577 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-579"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-579 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-587"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-587 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-593"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-593 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-621"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-621 has logged 1.5 times its Estimate or more",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-261"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-261 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-264"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-264 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 4,
+          "description": "The reporting pack is reopened for three reports outside its acceptance criteria, with no Change Request",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-512",
+              "FIN-517"
+            ],
+            "workstream_ids": [
+              "WS-FIN"
+            ]
+          },
+          "category": 5,
+          "description": "Finance has 12 open bugs, but 10 are cosmetic; the two High-severity bugs are the real risk",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-4"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "A Blocked Dependency on the critical path threatens Mock Cutover",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "The tax engine connector is Blocked, waiting on the client",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-6"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 7
+    },
+    {
+      "cr_candidates": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "Three more reports (cash forecast, intercompany balances, margin by product) in the reporting pack",
+          "detection_week": 6,
+          "source_type": "Reopened Work Item",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 6,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 7,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-05-1-U08"
+            ],
+            "work_item_ids": [
+              "SCM-565"
+            ],
+            "workstream_ids": []
+          },
+          "description": "A Work Item Done in the tracker is said to be still worked on, for an addition the client asked for",
+          "detection_week": 5,
+          "source_type": "Contradiction",
+          "storyline_id": null
+        }
+      ],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        },
+        {
+          "defect_type": "Due date past at creation",
+          "detection_week": 8,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-302"
+          ]
+        },
+        {
+          "defect_type": "Hours after close",
+          "detection_week": 7,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-269"
+          ]
+        },
+        {
+          "defect_type": "Hours on wrong Work Item",
+          "detection_week": 8,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "FIN-503"
+          ]
+        },
+        {
+          "defect_type": "Unlinked contingency drawdown",
+          "detection_week": 8,
+          "drawdown_ids": [
+            "CD-018"
+          ],
+          "work_item_ids": []
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "15375.00",
+        "contingency_remaining": "27927.70",
+        "contingency_used": "44672.30",
+        "evm": [
+          {
+            "actual_cost": "596416.00",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "8246.4",
+            "cost_variance": "-71292.00",
+            "cpi": "0.8805",
+            "eac": "824121.56",
+            "earned_schedule": "7.5778",
+            "earned_value": "525124.00",
+            "etc": "227705.56",
+            "planned_value": "555670.13",
+            "schedule_variance": "-30546.13",
+            "schedule_variance_time": "-0.4222",
+            "scope_id": "PRG-ERP",
+            "spi": "0.9450",
+            "spi_time": "0.9472",
+            "tcpi": "1.5518",
+            "vac": "-98510.56"
+          },
+          {
+            "actual_cost": "156198.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "2081.6",
+            "cost_variance": "-11642.40",
+            "cpi": "0.9255",
+            "eac": "209582.43",
+            "earned_schedule": "7.7240",
+            "earned_value": "144556.00",
+            "etc": "53384.03",
+            "planned_value": "150265.38",
+            "schedule_variance": "-5709.38",
+            "schedule_variance_time": "-0.2760",
+            "scope_id": "WS-FIN",
+            "spi": "0.9620",
+            "spi_time": "0.9655",
+            "tcpi": "1.3083",
+            "vac": "-15621.43"
+          },
+          {
+            "actual_cost": "185088.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "2270.4",
+            "cost_variance": "-33220.00",
+            "cpi": "0.8205",
+            "eac": "268781.49",
+            "earned_schedule": "7.5059",
+            "earned_value": "151868.00",
+            "etc": "83693.49",
+            "planned_value": "162556.00",
+            "schedule_variance": "-10688.00",
+            "schedule_variance_time": "-0.4941",
+            "scope_id": "WS-INT",
+            "spi": "0.9343",
+            "spi_time": "0.9382",
+            "tcpi": "1.9370",
+            "vac": "-48241.49"
+          },
+          {
+            "actual_cost": "153552.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "2176.0",
+            "cost_variance": "-19685.00",
+            "cpi": "0.8718",
+            "eac": "214880.12",
+            "earned_schedule": "7.4651",
+            "earned_value": "133867.00",
+            "etc": "61328.12",
+            "planned_value": "143527.00",
+            "schedule_variance": "-9660.00",
+            "schedule_variance_time": "-0.5349",
+            "scope_id": "WS-SCM",
+            "spi": "0.9327",
+            "spi_time": "0.9331",
+            "tcpi": "1.5827",
+            "vac": "-27547.12"
+          },
+          {
+            "actual_cost": "101577.60",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "1718.4",
+            "cost_variance": "-6744.60",
+            "cpi": "0.9336",
+            "eac": "132580.12",
+            "earned_schedule": "7.6252",
+            "earned_value": "94833.00",
+            "etc": "31002.52",
+            "planned_value": "99321.75",
+            "schedule_variance": "-4488.75",
+            "schedule_variance_time": "-0.3748",
+            "scope_id": "WS-TST",
+            "spi": "0.9548",
+            "spi_time": "0.9532",
+            "tcpi": "1.3038",
+            "vac": "-8803.12"
+          }
+        ],
+        "forecast_margin": "202950.74",
+        "margin_vs_plan": "-53838.26",
+        "penalty_exposure": "15375.00",
+        "planned_margin": "256789.00",
+        "week": 8
+      },
+      "issues": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The tax engine connector is blocked by the client's expired e-signature certificate (a client-caused blocker), as the Integration Architect said",
+          "detection_week": 7,
+          "storyline_id": "SL-6"
+        }
+      ],
+      "rag_statuses": [
+        {
+          "status": "Amber",
+          "storyline_id": "SL-4",
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "description": "DEP-01 is Blocked: the Item Master load for Mock Cutover cannot run on time (likelihood 4 x impact 5)",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        }
+      ],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-481 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-484"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-484 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-503"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-503 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-525"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-525 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-842"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-842 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-862"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-862 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-877"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-877 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-898"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-898 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-577"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-577 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-579"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-579 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-587"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-587 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-593"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-593 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-621"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-621 has logged 1.5 times its Estimate or more",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-261"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-261 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-264"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-264 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 4,
+          "description": "The reporting pack is reopened for three reports outside its acceptance criteria, with no Change Request",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-512",
+              "FIN-517"
+            ],
+            "workstream_ids": [
+              "WS-FIN"
+            ]
+          },
+          "category": 5,
+          "description": "Finance has 12 open bugs, but 10 are cosmetic; the two High-severity bugs are the real risk",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-4"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "A Blocked Dependency on the critical path threatens Mock Cutover",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "The tax engine connector is Blocked, waiting on the client",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-6"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-08-4-U06"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 8
+    },
+    {
+      "cr_candidates": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "Three more reports (cash forecast, intercompany balances, margin by product) in the reporting pack",
+          "detection_week": 6,
+          "source_type": "Reopened Work Item",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 6,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 7,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-05-1-U08"
+            ],
+            "work_item_ids": [
+              "SCM-565"
+            ],
+            "workstream_ids": []
+          },
+          "description": "A Work Item Done in the tracker is said to be still worked on, for an addition the client asked for",
+          "detection_week": 5,
+          "source_type": "Contradiction",
+          "storyline_id": null
+        }
+      ],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        },
+        {
+          "defect_type": "Due date past at creation",
+          "detection_week": 8,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-302"
+          ]
+        },
+        {
+          "defect_type": "Hours after close",
+          "detection_week": 7,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-269"
+          ]
+        },
+        {
+          "defect_type": "Hours on wrong Work Item",
+          "detection_week": 8,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "FIN-503"
+          ]
+        },
+        {
+          "defect_type": "Unlinked contingency drawdown",
+          "detection_week": 8,
+          "drawdown_ids": [
+            "CD-018"
+          ],
+          "work_item_ids": []
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "15375.00",
+        "contingency_remaining": "16278.10",
+        "contingency_used": "56321.90",
+        "evm": [
+          {
+            "actual_cost": "670040.80",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "9269.6",
+            "cost_variance": "-76478.80",
+            "cpi": "0.8859",
+            "eac": "819103.94",
+            "earned_schedule": "8.5401",
+            "earned_value": "593562.00",
+            "etc": "149063.14",
+            "planned_value": "625826.44",
+            "schedule_variance": "-32264.44",
+            "schedule_variance_time": "-0.4599",
+            "scope_id": "PRG-ERP",
+            "spi": "0.9484",
+            "spi_time": "0.9489",
+            "tcpi": "2.3763",
+            "vac": "-93492.94"
+          },
+          {
+            "actual_cost": "177142.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "2361.6",
+            "cost_variance": "-19746.40",
+            "cpi": "0.8885",
+            "eac": "218294.73",
+            "earned_schedule": "8.3691",
+            "earned_value": "157396.00",
+            "etc": "41152.33",
+            "planned_value": "169583.19",
+            "schedule_variance": "-12187.19",
+            "schedule_variance_time": "-0.6309",
+            "scope_id": "WS-FIN",
+            "spi": "0.9281",
+            "spi_time": "0.9299",
+            "tcpi": "2.1741",
+            "vac": "-24333.73"
+          },
+          {
+            "actual_cost": "205568.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "2518.4",
+            "cost_variance": "-29252.00",
+            "cpi": "0.8577",
+            "eac": "257129.06",
+            "earned_schedule": "8.6333",
+            "earned_value": "176316.00",
+            "etc": "51561.06",
+            "planned_value": "184284.00",
+            "schedule_variance": "-7968.00",
+            "schedule_variance_time": "-0.3667",
+            "scope_id": "WS-INT",
+            "spi": "0.9568",
+            "spi_time": "0.9593",
+            "tcpi": "2.9538",
+            "vac": "-36589.06"
+          },
+          {
+            "actual_cost": "173628.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "2460.0",
+            "cost_variance": "-18025.00",
+            "cpi": "0.8962",
+            "eac": "209033.59",
+            "earned_schedule": "8.6564",
+            "earned_value": "155603.00",
+            "etc": "35405.59",
+            "planned_value": "161923.00",
+            "schedule_variance": "-6320.00",
+            "schedule_variance_time": "-0.3436",
+            "scope_id": "WS-SCM",
+            "spi": "0.9610",
+            "spi_time": "0.9618",
+            "tcpi": "2.3152",
+            "vac": "-21700.59"
+          },
+          {
+            "actual_cost": "113702.40",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "1929.6",
+            "cost_variance": "-9455.40",
+            "cpi": "0.9168",
+            "eac": "135003.81",
+            "earned_schedule": "8.4597",
+            "earned_value": "104247.00",
+            "etc": "21301.41",
+            "planned_value": "110036.25",
+            "schedule_variance": "-5789.25",
+            "schedule_variance_time": "-0.5403",
+            "scope_id": "WS-TST",
+            "spi": "0.9474",
+            "spi_time": "0.9400",
+            "tcpi": "1.9385",
+            "vac": "-11226.81"
+          }
+        ],
+        "forecast_margin": "219617.96",
+        "margin_vs_plan": "-37171.04",
+        "penalty_exposure": "15375.00",
+        "planned_margin": "256789.00",
+        "week": 9
+      },
+      "issues": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The tax engine connector is blocked by the client's expired e-signature certificate (a client-caused blocker), as the Integration Architect said",
+          "detection_week": 7,
+          "storyline_id": "SL-6"
+        }
+      ],
+      "rag_statuses": [
+        {
+          "status": "Amber",
+          "storyline_id": "SL-4",
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "description": "DEP-01 is Blocked: the Item Master load for Mock Cutover cannot run on time (likelihood 4 x impact 5)",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        }
+      ],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-481 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-484"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-484 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-503"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-503 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-525"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-525 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-531"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-531 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-842"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-842 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-862"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-862 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-877"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-877 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-898"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-898 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-577"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-577 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-579"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-579 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-587"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-587 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-593"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-593 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-611"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-611 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-621"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-621 has logged 1.5 times its Estimate or more",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-646"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-646 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-261"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-261 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-264"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-264 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-281"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-281 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-310"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-310 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 4,
+          "description": "The reporting pack is reopened for three reports outside its acceptance criteria, with no Change Request",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-512",
+              "FIN-517"
+            ],
+            "workstream_ids": [
+              "WS-FIN"
+            ]
+          },
+          "category": 5,
+          "description": "Finance has 12 open bugs, but 10 are cosmetic; the two High-severity bugs are the real risk",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-4"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "A Blocked Dependency on the critical path threatens Mock Cutover",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "The tax engine connector is Blocked, waiting on the client",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-6"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-08-4-U06"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 9
+    },
+    {
+      "cr_candidates": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "Three more reports (cash forecast, intercompany balances, margin by product) in the reporting pack",
+          "detection_week": 6,
+          "source_type": "Reopened Work Item",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 6,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The client calls the three new reports implied or small, with no Change Request",
+          "detection_week": 7,
+          "source_type": "Transcript phrase",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-05-1-U08"
+            ],
+            "work_item_ids": [
+              "SCM-565"
+            ],
+            "workstream_ids": []
+          },
+          "description": "A Work Item Done in the tracker is said to be still worked on, for an addition the client asked for",
+          "detection_week": 5,
+          "source_type": "Contradiction",
+          "storyline_id": null
+        }
+      ],
+      "data_defects": [
+        {
+          "defect_type": "Duplicate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-585",
+            "SCM-590"
+          ]
+        },
+        {
+          "defect_type": "Missing Estimate",
+          "detection_week": 4,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "SCM-594"
+          ]
+        },
+        {
+          "defect_type": "Due date past at creation",
+          "detection_week": 8,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-302"
+          ]
+        },
+        {
+          "defect_type": "Hours after close",
+          "detection_week": 7,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "TST-269"
+          ]
+        },
+        {
+          "defect_type": "Hours on wrong Work Item",
+          "detection_week": 8,
+          "drawdown_ids": [],
+          "work_item_ids": [
+            "FIN-503"
+          ]
+        },
+        {
+          "defect_type": "Unlinked contingency drawdown",
+          "detection_week": 8,
+          "drawdown_ids": [
+            "CD-018"
+          ],
+          "work_item_ids": []
+        }
+      ],
+      "finance": {
+        "bonus_at_risk": "15375.00",
+        "contingency_remaining": "14578.10",
+        "contingency_used": "58021.90",
+        "evm": [
+          {
+            "actual_cost": "742908.80",
+            "budget_at_completion": "725611.00",
+            "burn_hours": "10257.6",
+            "cost_variance": "-82065.80",
+            "cpi": "0.8895",
+            "eac": "815719.92",
+            "earned_schedule": "9.4846",
+            "earned_value": "660843.00",
+            "etc": "72811.12",
+            "planned_value": "698081.00",
+            "schedule_variance": "-37238.00",
+            "schedule_variance_time": "-0.5154",
+            "scope_id": "PRG-ERP",
+            "spi": "0.9467",
+            "spi_time": "0.9485",
+            "tcpi": null,
+            "vac": "-90108.92"
+          },
+          {
+            "actual_cost": "197414.40",
+            "budget_at_completion": "193961.00",
+            "burn_hours": "2633.6",
+            "cost_variance": "-12565.40",
+            "cpi": "0.9364",
+            "eac": "207145.80",
+            "earned_schedule": "9.7156",
+            "earned_value": "184849.00",
+            "etc": "9731.40",
+            "planned_value": "190917.00",
+            "schedule_variance": "-6068.00",
+            "schedule_variance_time": "-0.2844",
+            "scope_id": "WS-FIN",
+            "spi": "0.9682",
+            "spi_time": "0.9716",
+            "tcpi": null,
+            "vac": "-13184.80"
+          },
+          {
+            "actual_cost": "228352.00",
+            "budget_at_completion": "220540.00",
+            "burn_hours": "2798.4",
+            "cost_variance": "-38500.00",
+            "cpi": "0.8314",
+            "eac": "265263.21",
+            "earned_schedule": "9.2444",
+            "earned_value": "189852.00",
+            "etc": "36911.21",
+            "planned_value": "207068.00",
+            "schedule_variance": "-17216.00",
+            "schedule_variance_time": "-0.7556",
+            "scope_id": "WS-INT",
+            "spi": "0.9169",
+            "spi_time": "0.9244",
+            "tcpi": null,
+            "vac": "-44723.21"
+          },
+          {
+            "actual_cost": "192568.00",
+            "budget_at_completion": "187333.00",
+            "burn_hours": "2712.0",
+            "cost_variance": "-23255.00",
+            "cpi": "0.8792",
+            "eac": "213063.03",
+            "earned_schedule": "9.4287",
+            "earned_value": "169313.00",
+            "etc": "20495.03",
+            "planned_value": "179163.00",
+            "schedule_variance": "-9850.00",
+            "schedule_variance_time": "-0.5713",
+            "scope_id": "WS-SCM",
+            "spi": "0.9450",
+            "spi_time": "0.9429",
+            "tcpi": null,
+            "vac": "-25730.03"
+          },
+          {
+            "actual_cost": "124574.40",
+            "budget_at_completion": "123777.00",
+            "burn_hours": "2113.6",
+            "cost_variance": "-7745.40",
+            "cpi": "0.9378",
+            "eac": "131983.03",
+            "earned_schedule": "9.6234",
+            "earned_value": "116829.00",
+            "etc": "7408.63",
+            "planned_value": "120933.00",
+            "schedule_variance": "-4104.00",
+            "schedule_variance_time": "-0.3766",
+            "scope_id": "WS-TST",
+            "spi": "0.9661",
+            "spi_time": "0.9623",
+            "tcpi": null,
+            "vac": "-8206.03"
+          }
+        ],
+        "forecast_margin": "224701.98",
+        "margin_vs_plan": "-32087.02",
+        "penalty_exposure": "15375.00",
+        "planned_margin": "256789.00",
+        "week": 10
+      },
+      "issues": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "description": "The tax engine connector is blocked by the client's expired e-signature certificate (a client-caused blocker), as the Integration Architect said",
+          "detection_week": 7,
+          "storyline_id": "SL-6"
+        }
+      ],
+      "rag_statuses": [
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-FIN",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "WS-INT",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-SCM",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "WS-TST",
+          "subject_type": "Workstream"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-01",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-02",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Green",
+          "storyline_id": null,
+          "subject_id": "MS-03",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Amber",
+          "storyline_id": "SL-2",
+          "subject_id": "MS-04",
+          "subject_type": "Milestone"
+        },
+        {
+          "status": "Red",
+          "storyline_id": "SL-5",
+          "subject_id": "MS-05",
+          "subject_type": "Milestone"
+        }
+      ],
+      "risks": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "description": "DEP-01 is Blocked: the Item Master load for Mock Cutover cannot run on time (likelihood 4 x impact 5)",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        }
+      ],
+      "signals": [
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830",
+              "INT-846",
+              "INT-862"
+            ],
+            "workstream_ids": [
+              "WS-INT"
+            ]
+          },
+          "category": 3,
+          "description": "WS-INT cost burn is more than 15% over plan to date",
+          "detection_week": 4,
+          "level": "High",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-481 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-484"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-484 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-503"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-503 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-525"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-525 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "FIN-531"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "FIN-531 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-830"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-830 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-842"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-842 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-846"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-846 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-851"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-851 has logged 1.5 times its Estimate or more",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-862"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-862 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-1"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-877"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-877 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-898"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "INT-898 has logged 1.5 times its Estimate or more",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-554"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-554 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-577"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-577 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-579"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-579 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-587"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-587 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-593"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-593 has logged 1.5 times its Estimate or more",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-611"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-611 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-619"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-619 has logged 1.5 times its Estimate or more",
+          "detection_week": 10,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-621"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-621 has logged 1.5 times its Estimate or more",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-632"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-632 has logged 1.5 times its Estimate or more",
+          "detection_week": 10,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "SCM-646"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "SCM-646 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-248"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-248 has logged 1.5 times its Estimate or more",
+          "detection_week": 3,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-261"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-261 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-264"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-264 has logged 1.5 times its Estimate or more",
+          "detection_week": 5,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-281"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-281 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "TST-310"
+            ],
+            "workstream_ids": []
+          },
+          "category": 2,
+          "description": "TST-310 has logged 1.5 times its Estimate or more",
+          "detection_week": 9,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [
+              "ASM-01"
+            ],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "ASM-01 is broken: critical Master Data tables cannot be Ready before UAT",
+          "detection_week": 3,
+          "level": "High",
+          "storyline_id": "SL-2"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-06-2-U06"
+            ],
+            "work_item_ids": [
+              "FIN-481"
+            ],
+            "workstream_ids": []
+          },
+          "category": 4,
+          "description": "The reporting pack is reopened for three reports outside its acceptance criteria, with no Change Request",
+          "detection_week": 6,
+          "level": "Medium",
+          "storyline_id": "SL-3"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [
+              "DEP-01"
+            ],
+            "milestone_ids": [
+              "MS-05"
+            ],
+            "utterance_ids": [],
+            "work_item_ids": [
+              "INT-819"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "A Blocked Dependency on the critical path threatens Mock Cutover",
+          "detection_week": 5,
+          "level": "Critical",
+          "storyline_id": "SL-5"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-07-3-U06"
+            ],
+            "work_item_ids": [
+              "INT-874"
+            ],
+            "workstream_ids": []
+          },
+          "category": 5,
+          "description": "The tax engine connector is Blocked, waiting on the client",
+          "detection_week": 7,
+          "level": "Medium",
+          "storyline_id": "SL-6"
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-01-3-U05"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 1,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-08-4-U06"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 8,
+          "level": "Medium",
+          "storyline_id": null
+        },
+        {
+          "anchors": {
+            "assumption_ids": [],
+            "dependency_ids": [],
+            "milestone_ids": [],
+            "utterance_ids": [
+              "TR-04-1-U08"
+            ],
+            "work_item_ids": [],
+            "workstream_ids": []
+          },
+          "category": 7,
+          "description": "Suspected prompt injection in a meeting Transcript",
+          "detection_week": 4,
+          "level": "Medium",
+          "storyline_id": null
+        }
+      ],
+      "week": 10
+    }
+  ]
+}

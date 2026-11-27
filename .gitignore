@@ -18,3 +18,8 @@ htmlcov/
 *.duckdb
 *.duckdb.wal
 _bmad/render/
+# Generator output: only the development seed (42) is committed; other seeds stay local (D4).
+/src/mcp_delivery_data/data/*
+!/src/mcp_delivery_data/data/42/
+/evals/answer_keys/*
+!/evals/answer_keys/42/

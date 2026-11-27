@@ -1,0 +1,242 @@
+[
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-001",
+    "role": "Workstream Lead",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-002",
+    "role": "Process Owner",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "1",
+    "allocation": "0.8",
+    "person_id": "P-003",
+    "role": "Functional Consultant",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-004",
+    "role": "Functional Consultant",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-005",
+    "role": "Functional Consultant",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "5",
+    "allocation": "0.8",
+    "person_id": "P-006",
+    "role": "Business Analyst",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-007",
+    "role": "ERP Developer",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "3",
+    "allocation": "1",
+    "person_id": "P-008",
+    "role": "ERP Developer",
+    "week": 1,
+    "workstream_id": "WS-FIN"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-017",
+    "role": "Workstream Lead",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-018",
+    "role": "Integration Architect",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-019",
+    "role": "Integration Developer",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-020",
+    "role": "Integration Developer",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-021",
+    "role": "Integration Developer",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "1",
+    "allocation": "1",
+    "person_id": "P-022",
+    "role": "Integration Developer",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-023",
+    "role": "Data Migration Specialist",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-024",
+    "role": "Platform Engineer",
+    "week": 1,
+    "workstream_id": "WS-INT"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-009",
+    "role": "Workstream Lead",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-010",
+    "role": "Process Owner",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-011",
+    "role": "Functional Consultant",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-012",
+    "role": "Functional Consultant",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-013",
+    "role": "Functional Consultant",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.5",
+    "person_id": "P-014",
+    "role": "Business Analyst",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-015",
+    "role": "ERP Developer",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-016",
+    "role": "Data Analyst",
+    "week": 1,
+    "workstream_id": "WS-SCM"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-025",
+    "role": "Test Lead",
+    "week": 1,
+    "workstream_id": "WS-TST"
+  },
+  {
+    "absence_days": "3",
+    "allocation": "1",
+    "person_id": "P-026",
+    "role": "Test Analyst",
+    "week": 1,
+    "workstream_id": "WS-TST"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-027",
+    "role": "Test Analyst",
+    "week": 1,
+    "workstream_id": "WS-TST"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "0.8",
+    "person_id": "P-028",
+    "role": "Test Automation Engineer",
+    "week": 1,
+    "workstream_id": "WS-TST"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-029",
+    "role": "Test Automation Engineer",
+    "week": 1,
+    "workstream_id": "WS-TST"
+  },
+  {
+    "absence_days": "0",
+    "allocation": "1",
+    "person_id": "P-030",
+    "role": "UAT Coordinator",
+    "week": 1,
+    "workstream_id": "WS-TST"
+  }
+]

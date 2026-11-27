@@ -1,0 +1,27 @@
+[
+  {
+    "amount": "102500.00",
+    "due_date": "2026-03-13",
+    "milestone_id": "MS-01"
+  },
+  {
+    "amount": "205000.00",
+    "due_date": "2026-03-27",
+    "milestone_id": "MS-02"
+  },
+  {
+    "amount": "205000.00",
+    "due_date": "2026-04-10",
+    "milestone_id": "MS-03"
+  },
+  {
+    "amount": "205000.00",
+    "due_date": "2026-04-24",
+    "milestone_id": "MS-04"
+  },
+  {
+    "amount": "307500.00",
+    "due_date": "2026-05-08",
+    "milestone_id": "MS-05"
+  }
+]

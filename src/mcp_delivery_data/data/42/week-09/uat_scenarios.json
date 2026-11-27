@@ -1,0 +1,523 @@
+[
+  {
+    "blocking_sku_ids": [
+      "SKU-63907",
+      "SKU-94331"
+    ],
+    "primary_blocking_sku_id": "SKU-63907",
+    "scenario_id": "UAT-001",
+    "title": "Create sales order - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-18301",
+      "SKU-73979",
+      "SKU-91033"
+    ],
+    "primary_blocking_sku_id": "SKU-91033",
+    "scenario_id": "UAT-002",
+    "title": "Create sales order - rush order"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-003",
+    "title": "Create sales order - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-91033",
+      "SKU-96732"
+    ],
+    "primary_blocking_sku_id": "SKU-91033",
+    "scenario_id": "UAT-004",
+    "title": "Create sales order - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-005",
+    "title": "Create sales order - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-39358",
+      "SKU-78564",
+      "SKU-84057"
+    ],
+    "primary_blocking_sku_id": "SKU-78564",
+    "scenario_id": "UAT-006",
+    "title": "Confirm delivery - standard"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-007",
+    "title": "Confirm delivery - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-22483",
+      "SKU-30568"
+    ],
+    "primary_blocking_sku_id": "SKU-30568",
+    "scenario_id": "UAT-008",
+    "title": "Confirm delivery - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-95848"
+    ],
+    "primary_blocking_sku_id": "SKU-95848",
+    "scenario_id": "UAT-009",
+    "title": "Confirm delivery - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-29484",
+      "SKU-78564"
+    ],
+    "primary_blocking_sku_id": "SKU-29484",
+    "scenario_id": "UAT-010",
+    "title": "Confirm delivery - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-91033",
+      "SKU-95848",
+      "SKU-96732"
+    ],
+    "primary_blocking_sku_id": "SKU-95848",
+    "scenario_id": "UAT-011",
+    "title": "Post goods receipt - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-27125",
+      "SKU-60446"
+    ],
+    "primary_blocking_sku_id": "SKU-60446",
+    "scenario_id": "UAT-012",
+    "title": "Post goods receipt - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-29484",
+      "SKU-60446"
+    ],
+    "primary_blocking_sku_id": "SKU-29484",
+    "scenario_id": "UAT-013",
+    "title": "Post goods receipt - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-16025",
+      "SKU-51187",
+      "SKU-60446"
+    ],
+    "primary_blocking_sku_id": "SKU-51187",
+    "scenario_id": "UAT-014",
+    "title": "Post goods receipt - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-29484",
+      "SKU-78788"
+    ],
+    "primary_blocking_sku_id": "SKU-29484",
+    "scenario_id": "UAT-015",
+    "title": "Post goods receipt - credit hold"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-016",
+    "title": "Approve purchase order - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-39358"
+    ],
+    "primary_blocking_sku_id": "SKU-39358",
+    "scenario_id": "UAT-017",
+    "title": "Approve purchase order - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11620",
+      "SKU-24802",
+      "SKU-67761"
+    ],
+    "primary_blocking_sku_id": "SKU-24802",
+    "scenario_id": "UAT-018",
+    "title": "Approve purchase order - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-39358",
+      "SKU-95848"
+    ],
+    "primary_blocking_sku_id": "SKU-39358",
+    "scenario_id": "UAT-019",
+    "title": "Approve purchase order - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-18301",
+      "SKU-94331"
+    ],
+    "primary_blocking_sku_id": "SKU-18301",
+    "scenario_id": "UAT-020",
+    "title": "Approve purchase order - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-51187",
+      "SKU-73318"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-021",
+    "title": "Run stock count - standard"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-022",
+    "title": "Run stock count - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-78564"
+    ],
+    "primary_blocking_sku_id": "SKU-78564",
+    "scenario_id": "UAT-023",
+    "title": "Run stock count - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-11620",
+      "SKU-96993"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-024",
+    "title": "Run stock count - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-98857"
+    ],
+    "primary_blocking_sku_id": "SKU-98857",
+    "scenario_id": "UAT-025",
+    "title": "Run stock count - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-29484"
+    ],
+    "primary_blocking_sku_id": "SKU-29484",
+    "scenario_id": "UAT-026",
+    "title": "Transfer stock between sites - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-24802",
+      "SKU-42581"
+    ],
+    "primary_blocking_sku_id": "SKU-42581",
+    "scenario_id": "UAT-027",
+    "title": "Transfer stock between sites - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-22483",
+      "SKU-85582"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-028",
+    "title": "Transfer stock between sites - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-96732"
+    ],
+    "primary_blocking_sku_id": "SKU-96732",
+    "scenario_id": "UAT-029",
+    "title": "Transfer stock between sites - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-17152",
+      "SKU-73979"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-030",
+    "title": "Transfer stock between sites - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-031",
+    "title": "Invoice customer - standard"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-032",
+    "title": "Invoice customer - rush order"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-033",
+    "title": "Invoice customer - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-97797"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-034",
+    "title": "Invoice customer - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-035",
+    "title": "Invoice customer - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-39358",
+      "SKU-78788"
+    ],
+    "primary_blocking_sku_id": "SKU-39358",
+    "scenario_id": "UAT-036",
+    "title": "Match supplier invoice - standard"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-037",
+    "title": "Match supplier invoice - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11620",
+      "SKU-85582"
+    ],
+    "primary_blocking_sku_id": "SKU-11620",
+    "scenario_id": "UAT-038",
+    "title": "Match supplier invoice - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-27125",
+      "SKU-95848"
+    ],
+    "primary_blocking_sku_id": "SKU-95848",
+    "scenario_id": "UAT-039",
+    "title": "Match supplier invoice - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-18301",
+      "SKU-30568",
+      "SKU-98857"
+    ],
+    "primary_blocking_sku_id": "SKU-30568",
+    "scenario_id": "UAT-040",
+    "title": "Match supplier invoice - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-041",
+    "title": "Value inventory at month end - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-24802",
+      "SKU-27125",
+      "SKU-67761"
+    ],
+    "primary_blocking_sku_id": "SKU-24802",
+    "scenario_id": "UAT-042",
+    "title": "Value inventory at month end - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-91033",
+      "SKU-99714"
+    ],
+    "primary_blocking_sku_id": "SKU-91033",
+    "scenario_id": "UAT-043",
+    "title": "Value inventory at month end - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-78788"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-044",
+    "title": "Value inventory at month end - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11620",
+      "SKU-24802",
+      "SKU-94070"
+    ],
+    "primary_blocking_sku_id": "SKU-24802",
+    "scenario_id": "UAT-045",
+    "title": "Value inventory at month end - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-046",
+    "title": "Plan replenishment - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-96993"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-047",
+    "title": "Plan replenishment - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-30568",
+      "SKU-67761",
+      "SKU-95848"
+    ],
+    "primary_blocking_sku_id": "SKU-95848",
+    "scenario_id": "UAT-048",
+    "title": "Plan replenishment - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-29484",
+      "SKU-78564"
+    ],
+    "primary_blocking_sku_id": "SKU-29484",
+    "scenario_id": "UAT-049",
+    "title": "Plan replenishment - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-27125",
+      "SKU-30568",
+      "SKU-39358"
+    ],
+    "primary_blocking_sku_id": "SKU-30568",
+    "scenario_id": "UAT-050",
+    "title": "Plan replenishment - credit hold"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-83183",
+      "SKU-99714"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-051",
+    "title": "Ship to customer - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-30568"
+    ],
+    "primary_blocking_sku_id": "SKU-30568",
+    "scenario_id": "UAT-052",
+    "title": "Ship to customer - rush order"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-053",
+    "title": "Ship to customer - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-51187",
+      "SKU-73979",
+      "SKU-95848"
+    ],
+    "primary_blocking_sku_id": "SKU-95848",
+    "scenario_id": "UAT-054",
+    "title": "Ship to customer - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-24802",
+      "SKU-39358",
+      "SKU-95848"
+    ],
+    "primary_blocking_sku_id": "SKU-24802",
+    "scenario_id": "UAT-055",
+    "title": "Ship to customer - credit hold"
+  },
+  {
+    "blocking_sku_ids": [],
+    "primary_blocking_sku_id": null,
+    "scenario_id": "UAT-056",
+    "title": "Return to supplier - standard"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-057",
+    "title": "Return to supplier - rush order"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-44290",
+      "SKU-98857"
+    ],
+    "primary_blocking_sku_id": "SKU-98857",
+    "scenario_id": "UAT-058",
+    "title": "Return to supplier - partial quantity"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-11526",
+      "SKU-18301",
+      "SKU-98643"
+    ],
+    "primary_blocking_sku_id": "SKU-11526",
+    "scenario_id": "UAT-059",
+    "title": "Return to supplier - foreign currency"
+  },
+  {
+    "blocking_sku_ids": [
+      "SKU-63907",
+      "SKU-91033",
+      "SKU-97797"
+    ],
+    "primary_blocking_sku_id": "SKU-63907",
+    "scenario_id": "UAT-060",
+    "title": "Return to supplier - credit hold"
+  }
+]

@@ -1,0 +1,1812 @@
+[
+  {
+    "planned_value": "1664.00",
+    "week": 1,
+    "work_item_id": "FIN-445"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 1,
+    "work_item_id": "FIN-446"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "FIN-447"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "FIN-448"
+  },
+  {
+    "planned_value": "1082.67",
+    "week": 1,
+    "work_item_id": "FIN-449"
+  },
+  {
+    "planned_value": "1353.33",
+    "week": 2,
+    "work_item_id": "FIN-449"
+  },
+  {
+    "planned_value": "1082.67",
+    "week": 1,
+    "work_item_id": "FIN-450"
+  },
+  {
+    "planned_value": "1353.33",
+    "week": 2,
+    "work_item_id": "FIN-450"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "FIN-451"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 2,
+    "work_item_id": "FIN-451"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "FIN-452"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 2,
+    "work_item_id": "FIN-452"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 1,
+    "work_item_id": "FIN-453"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 1,
+    "work_item_id": "FIN-454"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 2,
+    "work_item_id": "FIN-454"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "FIN-455"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 2,
+    "work_item_id": "FIN-455"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "FIN-456"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 2,
+    "work_item_id": "FIN-456"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 1,
+    "work_item_id": "FIN-457"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 1,
+    "work_item_id": "FIN-458"
+  },
+  {
+    "planned_value": "680.00",
+    "week": 1,
+    "work_item_id": "FIN-459"
+  },
+  {
+    "planned_value": "680.00",
+    "week": 1,
+    "work_item_id": "FIN-460"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 2,
+    "work_item_id": "FIN-460"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 2,
+    "work_item_id": "FIN-461"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 2,
+    "work_item_id": "FIN-462"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 3,
+    "work_item_id": "FIN-462"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 2,
+    "work_item_id": "FIN-463"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 2,
+    "work_item_id": "FIN-464"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 3,
+    "work_item_id": "FIN-464"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 2,
+    "work_item_id": "FIN-465"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 3,
+    "work_item_id": "FIN-465"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 2,
+    "work_item_id": "FIN-466"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 2,
+    "work_item_id": "FIN-467"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 2,
+    "work_item_id": "FIN-468"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 3,
+    "work_item_id": "FIN-468"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 3,
+    "work_item_id": "FIN-469"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "FIN-469"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 3,
+    "work_item_id": "FIN-470"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "FIN-470"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 3,
+    "work_item_id": "FIN-471"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 3,
+    "work_item_id": "FIN-472"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 4,
+    "work_item_id": "FIN-472"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 3,
+    "work_item_id": "FIN-473"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 3,
+    "work_item_id": "FIN-474"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 4,
+    "work_item_id": "FIN-474"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 3,
+    "work_item_id": "FIN-475"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "FIN-475"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 3,
+    "work_item_id": "FIN-476"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "FIN-476"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 3,
+    "work_item_id": "FIN-477"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 4,
+    "work_item_id": "FIN-477"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 3,
+    "work_item_id": "FIN-478"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 4,
+    "work_item_id": "FIN-478"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 3,
+    "work_item_id": "FIN-479"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 3,
+    "work_item_id": "FIN-480"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 4,
+    "work_item_id": "FIN-481"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "FIN-481"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 4,
+    "work_item_id": "FIN-482"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 5,
+    "work_item_id": "FIN-482"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 4,
+    "work_item_id": "FIN-483"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "FIN-483"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 4,
+    "work_item_id": "FIN-484"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "FIN-485"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "FIN-485"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "FIN-486"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "FIN-486"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 4,
+    "work_item_id": "FIN-487"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 4,
+    "work_item_id": "FIN-488"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 5,
+    "work_item_id": "FIN-489"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 6,
+    "work_item_id": "FIN-489"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 5,
+    "work_item_id": "FIN-490"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "FIN-491"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 6,
+    "work_item_id": "FIN-491"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 5,
+    "work_item_id": "FIN-492"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 6,
+    "work_item_id": "FIN-492"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 5,
+    "work_item_id": "FIN-493"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 5,
+    "work_item_id": "FIN-494"
+  },
+  {
+    "planned_value": "1040.00",
+    "week": 6,
+    "work_item_id": "FIN-494"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 5,
+    "work_item_id": "FIN-495"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 5,
+    "work_item_id": "FIN-496"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 5,
+    "work_item_id": "FIN-497"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 6,
+    "work_item_id": "FIN-497"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "FIN-498"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 6,
+    "work_item_id": "FIN-498"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 6,
+    "work_item_id": "FIN-499"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 6,
+    "work_item_id": "FIN-500"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 7,
+    "work_item_id": "FIN-500"
+  },
+  {
+    "planned_value": "1664.00",
+    "week": 6,
+    "work_item_id": "FIN-501"
+  },
+  {
+    "planned_value": "1021.43",
+    "week": 6,
+    "work_item_id": "FIN-502"
+  },
+  {
+    "planned_value": "408.57",
+    "week": 7,
+    "work_item_id": "FIN-502"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 6,
+    "work_item_id": "FIN-503"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 7,
+    "work_item_id": "FIN-503"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 6,
+    "work_item_id": "FIN-504"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 6,
+    "work_item_id": "FIN-505"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 6,
+    "work_item_id": "FIN-506"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 6,
+    "work_item_id": "FIN-507"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 1,
+    "work_item_id": "INT-803"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 1,
+    "work_item_id": "INT-804"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 1,
+    "work_item_id": "INT-805"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 1,
+    "work_item_id": "INT-806"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "INT-807"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "INT-808"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 2,
+    "work_item_id": "INT-808"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "INT-809"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "INT-810"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 2,
+    "work_item_id": "INT-810"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 1,
+    "work_item_id": "INT-811"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 1,
+    "work_item_id": "INT-812"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 2,
+    "work_item_id": "INT-812"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "INT-813"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "INT-814"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 2,
+    "work_item_id": "INT-814"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 1,
+    "work_item_id": "INT-815"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 1,
+    "work_item_id": "INT-816"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 1,
+    "work_item_id": "INT-817"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 1,
+    "work_item_id": "INT-818"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 8,
+    "work_item_id": "INT-819"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 9,
+    "work_item_id": "INT-819"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 10,
+    "work_item_id": "INT-819"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 2,
+    "work_item_id": "INT-820"
+  },
+  {
+    "planned_value": "288.00",
+    "week": 3,
+    "work_item_id": "INT-820"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 2,
+    "work_item_id": "INT-821"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 2,
+    "work_item_id": "INT-822"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 2,
+    "work_item_id": "INT-823"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 3,
+    "work_item_id": "INT-823"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 2,
+    "work_item_id": "INT-824"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 3,
+    "work_item_id": "INT-824"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 2,
+    "work_item_id": "INT-825"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 2,
+    "work_item_id": "INT-826"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 3,
+    "work_item_id": "INT-826"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 2,
+    "work_item_id": "INT-827"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 3,
+    "work_item_id": "INT-827"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 2,
+    "work_item_id": "INT-828"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 2,
+    "work_item_id": "INT-829"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 3,
+    "work_item_id": "INT-829"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 2,
+    "work_item_id": "INT-830"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 3,
+    "work_item_id": "INT-830"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 2,
+    "work_item_id": "INT-831"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 3,
+    "work_item_id": "INT-832"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 4,
+    "work_item_id": "INT-832"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 3,
+    "work_item_id": "INT-833"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 4,
+    "work_item_id": "INT-833"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 3,
+    "work_item_id": "INT-834"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 4,
+    "work_item_id": "INT-834"
+  },
+  {
+    "planned_value": "1615.00",
+    "week": 3,
+    "work_item_id": "INT-835"
+  },
+  {
+    "planned_value": "323.00",
+    "week": 4,
+    "work_item_id": "INT-835"
+  },
+  {
+    "planned_value": "288.00",
+    "week": 3,
+    "work_item_id": "INT-836"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 3,
+    "work_item_id": "INT-837"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 4,
+    "work_item_id": "INT-837"
+  },
+  {
+    "planned_value": "936.00",
+    "week": 3,
+    "work_item_id": "INT-838"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 3,
+    "work_item_id": "INT-839"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 4,
+    "work_item_id": "INT-839"
+  },
+  {
+    "planned_value": "936.00",
+    "week": 3,
+    "work_item_id": "INT-840"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 4,
+    "work_item_id": "INT-841"
+  },
+  {
+    "planned_value": "468.00",
+    "week": 4,
+    "work_item_id": "INT-842"
+  },
+  {
+    "planned_value": "306.00",
+    "week": 4,
+    "work_item_id": "INT-843"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 4,
+    "work_item_id": "INT-844"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 4,
+    "work_item_id": "INT-845"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 5,
+    "work_item_id": "INT-845"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 4,
+    "work_item_id": "INT-846"
+  },
+  {
+    "planned_value": "468.00",
+    "week": 4,
+    "work_item_id": "INT-847"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 4,
+    "work_item_id": "INT-848"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 4,
+    "work_item_id": "INT-849"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 4,
+    "work_item_id": "INT-850"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "INT-851"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 5,
+    "work_item_id": "INT-852"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 6,
+    "work_item_id": "INT-852"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 5,
+    "work_item_id": "INT-853"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 5,
+    "work_item_id": "INT-854"
+  },
+  {
+    "planned_value": "576.00",
+    "week": 5,
+    "work_item_id": "INT-855"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 6,
+    "work_item_id": "INT-855"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 5,
+    "work_item_id": "INT-856"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 6,
+    "work_item_id": "INT-856"
+  },
+  {
+    "planned_value": "576.00",
+    "week": 5,
+    "work_item_id": "INT-857"
+  },
+  {
+    "planned_value": "576.00",
+    "week": 5,
+    "work_item_id": "INT-858"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 5,
+    "work_item_id": "INT-859"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 5,
+    "work_item_id": "INT-860"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 5,
+    "work_item_id": "INT-861"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 6,
+    "work_item_id": "INT-861"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 5,
+    "work_item_id": "INT-862"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 6,
+    "work_item_id": "INT-862"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 6,
+    "work_item_id": "INT-863"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 7,
+    "work_item_id": "INT-863"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 6,
+    "work_item_id": "INT-864"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 7,
+    "work_item_id": "INT-864"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 6,
+    "work_item_id": "INT-865"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 6,
+    "work_item_id": "INT-866"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 7,
+    "work_item_id": "INT-866"
+  },
+  {
+    "planned_value": "1632.00",
+    "week": 6,
+    "work_item_id": "INT-867"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 6,
+    "work_item_id": "INT-868"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 6,
+    "work_item_id": "INT-869"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 6,
+    "work_item_id": "INT-870"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 7,
+    "work_item_id": "INT-870"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 6,
+    "work_item_id": "INT-871"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 7,
+    "work_item_id": "INT-871"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 6,
+    "work_item_id": "INT-872"
+  },
+  {
+    "planned_value": "1248.00",
+    "week": 7,
+    "work_item_id": "INT-872"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 6,
+    "work_item_id": "INT-873"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 1,
+    "work_item_id": "SCM-544"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 2,
+    "work_item_id": "SCM-544"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 1,
+    "work_item_id": "SCM-545"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "SCM-546"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "SCM-547"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "SCM-548"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "SCM-549"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 2,
+    "work_item_id": "SCM-549"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "SCM-550"
+  },
+  {
+    "planned_value": "336.00",
+    "week": 2,
+    "work_item_id": "SCM-550"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "SCM-551"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "SCM-552"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 1,
+    "work_item_id": "SCM-553"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 1,
+    "work_item_id": "SCM-554"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 2,
+    "work_item_id": "SCM-554"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 1,
+    "work_item_id": "SCM-555"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 2,
+    "work_item_id": "SCM-555"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 1,
+    "work_item_id": "SCM-556"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 1,
+    "work_item_id": "SCM-557"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 2,
+    "work_item_id": "SCM-557"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 1,
+    "work_item_id": "SCM-558"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 1,
+    "work_item_id": "SCM-559"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 2,
+    "work_item_id": "SCM-560"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 2,
+    "work_item_id": "SCM-561"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 3,
+    "work_item_id": "SCM-561"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 2,
+    "work_item_id": "SCM-562"
+  },
+  {
+    "planned_value": "336.00",
+    "week": 2,
+    "work_item_id": "SCM-563"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 2,
+    "work_item_id": "SCM-564"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 3,
+    "work_item_id": "SCM-564"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 2,
+    "work_item_id": "SCM-565"
+  },
+  {
+    "planned_value": "1008.00",
+    "week": 3,
+    "work_item_id": "SCM-565"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 2,
+    "work_item_id": "SCM-566"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 2,
+    "work_item_id": "SCM-567"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 2,
+    "work_item_id": "SCM-568"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 2,
+    "work_item_id": "SCM-569"
+  },
+  {
+    "planned_value": "1008.00",
+    "week": 3,
+    "work_item_id": "SCM-570"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 3,
+    "work_item_id": "SCM-571"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 3,
+    "work_item_id": "SCM-572"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 3,
+    "work_item_id": "SCM-573"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 4,
+    "work_item_id": "SCM-573"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 3,
+    "work_item_id": "SCM-574"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 3,
+    "work_item_id": "SCM-575"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 3,
+    "work_item_id": "SCM-576"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "SCM-576"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 3,
+    "work_item_id": "SCM-577"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "SCM-577"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 3,
+    "work_item_id": "SCM-578"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "SCM-578"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 3,
+    "work_item_id": "SCM-579"
+  },
+  {
+    "planned_value": "1700.00",
+    "week": 4,
+    "work_item_id": "SCM-579"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 3,
+    "work_item_id": "SCM-580"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 3,
+    "work_item_id": "SCM-581"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 4,
+    "work_item_id": "SCM-581"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "SCM-582"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "SCM-582"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "SCM-583"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "SCM-583"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "SCM-584"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "SCM-584"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 4,
+    "work_item_id": "SCM-585"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 4,
+    "work_item_id": "SCM-586"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 4,
+    "work_item_id": "SCM-587"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 4,
+    "work_item_id": "SCM-588"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 4,
+    "work_item_id": "SCM-589"
+  },
+  {
+    "planned_value": "1240.00",
+    "week": 5,
+    "work_item_id": "SCM-589"
+  },
+  {
+    "planned_value": "325.00",
+    "week": 4,
+    "work_item_id": "SCM-590"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "SCM-591"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 5,
+    "work_item_id": "SCM-592"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 6,
+    "work_item_id": "SCM-592"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "SCM-593"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "SCM-595"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 6,
+    "work_item_id": "SCM-595"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 5,
+    "work_item_id": "SCM-596"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 6,
+    "work_item_id": "SCM-596"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 5,
+    "work_item_id": "SCM-597"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 5,
+    "work_item_id": "SCM-598"
+  },
+  {
+    "planned_value": "2080.00",
+    "week": 6,
+    "work_item_id": "SCM-598"
+  },
+  {
+    "planned_value": "650.00",
+    "week": 5,
+    "work_item_id": "SCM-599"
+  },
+  {
+    "planned_value": "744.00",
+    "week": 6,
+    "work_item_id": "SCM-600"
+  },
+  {
+    "planned_value": "992.00",
+    "week": 7,
+    "work_item_id": "SCM-600"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 6,
+    "work_item_id": "SCM-601"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 7,
+    "work_item_id": "SCM-601"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 6,
+    "work_item_id": "SCM-602"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 7,
+    "work_item_id": "SCM-602"
+  },
+  {
+    "planned_value": "1344.00",
+    "week": 6,
+    "work_item_id": "SCM-603"
+  },
+  {
+    "planned_value": "672.00",
+    "week": 7,
+    "work_item_id": "SCM-603"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 6,
+    "work_item_id": "SCM-604"
+  },
+  {
+    "planned_value": "1680.00",
+    "week": 7,
+    "work_item_id": "SCM-604"
+  },
+  {
+    "planned_value": "744.00",
+    "week": 6,
+    "work_item_id": "SCM-605"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 6,
+    "work_item_id": "SCM-606"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 7,
+    "work_item_id": "SCM-606"
+  },
+  {
+    "planned_value": "130.00",
+    "week": 6,
+    "work_item_id": "SCM-607"
+  },
+  {
+    "planned_value": "130.00",
+    "week": 7,
+    "work_item_id": "SCM-607"
+  },
+  {
+    "planned_value": "1567.50",
+    "week": 1,
+    "work_item_id": "TST-237"
+  },
+  {
+    "planned_value": "313.50",
+    "week": 2,
+    "work_item_id": "TST-237"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 1,
+    "work_item_id": "TST-238"
+  },
+  {
+    "planned_value": "504.00",
+    "week": 1,
+    "work_item_id": "TST-239"
+  },
+  {
+    "planned_value": "504.00",
+    "week": 1,
+    "work_item_id": "TST-240"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 1,
+    "work_item_id": "TST-241"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 2,
+    "work_item_id": "TST-241"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 1,
+    "work_item_id": "TST-242"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "TST-243"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 1,
+    "work_item_id": "TST-244"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 2,
+    "work_item_id": "TST-244"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 1,
+    "work_item_id": "TST-245"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 2,
+    "work_item_id": "TST-245"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 1,
+    "work_item_id": "TST-246"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 2,
+    "work_item_id": "TST-246"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "TST-247"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 1,
+    "work_item_id": "TST-248"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 2,
+    "work_item_id": "TST-248"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 2,
+    "work_item_id": "TST-249"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 3,
+    "work_item_id": "TST-249"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 2,
+    "work_item_id": "TST-250"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 3,
+    "work_item_id": "TST-250"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 2,
+    "work_item_id": "TST-251"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 2,
+    "work_item_id": "TST-252"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 3,
+    "work_item_id": "TST-252"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 2,
+    "work_item_id": "TST-253"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 3,
+    "work_item_id": "TST-254"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 3,
+    "work_item_id": "TST-255"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 4,
+    "work_item_id": "TST-255"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 3,
+    "work_item_id": "TST-256"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 3,
+    "work_item_id": "TST-257"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 4,
+    "work_item_id": "TST-257"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 3,
+    "work_item_id": "TST-258"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 4,
+    "work_item_id": "TST-258"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 3,
+    "work_item_id": "TST-259"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 3,
+    "work_item_id": "TST-260"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 3,
+    "work_item_id": "TST-261"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 4,
+    "work_item_id": "TST-261"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 4,
+    "work_item_id": "TST-262"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 4,
+    "work_item_id": "TST-263"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 5,
+    "work_item_id": "TST-263"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 4,
+    "work_item_id": "TST-264"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 4,
+    "work_item_id": "TST-265"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 4,
+    "work_item_id": "TST-266"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 4,
+    "work_item_id": "TST-267"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 5,
+    "work_item_id": "TST-267"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 4,
+    "work_item_id": "TST-268"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 5,
+    "work_item_id": "TST-269"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 6,
+    "work_item_id": "TST-269"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 5,
+    "work_item_id": "TST-270"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 6,
+    "work_item_id": "TST-270"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 5,
+    "work_item_id": "TST-271"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 6,
+    "work_item_id": "TST-271"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 5,
+    "work_item_id": "TST-272"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 5,
+    "work_item_id": "TST-273"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 5,
+    "work_item_id": "TST-274"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 5,
+    "work_item_id": "TST-275"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 5,
+    "work_item_id": "TST-276"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 6,
+    "work_item_id": "TST-276"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 6,
+    "work_item_id": "TST-277"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 6,
+    "work_item_id": "TST-278"
+  },
+  {
+    "planned_value": "1584.00",
+    "week": 7,
+    "work_item_id": "TST-278"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 6,
+    "work_item_id": "TST-279"
+  },
+  {
+    "planned_value": "1260.00",
+    "week": 6,
+    "work_item_id": "TST-280"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 6,
+    "work_item_id": "TST-281"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 7,
+    "work_item_id": "TST-281"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 6,
+    "work_item_id": "TST-282"
+  },
+  {
+    "planned_value": "0.00",
+    "week": 7,
+    "work_item_id": "TST-282"
+  },
+  {
+    "planned_value": "1152.00",
+    "week": 6,
+    "work_item_id": "TST-283"
+  },
+  {
+    "planned_value": "1440.00",
+    "week": 6,
+    "work_item_id": "TST-284"
+  }
+]
