@@ -12,7 +12,7 @@ Per scope (the Program, then each Workstream), at the end of week N:
   on that week's Monday); burn hours = the logged hours.
 - BAC = the Workstream budget (the Program: the sum of budgets).
 - CV = EV - AC; SV = EV - PV; CPI = EV / AC; SPI = EV / PV.
-- EAC = BAC / CPI; ETC = EAC - AC; VAC = BAC - EAC; TCPI = (BAC - EV) / (BAC - AC).
+- EAC = BAC x AC / EV, unrounded; ETC = EAC - AC; VAC = BAC - EAC; TCPI = (BAC - EV) / (BAC - AC).
 - Earned Schedule (Lipke): C = last week whose cumulative PV <= EV;
   ES = C + (EV - PV_C) / (PV_{C+1} - PV_C), or the last PV week when EV reaches total PV;
   SV(t) = ES - N; SPI(t) = ES / N.
@@ -38,7 +38,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from delivery_contracts.answer_key import ExpectedEvmFigures, ExpectedFinanceFigures
 from delivery_contracts.work_items import WorkItem, WorkItemStatus
 from mcp_delivery_data.finance import cost_rate
-from mcp_delivery_data.generator import GeneratedProgram, Snapshot, snapshot
+from mcp_delivery_data.snapshots import GeneratedProgram, Snapshot, snapshot
 
 __all__ = [
     "ScopeTotals",

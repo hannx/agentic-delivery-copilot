@@ -2,16 +2,30 @@
 title: 'Story 1.6: Seeded storylines, data defects and the answer key'
 type: 'feature'
 created: '2026-11-27'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '3fa7827eed83234ec9bf5b1b1e7a0235377122f6'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/storylines/phase-1-storyline-scripts.md'
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      SL-6 detection fires on the blocked Work Item alone; the script says the quote is in the data in the same week.
+    evidence: |-
+      detection uses the tax Work Item's Blocked status only. Story 1.7 must put the Tax API quote in a meeting of SL-6's start week and add its utterance IDs to the ExpectedIssue and ExpectedSignal, or the rule must be revised.
+    location: >-
+      src/mcp_delivery_data/answer_key_writer.py (_storyline_weeks)
+    severity: medium
+  - summary: >-
+      Background noise makes the small Testing Workstream more than 15% over plan on some seeds (0, 10, 21, 30 of 0-99).
+    evidence: |-
+      The answer key lists these as background category-3 findings with no storyline, so scoring stays correct; Story 1.8 must not assume no background overspend on throwaway seeds.
+    location: >-
+      src/mcp_delivery_data/work_items.py (SLIP_WEIGHTS)
+    severity: low
 ---
 
 <intent-contract>
@@ -82,6 +96,117 @@ deferred: []
 - Given seed 42, then the data contains each FR-2 defect at least once: a duplicate pair (same normalised title — case and whitespace folded — and same acceptance criteria, one Workstream), a Work Item with no Estimate, one created with a due date already past, hours booked after close, and hours on the wrong open Work Item. The answer key lists each with its IDs and detection week, plus the 1.4 unlinked drawdown.
 - Given the answer key, then it validates as `AnswerKey`, lists SL-1..SL-6 with start and computed detection weeks, has ≥ 1 `ExpectedSignal` per storyline with category, anchors, level and detection week, and for each week a RAG Status for all 4 Workstreams and 5 Milestones per the script's rule (Finance Amber, never Red, in SL-4's weeks). It also has that week's `ExpectedFinanceFigures` and the `follow_up` answer.
 - Given the written files, then the key exists only under the answer-key dir, and no file under the data folder contains "storyline", "detection_week" or the key's content.
+
+## Spec Change Log
+
+## Review Triage Log
+
+### 2026-11-27 — Review pass
+- verdicts: 61 findings — high 0, medium 14, low 35, false 12, maybe-false 0
+- findings:
+  - Intent auditor:
+    - `[medium]` `[defer]` SL-6 detection uses the Work Item only, and the quote arrives in 1.7. Deferred with a 1.7 hand-over (frontmatter).
+    - `[low]` `[reject]` SL-6 plants Work Item data although the intent says "define only". The owner-approved script plants the blocked Work Item; 1.7 adds the meeting.
+    - `[low]` `[reject]` SL-3 has no Transcript part. The approved script puts the phrases in 1.7.
+    - `[low]` `[reject]` Key logic lives in `mcp_delivery_data` (AD-3 knowledge reading). Import-linter forbids `evals` from importing `mcp_delivery_data`, so the generator must compute the key. The file sits under `evals/`, outside the data folder the server serves; the same precedent as `finance_figures`.
+    - `[low]` `[patch]` Detection offsets were tested on 4 seeds only. A 40-seed sweep test was added.
+    - `[low]` `[patch]` The noise claim ("ten seeds, below 14%") was untested and inaccurate. The script now carries an implementation note with the measured 0-99 sweep result.
+    - `[low]` `[patch]` The doc heading still said "owner decision needed". Changed to owner-approved.
+    - `[false]` `[reject]` The 1.4 re-review was not in the diff. It was done as a dedicated review layer in this pass (finance rows below).
+    - `[low]` `[patch]` Defect key listing was tested on seed 42 only. The 40-seed sweep now checks every defect's IDs.
+  - Finance (1.4 follow-up):
+    - `[low]` `[patch]` Docstring "EAC = BAC / CPI" was ambiguous. It now reads "BAC x AC / EV, unrounded".
+    - `[low]` `[reject]` The payment rounding rest and half-even quantize are never exercised. Contract values are multiples of 1000, so shares are exact; pre-existing and unreachable.
+    - `[low]` `[patch]` The terms test did not check 10/20/20/20%. Assertion added.
+    - `[low]` `[reject]` The unlinked drawdown is not checked against the reserve. At most 4,000 against reserves of 57k+; unreachable.
+    - `[medium]` `[patch]` Bank Gateway items with no overrun (seeds 76, 115). Grouped with the blind and edge drawdown rows: items must have a non-zero Estimate and end above it, and `check_overruns_covered` raises without a linked drawdown.
+  - Blind hunter:
+    - `[false]` `[reject]` The Red rule ignores penalty/bonus. Every Milestone carries a penalty by construction (`_milestone_terms`).
+    - `[medium]` `[patch]` SL-4 Signal (inclusive) vs Amber (exclusive) end. The Signal now ends the week before the real bugs close; test updated.
+    - `[medium]` `[patch]` Detection could precede the start week. SL-1 now uses the first overspend week on or after its start; `StorylineNotDetectedError` is raised for any detection before the start.
+    - `[low]` `[patch]` Item Master stalls on SL-5 timing, not SL-2. The script now has an implementation note; behaviour is kept (the Item Master readiness comes from its SKUs).
+    - `[low]` `[patch]` Doc heading. Same as the intent row.
+    - `[low]` `[patch]` Ten-seed claim untested. Same as the intent row.
+    - `[low]` `[patch]` Bare StopIteration/IndexError/ZeroDivision/TypeError on empty candidates. Now `StorylinePlantingError` via `choose`/`estimate_from`/`finish`.
+    - `[low]` `[patch]` CLI wrote data before the key. The key is now built first.
+    - `[low]` `[reject]` Default key dir assumes the repo layout. The project is only run from a checkout; installing it elsewhere is not a use case.
+    - `[low]` `[reject]` `weekly_answer_key` recomputes all weeks. No caller loops over it; caching would add state.
+    - `[medium]` `[patch]` SL-1 contingency cover not guaranteed. Grouped with the finance row.
+    - `[low]` `[reject]` Defects raise Supply Chain/Testing burn. By rule the key lists any resulting overspend as a background finding; seed 42 has none.
+    - `[false]` `[reject]` Wrong-Workstream rule with multi-Workstream staffing. Every person is staffed on exactly one Workstream (`_build_staffing`).
+    - `[low]` `[patch]` test_milestones still used "Go-live readiness". Renamed.
+    - `[low]` `[reject]` Duplicate check normalises titles only; one helper is duplicated. It matches the spec rule (normalised title, same acceptance criteria).
+    - `[low]` `[reject]` The script does not document durations and levels. They are in this spec's Design Notes; the owner-facing levels (SL-2, SL-4, SL-5) are in the script.
+  - Edge-case hunter:
+    - `[medium]` `[patch]` `finish()` TypeError with only planted items. Now `StorylinePlantingError`.
+    - `[false]` `[reject]` Zero-Estimate local burn. `if estimate` is falsy for Decimal(0), so it never fires.
+    - `[medium]` `[patch]` `book.move` returning 0 gives Estimate-0 items (bugs on seeds 2, 3, 13, 20, 25, 36). `estimate_from` raises; bug owners are chosen among people with movable hours.
+    - `[medium]` `[patch]` Hours-after-close not planted (seeds 20, 36). Candidates are restricted to owners with movable hours; raises otherwise.
+    - `[low]` `[patch]` Bank Gateway bare StopIteration. Named error.
+    - `[low]` `[patch]` Empty candidate lists in defects/scope/tax. Named error.
+    - `[false]` `[reject]` `partition` on a title with no space. `str.partition` always returns a 3-tuple.
+    - `[low]` `[patch]` Division by zero with no developers. Named error.
+    - `[low]` `[patch]` Overtime silently skipped. Overtime is now forced per item, and the coverage check raises.
+    - `[low]` `[reject]` Tax merge partner of another type. The same owner implies the same Workstream; a type difference is cosmetic and the title is replaced.
+    - `[low]` `[patch]` No Data Migration Specialist. Named error.
+    - `[false]` `[reject]` Fewer than five stalled SKUs silently. The fallback adds blockers by rank from 40 SKUs; unit-tested now.
+    - `[false]` `[reject]` Negative readiness when `stall_week <= start_week`. Planted tables always start in week 1 and stall in week 2 or later.
+    - `[low]` `[reject]` Zero-progress tables are never projected. Every critical table starts by week 3; not reachable in generated data.
+    - `[low]` `[reject]` Projection after week 6. Only the first firing week is used, and that is at most week 4.
+    - `[low]` `[reject]` SL-2 fires from any critical table. Matches the approved rule ("at least one critical table", Item Master included).
+    - `[medium]` `[patch]` SL-1 detection from background before the start. Same as the blind row.
+    - `[false]` `[reject]` StopIteration for a missing EVM row. Every Workstream has a row (`finance_figures`).
+    - `[false]` `[reject]` SL-4 counting background bugs early. Background Finance Bugs are retyped and never reach 12.
+    - `[false]` `[reject]` Real bugs Done before detection. They close at detection+3 by construction.
+    - `[low]` `[reject]` Red/overspend kept after recovery. By design: findings persist through week 10 (Design Notes).
+    - `[false]` `[reject]` KeyError on an unknown RAG subject. Subjects are fixed IDs present every week.
+    - `[false]` `[reject]` MS-04 Red loses its SL-2 attribution. Background Milestones never slip (the critical path never slips randomly).
+    - `[low]` `[patch]` Partial output on key failure. Same as the blind row.
+    - `[low]` `[reject]` Installed-package key dir. Same as the blind row.
+    - `[medium]` `[patch]` Planted overrun without a drawdown. Same as the finance row.
+  - Verification gap:
+    - `[medium]` `[patch]` Stalled SKUs never compared with the Pareto set. Per-seed test and fallback unit test added.
+    - `[medium]` `[patch]` `StorylineNotDetectedError` untested. Test added (DEP-01 never Blocked).
+    - `[medium]` `[patch]` Per-seed hours-after-close not asserted. Assertion added.
+    - `[medium]` `[patch]` Other: hours-after-close not planted on seeds 20 and 36. Same as the edge row.
+    - `[low]` `[defer]` Other: background overspend on seeds 10, 21 and 30. Deferred note for 1.8; the key lists them as background findings.
+
+## Auto Run Result
+
+**Summary:** The generator now plants the six owner-approved Phase 1 storylines and the FR-2 data defects, then writes an answer key under `evals/answer_keys/<seed>/answer_key.json`. The key holds the storylines with start weeks and rule-computed detection weeks, the expected Signals, Risk, Issue, CR Candidate and data defects, RAG Status for all 4 Workstreams and 5 Milestones per week, weekly finance figures and the Follow-up answer. Background slip noise is lowered to about 8% (owner-approved), and MS-05 is renamed Mock Cutover (owner-approved). Seed 42 gives SL-1 3→4, SL-2 2→3, SL-3 6→6, SL-4 6→7, SL-5 4→5 and SL-6 7→7 (start→detection).
+
+**Files changed:**
+- `src/mcp_delivery_data/storylines/` (new): planting per storyline, the defects, and `PlanBook` (moves hours, renumbers IDs, raises `StorylinePlantingError`).
+- `src/mcp_delivery_data/detection.py` (new): the detection rules over rendered snapshots.
+- `src/mcp_delivery_data/expected_findings.py` and `answer_key_writer.py` (new): build and save the key.
+- `src/mcp_delivery_data/snapshots.py` (new): `build_program`/`snapshot`, moved out of `generator.py` to avoid an import cycle.
+- Existing modules:
+  - `generator.py`: `--answer-key-out`; builds the key before writing.
+  - `work_items.py`: description, optional Estimate, `slip_known_week`, slip weights.
+  - `milestones.py`: Mock Cutover.
+  - `finance.py`: planted overrun drawdowns; no Planned Value without an Estimate; cumulative-rounded Planned Value.
+  - `master_data.py`, `raid.py`: crawl, Invalidated, Blocked.
+  - `delivery_contracts/work_items.py`: optional `description`.
+- Tests: new storyline, detection and writer tests (including a 40-seed sweep); updated generator, finance, context, Milestone and plan tests.
+- `docs/storylines/phase-1-storyline-scripts.md`: owner-approved scripts, plus implementation notes from this review.
+
+**Review findings:** 61 findings: 31 patched (13 medium, 18 low), 2 deferred (1 medium, 1 low), 28 rejected with reasons above.
+
+**Follow-up review recommendation:** true. 13 medium entries were patched. Unverified risk: this patch round was checked only by tests, not re-reviewed. That covers the new planting-error guards and bug-owner selection, the SL-1 detection-from-start rework, and the overrun-coverage check in `build_program`.
+
+**Verification:**
+- `ruff format --check`: clean.
+- `ruff check`: clean.
+- `mypy`: 119 files clean.
+- `lint-imports`: 11 kept.
+- `pytest`: 1124 passed, coverage 99.34%.
+- The CLI on seed 42 writes only the key file to the given folder.
+
+**Residual risks:**
+- Most review-round tests were written after the fixes (not seen failing first). The 40-seed sweep was seen failing.
+- `work_items.py` and `finance.py` are slightly over the ~400-line guideline.
+- Planted Work Items take their hours from the owner's other Work Items, so those items log under their Estimate.
+- Story 1.3's deferral "re-plans jump to the exact finish date" is closed by decision (see Design Notes).
 
 ## Design Notes
 

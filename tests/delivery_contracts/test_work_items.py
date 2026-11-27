@@ -38,6 +38,7 @@ EXPECTED_FIELDS = {
     "requirement_links",
     "dependency_ids",
     "on_critical_path",
+    "description",
 }
 
 
@@ -93,6 +94,16 @@ def test_estimate_is_optional() -> None:
     record = _work_item()
     del record["estimate_hours"]
     assert WorkItem.model_validate(record).estimate_hours is None
+
+
+def test_description_is_optional_free_text() -> None:
+    assert WorkItem.model_validate(_work_item()).description is None
+    record = _work_item(description="Cosmetic: logo position on the invoice print form")
+    assert WorkItem.model_validate(record).description == (
+        "Cosmetic: logo position on the invoice print form"
+    )
+    with pytest.raises(ValidationError):
+        WorkItem.model_validate(_work_item(description="   "))
 
 
 def test_status_history_needs_at_least_one_entry() -> None:

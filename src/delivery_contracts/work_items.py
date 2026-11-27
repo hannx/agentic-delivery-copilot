@@ -83,6 +83,8 @@ class WorkItem(ContractModel):
     requirement_links: UniqueIds
     dependency_ids: UniqueIds
     on_critical_path: Annotated[bool, Field(strict=True)]
+    description: Text | None = None
+    """Free-text description, for example why a Work Item was reopened or blocked."""
 
     @model_validator(mode="after")
     def _check_history_order_and_hours(self) -> Self:

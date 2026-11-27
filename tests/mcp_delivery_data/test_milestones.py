@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from delivery_contracts.work_items import StatusChange, WorkItemStatus, WorkItemType
@@ -100,8 +101,21 @@ def test_forecast_ignores_non_critical_and_later_items() -> None:
 
 def test_forecast_carries_penalty_and_bonus_terms() -> None:
     milestone = MilestonePlan(
-        "MS-05", "Go-live readiness", CALENDAR.friday(10), Decimal("5000.00"), Decimal("2500.00")
+        "MS-05", "Mock Cutover", CALENDAR.friday(10), Decimal("5000.00"), Decimal("2500.00")
     )
     result = forecast(milestone, (), 10)
     assert result.penalty == Decimal("5000.00")
     assert result.bonus == Decimal("2500.00")
+
+
+def test_last_milestone_is_mock_cutover() -> None:
+    milestones = plan_milestones(CALENDAR)
+    assert milestones[-1].name == "Mock Cutover"
+    assert milestones[3].name == "User acceptance test complete"
+
+
+def test_an_early_replan_moves_the_forecast_from_its_week() -> None:
+    plan = replace(_plan(baseline_end=10, actual_end=12, start=8), slip_known_week=6)
+    milestone = MilestonePlan("MS-05", "Mock Cutover", CALENDAR.friday(10))
+    assert forecast(milestone, (plan,), 5).forecast_date == CALENDAR.friday(10)
+    assert forecast(milestone, (plan,), 6).forecast_date == CALENDAR.friday(10) + timedelta(weeks=2)

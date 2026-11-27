@@ -16,7 +16,7 @@ MILESTONE_WEEKS: tuple[tuple[str, int], ...] = (
     ("Core build complete", 4),
     ("System integration test complete", 6),
     ("User acceptance test complete", 8),
-    ("Go-live readiness", 10),
+    ("Mock Cutover", 10),
 )
 """Milestone names and the Program week whose Friday is their baseline date."""
 

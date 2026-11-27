@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -222,3 +223,19 @@ def test_critical_ready_week_is_the_first_week_all_critical_tables_are_ready() -
     tables = (_item_master(), _table(1, 4), non_critical)
     assert critical_ready_week(tables, skus) == 4
     assert critical_ready_week((_table(1, 11),), skus) is None
+
+
+def test_a_stalled_table_gains_its_pace_then_crawls() -> None:
+    sku = _sku("SKU-10000", 1, 2)
+    table = replace(_table(1, 4), stall_week=3, pace_points=33, crawl_points=3)
+    percents = [render_tables((table,), (sku,), week)[0].readiness_pct for week in WEEKS]
+    # Weeks 1-2 gain 33 each; from week 3 on, 3 points a week.
+    assert percents == [Decimal(n) for n in (33, 66, 69, 72, 75, 78, 81, 84, 87, 90)]
+    assert render_tables((table,), (sku,), 10)[0].readiness_status is ReadinessStatus.IN_PROGRESS
+
+
+def test_a_stalled_table_never_passes_one_hundred() -> None:
+    sku = _sku("SKU-10000", 1, 2)
+    table = replace(_table(1, 4), stall_week=4, pace_points=40, crawl_points=10)
+    percents = [render_tables((table,), (sku,), week)[0].readiness_pct for week in (2, 3, 4, 9)]
+    assert percents == [Decimal(80), Decimal(100), Decimal(100), Decimal(100)]

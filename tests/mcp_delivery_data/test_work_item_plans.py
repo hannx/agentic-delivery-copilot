@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 import re
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -20,6 +21,7 @@ from mcp_delivery_data.structure import (
     capacity_hours,
 )
 from mcp_delivery_data.work_items import (
+    SLIP_WEIGHTS,
     WorkItemPlan,
     is_known,
     plan_work_items,
@@ -226,6 +228,7 @@ def test_unslipped_items_log_close_to_their_estimate(plans: tuple[WorkItemPlan, 
         if plan.actual_end_week != plan.baseline_end_week or plan.baseline_end_week > PROGRAM_WEEKS:
             continue
         logged = sum((entry.hours for entry in plan.logged_hours), Decimal(0))
+        assert plan.estimate_hours is not None
         low = plan.estimate_hours * Decimal("0.8") - tolerance
         high = plan.estimate_hours * Decimal("1.2") + tolerance
         assert low <= logged <= high, plan.work_item_id
@@ -248,6 +251,7 @@ def test_estimate_is_half_the_owners_capacity_in_the_baseline_weeks(
         ),
         Decimal(0),
     )
+    assert plan.estimate_hours is not None
     assert abs(plan.estimate_hours - expected) <= Decimal("0.5")
     assert plan.estimate_hours == plan.estimate_hours.to_integral_value()
 
@@ -259,3 +263,42 @@ def test_titles_are_unique_within_a_workstream(plans: tuple[WorkItemPlan, ...]) 
     for titles in by_workstream.values():
         assert len(set(titles)) == len(titles)
     assert any(" (part 2)" in plan.title for plan in plans)
+
+
+def test_background_slip_weights_are_owner_approved() -> None:
+    assert SLIP_WEIGHTS == (92, 6, 2)
+
+
+def _slipping_plan(plans: tuple[WorkItemPlan, ...]) -> WorkItemPlan:
+    """A plan due in week 4 that really ends in week 6."""
+    return replace(plans[0], start_week=3, baseline_end_week=4, actual_end_week=6)
+
+
+def test_slip_known_week_shows_the_slip_from_that_week(plans: tuple[WorkItemPlan, ...]) -> None:
+    plan = replace(_slipping_plan(plans), slip_known_week=2)
+    assert slip_known_at(plan, 1) == timedelta(0)
+    assert slip_known_at(plan, 2) == timedelta(weeks=2)
+    assert render(plan, 2).current_due == CALENDAR.friday(6)
+
+
+def test_without_slip_known_week_the_slip_shows_at_the_baseline_end(
+    plans: tuple[WorkItemPlan, ...],
+) -> None:
+    plan = _slipping_plan(plans)
+    assert plan.slip_known_week is None
+    assert slip_known_at(plan, 3) == timedelta(0)
+    assert slip_known_at(plan, 4) == timedelta(weeks=2)
+
+
+def test_description_is_rendered_from_its_week(plans: tuple[WorkItemPlan, ...]) -> None:
+    plan = replace(plans[0], description="Waiting for the client", description_week=3)
+    assert render(plan, 2).description is None
+    assert render(plan, 3).description == "Waiting for the client"
+    assert render(replace(plans[0], description="From creation"), 1).description == (
+        "From creation"
+    )
+    assert render(plans[0], 1).description is None
+
+
+def test_a_plan_without_an_estimate_renders_none(plans: tuple[WorkItemPlan, ...]) -> None:
+    assert render(replace(plans[0], estimate_hours=None), 10).estimate_hours is None

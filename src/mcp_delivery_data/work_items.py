@@ -36,7 +36,8 @@ LANES_PER_PERSON = 2
 """Work Items each person works on side by side in any week."""
 DURATIONS_WEEKS = (1, 2)
 SLIP_WEEKS = (0, 1, 2)
-SLIP_WEIGHTS = (85, 10, 5)
+SLIP_WEIGHTS = (92, 6, 2)
+"""Background slips: about 8% of ordinary Work Items run late (owner-approved for Story 1.6)."""
 SHARE_TENTHS = (4, 6)
 """Range (in tenths) of a week's hours that go to the first lane; the rest go to the second."""
 TENTH = Decimal("0.1")
@@ -125,7 +126,7 @@ class WorkItemPlan:
     severity: WorkItemSeverity | None
     owner_role: str
     owner_id: str
-    estimate_hours: Decimal
+    estimate_hours: Decimal | None
     logged_hours: tuple[WeeklyHours, ...]
     status_history: tuple[StatusChange, ...]
     created_at: datetime
@@ -136,6 +137,11 @@ class WorkItemPlan:
     requirement_links: tuple[str, ...]
     on_critical_path: bool
     calendar: ProgramCalendar
+    description: str | None = None
+    description_week: int | None = None
+    """First week the description is shown (``None``: from creation)."""
+    slip_known_week: int | None = None
+    """Week from which the slip is visible (``None``: from the baseline end week)."""
 
     @property
     def baseline_start(self) -> date:
@@ -159,8 +165,13 @@ def is_known(plan: WorkItemPlan, week: int) -> bool:
 
 
 def slip_known_at(plan: WorkItemPlan, week: int) -> timedelta:
-    """Return the slip visible at the end of ``week``: none before the baseline end week."""
-    if week < plan.baseline_end_week:
+    """Return the slip visible at the end of ``week``.
+
+    The slip shows from ``slip_known_week`` when it is set (an early re-plan), otherwise from
+    the baseline end week, when the Work Item misses its date.
+    """
+    known_from = plan.baseline_end_week if plan.slip_known_week is None else plan.slip_known_week
+    if week < known_from:
         return timedelta(0)
     return plan.actual_due - plan.baseline_due
 
@@ -200,7 +211,15 @@ def render(plan: WorkItemPlan, week: int) -> WorkItem:
         requirement_links=plan.requirement_links,
         dependency_ids=(),
         on_critical_path=plan.on_critical_path,
+        description=_description_at(plan, week),
     )
+
+
+def _description_at(plan: WorkItemPlan, week: int) -> str | None:
+    """Return the description if it is known by the end of ``week``."""
+    if plan.description_week is not None and week < plan.description_week:
+        return None
+    return plan.description
 
 
 def plan_work_items(
@@ -285,7 +304,7 @@ def _lane(
             owner_id=owner.person_id,
             estimate_hours=content.estimate_hours,
             logged_hours=(),
-            status_history=_history(calendar, created_at, start, actual_end),
+            status_history=status_path(calendar, created_at, start, actual_end),
             created_at=created_at,
             start_week=start,
             baseline_end_week=baseline_end,
@@ -305,7 +324,7 @@ def _created_at(rng: random.Random, calendar: ProgramCalendar, start: int) -> da
     return calendar.at(start - 1, rng.randint(*CREATE_WEEKDAYS), rng.randint(*CREATE_HOURS))
 
 
-def _history(
+def status_path(
     calendar: ProgramCalendar, created_at: datetime, start: int, end: int
 ) -> tuple[StatusChange, ...]:
     """To Do, In Progress, then In Review and Done in the end week if it is in the Program."""
@@ -359,11 +378,11 @@ def _content(rng: random.Random, owner: _Owner, estimate: Decimal) -> _Content:
             f"The {subject} works for the agreed scenarios",
             f"The {subject} is reviewed by the {owner.role}",
         ),
-        requirement_links=(f"REQ-{_prefix(owner.workstream_id)}-{requirement:03d}",),
+        requirement_links=(f"REQ-{workstream_prefix(owner.workstream_id)}-{requirement:03d}",),
     )
 
 
-def _prefix(workstream_id: str) -> str:
+def workstream_prefix(workstream_id: str) -> str:
     """Return the Work Item ID prefix of a Workstream."""
     return next(spec.prefix for spec in WORKSTREAMS if spec.workstream_id == workstream_id)
 

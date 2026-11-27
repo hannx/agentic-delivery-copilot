@@ -32,7 +32,7 @@ weeks 1-10.
 - **Mock Cutover** is the Program's last Milestone (week 10). It carries the payment penalty
   and the completion bonus.
 
-## Background noise (owner decision needed)
+## Background noise (owner-approved 2026-11-27)
 
 Without any storyline the generator already makes some Work Items run late: about 15% of
 ordinary Work Items slip 1-2 weeks and keep logging hours while late. On seed 42 this makes
@@ -46,6 +46,12 @@ seeds this keeps every Workstream below 14% over plan at all times, halves local
 about 20 Work Items, and leaves about half of the contingency for the storylines. The
 remaining background overruns are listed in the answer key as background findings, computed
 by the same rule as above, with no storyline attached.
+
+*Implementation note (Story 1.6 review):* the ten-seed figure was measured before planting.
+On the full generator, a sweep of seeds 0-99 found the small Testing Workstream more than 15%
+over plan from background alone on 4 seeds (0, 10, 21, 30). The answer key lists those as
+background Systemic overspend findings with no storyline, so they are scored, not hidden. The
+development seed 42 has none.
 
 ## SL-1 Bank Gateway overrun (Integrations)
 
@@ -80,6 +86,9 @@ by the same rule as above, with no storyline attached.
   week after the start week, when 6 of 14 tables are Ready and the slowdown has shown for two
   weeks. This is before the tracker marks the Assumption Invalidated, so early detection is
   rewarded.
+- *Implementation note:* seven of the eight slow tables crawl from this start week. The Item
+  Master's readiness comes from its SKUs, which stall from SL-5's start week (week 3-5), and
+  its normal cleansing curve is slow in the first weeks, so it also counts towards this rule.
 - **Expected Signal:** broken Assumption (category 5) on ASM-01, level High.
 - **Expected RAG Status:** the UAT Milestone Amber from the detection week (its date has not
   moved, but UAT cannot run on clean data).
