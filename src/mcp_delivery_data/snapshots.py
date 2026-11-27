@@ -70,7 +70,7 @@ class Snapshot:
     milestones: tuple[Milestone, ...]
     finance: FinanceSnapshot
     context: ContextSnapshot
-    transcripts: tuple[Transcript, ...] = ()
+    transcripts: tuple[Transcript, ...]
     """Every meeting held in weeks 1..``week``."""
 
 

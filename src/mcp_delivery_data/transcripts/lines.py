@@ -18,23 +18,25 @@ TAX_API_QUOTE = "If the Tax API gateway isn't up by Wednesday, we're stuck."
 
 OPENERS: dict[int, tuple[str, ...]] = {
     1: (
-        "Good morning, let's go round the Workstreams for week {week}.",
-        "Morning all, this is the week {week} status call; let's start.",
+        "Good morning, {name} here; let's go round the Workstreams for week {week}.",
+        "Morning all, it's {name}; this is the week {week} status call, let's start.",
     ),
     2: (
-        "Let's start the Finance sync for week {week}.",
-        "Welcome to the Finance sync; let's go through this week's work.",
+        "Hi all, {name} here; let's start the Finance sync for week {week}.",
+        "Welcome to the Finance sync for week {week}; {name} chairing as usual.",
     ),
     3: (
-        "Let's go through Integrations and tax for week {week}.",
-        "Welcome, this is the Integrations and tax status for week {week}.",
+        "Hello, {name} here; let's go through Integrations and tax for week {week}.",
+        "Welcome, this is the Integrations and tax status for week {week}; {name} chairing.",
     ),
     4: (
-        "Let's start the data migration and testing sync.",
-        "Welcome, let's look at migration and testing for week {week}.",
+        "Hi everyone, {name} here; let's start the data migration and testing sync for "
+        "week {week}.",
+        "Welcome, it's {name}; let's look at migration and testing for week {week}.",
     ),
 }
-"""Opening line of the chair, per meeting number in the week."""
+"""Opening line of the chair, per meeting number in the week: the chair's first name and the
+week."""
 CLOSERS = (
     "Thanks everyone, same time next week.",
     "Thanks all, let's pick this up next week.",
@@ -67,7 +69,7 @@ TAX_OWNER_LINES = (
 ARCHITECT_LINES = (
     "The interface designs are stable; no changes this week.",
     "I reviewed the error handling on the queues; it looks fine.",
-    "The test environment was available all week.",
+    "The integration test cases for next week are written up.",
     "I will check the message formats with the team tomorrow.",
 )
 MIGRATION_LINES = (

@@ -183,6 +183,40 @@ def test_seed_42_transcripts_equal_the_committed_fixture(tmp_path: Path) -> None
     assert (folder / "transcripts.json").read_bytes() == fixture.read_bytes()
 
 
+def _anchored_utterances(node: object) -> list[str]:
+    """Every ID under an ``utterance_ids`` key anywhere in a written answer key."""
+    if isinstance(node, dict):
+        found = list(node.get("utterance_ids", []))
+        return found + [i for value in node.values() for i in _anchored_utterances(value)]
+    if isinstance(node, list):
+        return [i for value in node for i in _anchored_utterances(value)]
+    return []
+
+
+def test_written_answer_key_cites_utterances_in_the_written_transcripts(tmp_path: Path) -> None:
+    """The published files agree: every cited utterance exists; SL-6 cites the architect."""
+    assert main(["--seed", "42", "--out", str(tmp_path / "data"), "--answer-key-out",
+                 str(tmp_path / "keys")]) == 0  # fmt: skip
+    key = json.loads((tmp_path / "keys" / "42" / "answer_key.json").read_text())
+    written = json.loads((tmp_path / "data" / "42" / "week-10" / "transcripts.json").read_text())
+    utterances = {u["utterance_id"]: u for t in written for u in t["utterances"]}
+    roles = {p["speaker_id"]: p["role"] for t in written for p in t["participants"]}
+    cited = _anchored_utterances(key)
+    assert cited
+    assert set(cited) <= set(utterances)
+    sl6 = {
+        u
+        for week in key["weeks"]
+        for issue in week["issues"]
+        if issue["storyline_id"] == "SL-6"
+        for u in issue["anchors"]["utterance_ids"]
+    }
+    assert len(sl6) == 1
+    quote = utterances[sl6.pop()]
+    assert quote["text"] == "If the Tax API gateway isn't up by Wednesday, we're stuck."
+    assert roles[quote["speaker_id"]] == "Integration Architect"
+
+
 def test_transcripts_are_drawn_last(monkeypatch: pytest.MonkeyPatch) -> None:
     real = _build(42)
 

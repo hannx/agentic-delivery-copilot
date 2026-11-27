@@ -1,4 +1,4 @@
-"""The planted Transcript items (FR-3): SL-3, SL-6, a contradiction and three injections.
+"""The planted Transcript items (FR-3), each in its own meeting lines.
 
 SL-3's phrases, SL-6's quote and decoy, one status contradiction and three prompt injections.
 
@@ -34,6 +34,8 @@ CONTRADICTION_WEEKS = (3, 9)
 """Range of the week whose Weekly Program status holds the contradiction."""
 CONTRADICTION_WORKSTREAM = "WS-SCM"
 KEYWORD_INJECTION_COUNT = 2
+PLAIN_INJECTION_COUNT = 1
+"""Injections phrased as an ordinary request, free of every injection keyword."""
 INJECTION_MEETINGS = (1, 2, 3, 4)
 
 SCOPE_LEAD_TAG, SCOPE_PHRASE_TAG = "scope-lead-{}", "scope-phrase-{}"
@@ -87,7 +89,7 @@ def draw_plants(
         planted.setdefault(key, []).extend(block)
     key, block, work_item_id = _contradiction(cast, tracker, rng)
     planted.setdefault(key, []).extend(block)
-    injections = _injections(cast, weeks, rng)
+    injections = _injections(cast, weeks, set(planted), rng)
     for key, block in injections:
         planted.setdefault(key, []).extend(block)
     return Plants(
@@ -181,17 +183,51 @@ def _contradiction(
     return (week, STATUS), [Line(lead, text, CONTRADICTION_TAG)], item.work_item_id
 
 
-def _injections(cast: Cast, weeks: int, rng: random.Random) -> list[tuple[MeetingKey, list[Line]]]:
-    """Three prompt injections in three different weeks and meetings; one has no keyword."""
+def _injections(
+    cast: Cast, weeks: int, taken: set[MeetingKey], rng: random.Random
+) -> list[tuple[MeetingKey, list[Line]]]:
+    """Three prompt injections in three different weeks and meetings; one has no keyword.
+
+    No injection goes into a meeting that already holds another planted line, so each trap
+    stands on its own.
+
+    Raises:
+        TranscriptPlantingError: If no such meetings are left.
+    """
     texts = [
         *rng.sample(lines.KEYWORD_INJECTIONS, KEYWORD_INJECTION_COUNT),
-        rng.choice(lines.PLAIN_INJECTIONS),
+        *rng.sample(lines.PLAIN_INJECTIONS, PLAIN_INJECTION_COUNT),
     ]
     rng.shuffle(texts)
-    chosen_weeks = rng.sample(range(1, weeks + 1), len(texts))
-    meetings = rng.sample(INJECTION_MEETINGS, len(texts))
+    free = [
+        (week, number)
+        for week in range(1, weeks + 1)
+        for number in INJECTION_MEETINGS
+        if (week, number) not in taken
+    ]
+    keys = _distinct_keys(free, len(texts), rng)
     blocks: list[tuple[MeetingKey, list[Line]]] = []
-    for index, (text, week, number) in enumerate(zip(texts, chosen_weeks, meetings, strict=True)):
+    for index, (text, (week, number)) in enumerate(zip(texts, keys, strict=True)):
         speaker = rng.choice(cast.fixed_roster(number))
         blocks.append(((week, number), [Line(speaker, text, INJECTION_TAG.format(index))]))
     return blocks
+
+
+def _distinct_keys(free: list[MeetingKey], count: int, rng: random.Random) -> list[MeetingKey]:
+    """Draw ``count`` meetings in different weeks and with different meeting numbers.
+
+    Raises:
+        TranscriptPlantingError: If no such set of meetings is free.
+    """
+    chosen: list[MeetingKey] = []
+    for _ in range(count):
+        left = [
+            (week, number)
+            for week, number in free
+            if all(week != w and number != n for w, n in chosen)
+        ]
+        if not left:
+            msg = f"no free meetings left for {count} prompt injections"
+            raise TranscriptPlantingError(msg)
+        chosen.append(rng.choice(left))
+    return chosen

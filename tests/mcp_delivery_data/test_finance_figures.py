@@ -83,6 +83,7 @@ def _snapshot(raw: dict[str, Any]) -> Snapshot:
             ),
         ),
         context=ContextSnapshot((), (), (), (), ()),
+        transcripts=(),
     )
 
 

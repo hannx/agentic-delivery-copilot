@@ -77,6 +77,13 @@ class Cast:
             raise TranscriptPlantingError(msg)
         return found[0]
 
+    def first_name(self, person_id: str) -> str:
+        """The first name of a person, from the Story 1.3 name pools."""
+        display_name = next(
+            p.display_name for p in self.structure.people if p.person_id == person_id
+        )
+        return display_name.split()[0]
+
     def role(self, person_id: str) -> str:
         """The role of a person."""
         return next(p.role for p in self.structure.people if p.person_id == person_id)
@@ -202,7 +209,10 @@ class _Room:
     used: set[str] = field(default_factory=set)
 
     def say(self, speaker_id: str, options: Sequence[str]) -> Line:
-        return Line(speaker_id, self.rng.choice(options).format(week=self.week))
+        text = self.rng.choice(options).format(
+            week=self.week, name=self.cast.first_name(speaker_id)
+        )
+        return Line(speaker_id, text)
 
     def _fresh(self, workstream_id: str, owner_id: str | None) -> list[WorkItemPlan]:
         """In Progress Work Items not yet named in this meeting."""
