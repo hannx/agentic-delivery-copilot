@@ -35,7 +35,7 @@ project_key: NOKEY
 tracking_system: file-system
 story_location: _bmad-output/implementation-artifacts
 development_status:
-  epic-1: in-progress
+  epic-1: done
   1-1-project-scaffold-with-enforced-quality-gates: done
   1-2-common-program-data-model-with-boundary-validation: done
   1-3-seeded-program-structure-work-items-and-staffing: done
