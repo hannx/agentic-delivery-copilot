@@ -269,32 +269,34 @@ def test_plan_refuses_owner_roles_nobody_holds(generated: GeneratedProgram) -> N
         )
 
 
-def test_asm_01_is_validated_when_all_critical_tables_are_ready(written: Path) -> None:
-    ready_weeks = [
-        week
-        for week in WEEKS
-        if all(
-            t.readiness_status is ReadinessStatus.READY
-            for t in _records(written, week, "master_data_tables", MasterDataTable)
-            if t.critical
+def test_asm_01_is_open_until_week_six_then_invalidated(written: Path) -> None:
+    """SL-2 plants ASM-01: critical tables are never all Ready, so it is Invalidated in week 7."""
+    for week in WEEKS:
+        tables = _records(written, week, "master_data_tables", MasterDataTable)
+        assert not all(t.readiness_status is ReadinessStatus.READY for t in tables if t.critical), (
+            week
         )
-    ]
-    first_ready = ready_weeks[0]
-    assert first_ready <= READY_BY_WEEK
     asm_01 = next(
         a for a in _records(written, 10, "assumptions", Assumption) if a.assumption_id == "ASM-01"
     )
     for entry in asm_01.status_by_week:
         expected = (
-            AssumptionStatus.VALIDATED if entry.week >= first_ready else AssumptionStatus.OPEN
+            AssumptionStatus.OPEN if entry.week <= READY_BY_WEEK else AssumptionStatus.INVALIDATED
         )
         assert entry.status is expected, entry.week
 
 
 def test_context_draws_leave_story_1_3_draws_unchanged(generated: GeneratedProgram) -> None:
+    """Base plans equal the generator's, except the Work Items the storyline plan touched."""
     rng = _rng(7)
     calendar = ProgramCalendar.from_clock(CLOCK)
     structure = build_structure(calendar, rng)
     plans = plan_work_items(structure, calendar, rng)
     assert structure == generated.structure
-    assert plans == generated.work_item_plans
+    storylines = generated.storylines
+    final = {p.work_item_id: p for p in generated.work_item_plans}
+    untouched = [p for p in plans if p.work_item_id not in storylines.touched_ids]
+    assert len(untouched) > len(plans) / 2
+    for plan in untouched:
+        new_id = storylines.id_map[plan.work_item_id]
+        assert final[new_id] == replace(plan, work_item_id=new_id)

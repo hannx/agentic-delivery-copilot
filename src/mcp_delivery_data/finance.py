@@ -149,19 +149,26 @@ class FinancePlan:
     unlinked_drawdown_id: str
 
 
-def plan_finance(
+def plan_finance(  # noqa: PLR0913 - the planted overruns and the rate card are optional hooks
     structure: ProgramStructure,
     calendar: ProgramCalendar,
     work_item_plans: Sequence[WorkItemPlan],
     milestone_plans: Sequence[MilestonePlan],
     rng: random.Random,
+    *,
+    rate_card: tuple[RateCardEntry, ...] | None = None,
+    overrun_ids: frozenset[str] = frozenset(),
 ) -> FinancePlan:
     """Plan the contract, rates, Planned Value, budgets, contingency and Milestone terms.
 
     Planned margin = contract value + approved Change Requests - budgets - contingency reserve.
+    The rate card is the first finance draw; a caller that needs it earlier (to size planted
+    overtime) draws it with :func:`draw_rate_card` and passes it in, which gives the same
+    result. ``overrun_ids`` are planted overruns: they get linked drawdowns first.
     """
-    rate_card = _rate_card(rng, calendar.start)
-    planned_value = _planned_value(structure, calendar, work_item_plans, rate_card)
+    if rate_card is None:
+        rate_card = draw_rate_card(rng, calendar.start)
+    planned_value = planned_value_of(structure, calendar, work_item_plans, rate_card)
     budgets = _budgets(work_item_plans, planned_value)
     cost = sum((budget.budget for budget in budgets), Decimal(0))
     signed_on = calendar.start - timedelta(days=SIGNED_DAYS_BEFORE_START)
@@ -180,7 +187,9 @@ def plan_finance(
     )
     payments = _payments(contract_value, milestone_plans)
     terms = _milestone_terms(rng, milestone_plans, payments)
-    drawdowns, unlinked_id = _drawdowns(rng, calendar, work_item_plans, rate_card, reserve)
+    drawdowns, unlinked_id = _drawdowns(
+        rng, calendar, work_item_plans, rate_card, reserve, overrun_ids=overrun_ids
+    )
     return FinancePlan(
         contract=contract,
         rate_card=rate_card,
@@ -235,18 +244,27 @@ def planned_value_entries(
 ) -> tuple[PlannedValueEntry, ...]:
     """Spread Estimate x rate over the baseline weeks in proportion to planned capacity.
 
-    Each week's share is rounded to cents; the last week takes the rounding rest. With no
-    planned capacity at all, the whole amount goes to the last week.
+    The cumulative amount to each week is rounded to cents and each week gets the
+    difference, so no week is negative; the last week takes the rounding rest. With no
+    planned capacity at all, the whole amount goes to the last week. A Work Item without an
+    Estimate has no Planned Value.
     """
+    if plan.estimate_hours is None:
+        return ()
     total = (plan.estimate_hours * rate).quantize(CENT, rounding=ROUND_HALF_UP)
     weeks = range(plan.start_week, plan.baseline_end_week + 1)
     weights = [planned_capacity(week) for week in weeks]
     weight_sum = sum(weights, Decimal(0))
     amounts: list[Decimal] = []
+    cumulative_weight = Decimal(0)
+    planned_so_far = Decimal(0)
     for weight in weights[:-1]:
-        share = total * weight / weight_sum if weight_sum else Decimal(0)
-        amounts.append(share.quantize(CENT, rounding=ROUND_HALF_UP))
-    amounts.append(total - sum(amounts, Decimal(0)))
+        cumulative_weight += weight
+        cumulative = total * cumulative_weight / weight_sum if weight_sum else Decimal(0)
+        cumulative = cumulative.quantize(CENT, rounding=ROUND_HALF_UP)
+        amounts.append(cumulative - planned_so_far)
+        planned_so_far = cumulative
+    amounts.append(total - planned_so_far)
     return tuple(
         PlannedValueEntry(work_item_id=plan.work_item_id, week=week, planned_value=amount)
         for week, amount in zip(weeks, amounts, strict=True)
@@ -258,7 +276,7 @@ def _round_up(amount: Decimal, step: Decimal) -> Decimal:
     return ((amount / step).quantize(Decimal(1), rounding=ROUND_CEILING) * step).quantize(CENT)
 
 
-def _rate_card(rng: random.Random, effective_from: date) -> tuple[RateCardEntry, ...]:
+def draw_rate_card(rng: random.Random, effective_from: date) -> tuple[RateCardEntry, ...]:
     """Draw one cost rate per role; client roles are client-provided and cost nothing."""
     roles = sorted({role for spec in WORKSTREAMS for role in spec.roles})
     entries: list[RateCardEntry] = []
@@ -275,7 +293,7 @@ def _rate_card(rng: random.Random, effective_from: date) -> tuple[RateCardEntry,
     return tuple(entries)
 
 
-def _planned_value(
+def planned_value_of(
     structure: ProgramStructure,
     calendar: ProgramCalendar,
     plans: Iterable[WorkItemPlan],
@@ -315,7 +333,7 @@ def _budgets(
     for entry in planned_value:
         money[workstream_of[entry.work_item_id]] += entry.planned_value
     for plan in plans:
-        hours[plan.workstream_id] += plan.estimate_hours
+        hours[plan.workstream_id] += plan.estimate_hours or Decimal(0)
     return tuple(
         WorkstreamBudget(workstream_id=ws, budget=money[ws], budget_hours=hours[ws])
         for ws in sorted(money)
@@ -367,18 +385,22 @@ def _milestone_terms(
     return tuple(terms)
 
 
-def _drawdowns(
+def _drawdowns(  # noqa: PLR0913 - the planted overruns are a separate, keyword-only input
     rng: random.Random,
     calendar: ProgramCalendar,
     plans: Iterable[WorkItemPlan],
     rate_card: tuple[RateCardEntry, ...],
     reserve: Decimal,
+    *,
+    overrun_ids: frozenset[str],
 ) -> tuple[tuple[ContingencyDrawdown, ...], str]:
     """Draw contingency for real overruns, plus one seeded unlinked drawdown.
 
-    A linked drawdown covers a slipped Work Item finished in the Program whose hours exceed
-    its Estimate: extra hours x rate, drawn in its finish week. Linked drawdowns cover each
-    overrun, in finish order, that still fits in the reserve left after the unlinked drawdown.
+    A linked drawdown covers a Work Item finished in the Program whose hours exceed its
+    Estimate, when it slipped or is a planted overrun: extra hours x rate, drawn in its finish
+    week. Planted overruns come first, then the others in finish order; each is covered if it
+    still fits in the reserve left after the unlinked drawdown. Work Items without an Estimate
+    are skipped.
     """
     unlinked_week = rng.randint(*UNLINKED_DRAWDOWN_WEEKS)
     unlinked_amount = Decimal(rng.randint(*UNLINKED_DRAWDOWN_HUNDREDS) * 100).quantize(CENT)
@@ -386,10 +408,19 @@ def _drawdowns(
         (unlinked_week, "", unlinked_amount, None)
     ]
     room = reserve - unlinked_amount
-    for plan in sorted(plans, key=lambda p: (p.actual_end_week, p.work_item_id)):
+    ordered = sorted(
+        plans, key=lambda p: (p.work_item_id not in overrun_ids, p.actual_end_week, p.work_item_id)
+    )
+    for plan in ordered:
         logged = sum((entry.hours for entry in plan.logged_hours), Decimal(0))
-        slipped = plan.baseline_end_week < plan.actual_end_week <= PROGRAM_WEEKS
-        if not slipped or logged <= plan.estimate_hours:
+        finished = plan.actual_end_week <= PROGRAM_WEEKS
+        late = plan.baseline_end_week < plan.actual_end_week
+        if (
+            plan.estimate_hours is None
+            or not finished
+            or not (late or plan.work_item_id in overrun_ids)
+            or logged <= plan.estimate_hours
+        ):
             continue
         rate = cost_rate(rate_card, plan.owner_role, calendar.week_start(plan.actual_end_week))
         amount = ((logged - plan.estimate_hours) * rate).quantize(CENT)

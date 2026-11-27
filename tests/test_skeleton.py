@@ -19,6 +19,7 @@ PACKAGES = [
     "delivery_copilot.cli",
     "delivery_copilot.bootstrap",
     "mcp_delivery_data",
+    "mcp_delivery_data.storylines",
     "evals",
 ]
 

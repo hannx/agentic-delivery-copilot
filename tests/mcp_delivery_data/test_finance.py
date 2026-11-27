@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 from collections import defaultdict
+from dataclasses import replace
 from datetime import UTC, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -27,11 +28,19 @@ from delivery_contracts.finance import (
     WorkstreamBudget,
 )
 from delivery_contracts.program import StaffingRecord
-from delivery_contracts.work_items import StatusChange, WorkItem, WorkItemStatus, WorkItemType
+from delivery_contracts.work_items import (
+    StatusChange,
+    WeeklyHours,
+    WorkItem,
+    WorkItemStatus,
+    WorkItemType,
+)
 from mcp_delivery_data.calendar import ProgramCalendar
 from mcp_delivery_data.clock import FixedClock
 from mcp_delivery_data.finance import (
     FINANCE_FILES,
+    draw_rate_card,
+    plan_finance,
     planned_value_entries,
     unlinked_drawdown_defect,
 )
@@ -43,6 +52,7 @@ from mcp_delivery_data.generator import (
     build_program,
     write_program,
 )
+from mcp_delivery_data.milestones import plan_milestones
 from mcp_delivery_data.structure import CLIENT_ROLES, WORKSTREAMS, build_structure
 from mcp_delivery_data.work_items import WorkItemPlan, is_known, plan_work_items
 
@@ -154,14 +164,17 @@ def test_drawdowns_never_exceed_the_reserve(written: Path) -> None:
 
 
 def test_linked_drawdowns_cover_real_overruns(generated: GeneratedProgram, written: Path) -> None:
+    """Linked drawdowns cover slipped overruns, and the planted Bank Gateway overruns (SL-1)."""
     plans = {plan.work_item_id: plan for plan in generated.work_item_plans}
+    planted = set(generated.storylines.bank_gateway.work_item_ids)
     rates = _rates(written)
     for raw in _load(written, 10, "contingency_drawdowns"):
         if raw["work_item_id"] is None:
             continue
         plan = plans[raw["work_item_id"]]
+        assert plan.estimate_hours is not None
         logged = sum((entry.hours for entry in plan.logged_hours), Decimal(0))
-        assert plan.actual_end_week > plan.baseline_end_week
+        assert plan.actual_end_week > plan.baseline_end_week or plan.work_item_id in planted
         assert plan.actual_end_week <= 10
         assert logged > plan.estimate_hours
         assert raw["week"] == plan.actual_end_week
@@ -185,7 +198,12 @@ def test_static_records_are_the_same_every_week(written: Path) -> None:
 def test_planned_value_only_for_known_work_items(
     generated: GeneratedProgram, written: Path, week: int
 ) -> None:
-    known = {p.work_item_id for p in generated.work_item_plans if is_known(p, week)}
+    known = {
+        p.work_item_id
+        for p in generated.work_item_plans
+        if is_known(p, week) and p.estimate_hours is not None
+    }
+    # The planted Work Item without an Estimate (FR-2) has no Planned Value.
     assert {e["work_item_id"] for e in _load(written, week, "planned_value")} == known
 
 
@@ -200,7 +218,7 @@ def test_week_ten_planned_value_adds_up_to_budgets(written: Path) -> None:
     assert {ws: Decimal(b["budget"]) for ws, b in budgets.items()} == pv_by_workstream
     hours: dict[str, Decimal] = defaultdict(Decimal)
     for item in items.values():
-        hours[item["workstream_id"]] += Decimal(item["estimate_hours"])
+        hours[item["workstream_id"]] += Decimal(item["estimate_hours"] or 0)
     assert {ws: Decimal(b["budget_hours"]) for ws, b in budgets.items()} == hours
     bac = sum(pv_by_workstream.values(), Decimal(0))
     assert bac == sum((Decimal(b["budget"]) for b in budgets.values()), Decimal(0))
@@ -213,7 +231,7 @@ def test_planned_value_per_work_item_is_estimate_times_rate(written: Path) -> No
     for entry in _load(written, 10, "planned_value"):
         total[entry["work_item_id"]] += Decimal(entry["planned_value"])
     for work_item_id, raw in items.items():
-        expected = Decimal(raw["estimate_hours"]) * rates[raw["owner_role"]]
+        expected = Decimal(raw["estimate_hours"] or 0) * rates[raw["owner_role"]]
         assert total[work_item_id] == expected
 
 
@@ -230,7 +248,14 @@ def test_every_money_field_is_a_json_string(written: Path) -> None:
         assert milestone["bonus"] is None or isinstance(milestone["bonus"], str)
 
 
-def test_cost_per_workstream_week_equals_staffed_capacity_times_rate(written: Path) -> None:
+def test_cost_per_workstream_week_equals_staffed_capacity_times_rate(
+    generated: GeneratedProgram, written: Path
+) -> None:
+    """Cost is capacity x rate, except the planted exceptions, stated explicitly.
+
+    Integrations costs more in the Bank Gateway overtime weeks (SL-1); in the wrong-hours
+    week (FR-2) one person's week is booked in another Workstream, at its owner's rate.
+    """
     rates = _rates(written)
     cost: dict[tuple[str, int], Decimal] = defaultdict(Decimal)
     for raw in _load(written, 10, "work_items"):
@@ -243,7 +268,29 @@ def test_cost_per_workstream_week_equals_staffed_capacity_times_rate(written: Pa
         # Capacity computed here, independently of the production formula.
         capacity = Decimal(40) * record.allocation * (5 - record.absence_days) / 5
         expected[record.workstream_id, record.week] += capacity * rates[record.role]
-    assert cost == expected
+    bank = generated.storylines.bank_gateway
+    plans = {p.work_item_id: p for p in generated.work_item_plans}
+    overtime_weeks = {
+        e.week
+        for i in bank.work_item_ids
+        for e in plans[i].logged_hours
+        if e.person_id != plans[i].owner_id
+    }
+    defects = generated.storylines.defects
+    wrong = plans[defects.wrong_hours_id]
+    wrong_week = next(
+        e.week for e in wrong.logged_hours if e.person_id == defects.wrong_hours_person_id
+    )
+    home = generated.structure.workstream_of[defects.wrong_hours_person_id]
+    exceptions = {("WS-INT", week) for week in overtime_weeks}
+    exceptions |= {(home, wrong_week), (wrong.workstream_id, wrong_week)}
+    for key in set(cost) | set(expected):
+        if key in exceptions:
+            continue
+        assert cost[key] == expected[key], key
+    for key in exceptions:
+        if key[0] == "WS-INT" and key[0] not in (home, wrong.workstream_id):
+            assert cost[key] > expected[key], key
 
 
 def test_rate_card_covers_every_role_and_client_roles_cost_nothing(written: Path) -> None:
@@ -290,6 +337,9 @@ def test_milestone_payments_add_up_to_the_contract_value(written: Path) -> None:
     assert {p.milestone_id for p in payments} == set(milestones)
     for payment in payments:
         assert payment.due_date == milestones[payment.milestone_id].baseline_date
+    # The first four pay 10%, 20%, 20% and 20%; the contract value is whole thousands.
+    shares = [Decimal("0.10"), Decimal("0.20"), Decimal("0.20"), Decimal("0.20")]
+    assert [p.amount for p in payments[:4]] == [contract.contract_value * s for s in shares]
 
 
 def test_milestones_carry_penalty_and_bonus_terms(written: Path) -> None:
@@ -303,12 +353,19 @@ def test_milestones_carry_penalty_and_bonus_terms(written: Path) -> None:
         )
 
 
-def test_finance_draws_leave_the_work_item_plans_unchanged() -> None:
+def test_finance_draws_leave_the_work_item_plans_unchanged(generated: GeneratedProgram) -> None:
+    """Base plans equal the generator's, except the Work Items the storyline plan touched."""
     rng = _rng(7)
     calendar = ProgramCalendar.from_clock(CLOCK)
     structure = build_structure(calendar, rng)
     plans = plan_work_items(structure, calendar, rng)
-    assert build_program(7, CLOCK, _rng(7)).work_item_plans == plans
+    storylines = generated.storylines
+    final = {p.work_item_id: p for p in generated.work_item_plans}
+    for plan in plans:
+        if plan.work_item_id in storylines.touched_ids:
+            continue
+        new_id = storylines.id_map[plan.work_item_id]
+        assert final[new_id] == replace(plan, work_item_id=new_id)
 
 
 def _plan(estimate: str, start: int, end: int) -> WorkItemPlan:
@@ -381,3 +438,83 @@ def test_rate_lookup_for_a_role_missing_from_the_rate_card_raises(
 ) -> None:
     with pytest.raises(KeyError, match="Astronaut"):
         cost_rate(generated.finance.rate_card, "Astronaut", generated.calendar.start)
+
+
+def test_planned_value_of_a_work_item_without_estimate_is_empty() -> None:
+    plan = replace(_plan("10", 1, 3), estimate_hours=None)
+    assert planned_value_entries(plan, Decimal(100), lambda _week: Decimal(40)) == ()
+
+
+def _base(seed: int = 7) -> tuple[Any, ProgramCalendar, tuple[WorkItemPlan, ...]]:
+    rng = _rng(seed)
+    calendar = ProgramCalendar.from_clock(CLOCK)
+    structure = build_structure(calendar, rng)
+    return structure, calendar, plan_work_items(structure, calendar, rng)
+
+
+def test_injected_rate_card_gives_the_same_finance_as_drawing_it() -> None:
+    structure, calendar, plans = _base()
+    rng = _rng(99)
+    drawn = plan_finance(structure, calendar, plans, plan_milestones(calendar), rng)
+    rng = _rng(99)
+    rate_card = draw_rate_card(rng, calendar.start)
+    injected = plan_finance(
+        structure, calendar, plans, plan_milestones(calendar), rng, rate_card=rate_card
+    )
+    assert injected == drawn
+
+
+def test_missing_estimate_adds_no_planned_value_and_no_budget_hours() -> None:
+    structure, calendar, plans = _base()
+    target = plans[5]
+    changed = tuple(replace(p, estimate_hours=None) if p is target else p for p in plans)
+    finance = plan_finance(structure, calendar, changed, plan_milestones(calendar), _rng(1))
+    assert all(e.work_item_id != target.work_item_id for e in finance.planned_value)
+    budget = next(b for b in finance.workstream_budgets if b.workstream_id == target.workstream_id)
+    expected_hours = sum(
+        (
+            p.estimate_hours
+            for p in changed
+            if p.workstream_id == target.workstream_id and p.estimate_hours is not None
+        ),
+        Decimal(0),
+    )
+    assert budget.budget_hours == expected_hours
+    assert all(d.work_item_id != target.work_item_id for d in finance.contingency_drawdowns)
+
+
+def test_planted_overrun_gets_a_linked_drawdown_in_its_finish_week() -> None:
+    structure, calendar, plans = _base()
+    target = next(
+        p
+        for p in plans
+        if p.actual_end_week == p.baseline_end_week <= 8 and p.owner_role == "ERP Developer"
+    )
+    assert target.estimate_hours is not None
+    extra = WeeklyHours(week=target.actual_end_week, person_id="P-999", hours=Decimal(30))
+    overrun = replace(target, logged_hours=(*target.logged_hours, extra))
+    changed = tuple(overrun if p is target else p for p in plans)
+    finance = plan_finance(
+        structure,
+        calendar,
+        changed,
+        plan_milestones(calendar),
+        _rng(1),
+        overrun_ids=frozenset({target.work_item_id}),
+    )
+    linked = [d for d in finance.contingency_drawdowns if d.work_item_id == target.work_item_id]
+    assert len(linked) == 1
+    logged = sum((entry.hours for entry in overrun.logged_hours), Decimal(0))
+    rate = cost_rate(finance.rate_card, target.owner_role, calendar.start)
+    assert linked[0].week == target.actual_end_week
+    assert linked[0].amount == ((logged - target.estimate_hours) * rate).quantize(CENT)
+    without = plan_finance(structure, calendar, changed, plan_milestones(calendar), _rng(1))
+    assert all(d.work_item_id != target.work_item_id for d in without.contingency_drawdowns)
+
+
+def test_planned_value_never_goes_negative_when_shares_round_up() -> None:
+    # Total 1 x 0.03 = 0.03 over weights 1:1:0. Rounding each share alone gives 0.02 + 0.02
+    # and a last week of -0.01; cumulative rounding gives 0.02, 0.01 and 0.00.
+    weights = {1: Decimal(1), 2: Decimal(1), 3: Decimal(0)}
+    entries = planned_value_entries(_plan("1", 1, 3), Decimal("0.03"), weights.__getitem__)
+    assert [e.planned_value for e in entries] == [Decimal("0.02"), Decimal("0.01"), Decimal(0)]

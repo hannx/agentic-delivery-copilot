@@ -23,6 +23,8 @@ from delivery_contracts.program import Person, Program, StaffingRecord, Workstre
 from delivery_contracts.work_items import WorkItem, WorkItemStatus
 from mcp_delivery_data.clock import FixedClock
 from mcp_delivery_data.generator import (
+    DEFAULT_ANSWER_KEY_OUT,
+    DEFAULT_OUT,
     DEFAULT_START_DATE,
     SNAPSHOT_FILES,
     GeneratedProgram,
@@ -177,19 +179,47 @@ def test_later_snapshots_never_lose_records(written: Path) -> None:
                 assert len(later) > len(earlier)
 
 
-def test_burn_per_workstream_and_week_equals_staffed_capacity(written: Path) -> None:
+def test_burn_per_workstream_and_week_equals_staffed_capacity(
+    generated: GeneratedProgram, written: Path
+) -> None:
+    """Burn equals staffed capacity, plus the planted exceptions, stated explicitly.
+
+    SL-1: Integration Developers book overtime on top of capacity. FR-2: in one week one
+    person's capacity is booked on a Work Item of another Workstream.
+    """
     folder = _week(written, 10)
     burn: dict[tuple[str, int], Decimal] = defaultdict(Decimal)
     for item in _load(folder, "work_items"):
         for entry in item["logged_hours"]:
             burn[item["workstream_id"], entry["week"]] += Decimal(entry["hours"])
     capacity: dict[tuple[str, int], Decimal] = defaultdict(Decimal)
+    person_capacity: dict[tuple[str, int], Decimal] = {}
     for raw in _load(folder, "staffing"):
         record = StaffingRecord.model_validate(raw)
         # Expected capacity computed here, independently of the production formula.
-        capacity[record.workstream_id, record.week] += (
-            Decimal(40) * record.allocation * (5 - record.absence_days) / 5
-        )
+        hours = Decimal(40) * record.allocation * (5 - record.absence_days) / 5
+        capacity[record.workstream_id, record.week] += hours
+        person_capacity[record.person_id, record.week] = hours
+    booked: dict[tuple[str, int], Decimal] = defaultdict(Decimal)
+    for item in _load(folder, "work_items"):
+        for entry in item["logged_hours"]:
+            booked[entry["person_id"], entry["week"]] += Decimal(entry["hours"])
+    developers = {
+        p.person_id for p in generated.structure.people if p.role == "Integration Developer"
+    }
+    for (person_id, week), hours in person_capacity.items():
+        if person_id in developers:
+            capacity["WS-INT", week] += booked[person_id, week] - hours
+    defects = generated.storylines.defects
+    person_id = defects.wrong_hours_person_id
+    wrong = next(
+        i for i in _load(folder, "work_items") if i["work_item_id"] == defects.wrong_hours_id
+    )
+    for entry in wrong["logged_hours"]:
+        if entry["person_id"] == person_id:
+            moved = Decimal(entry["hours"])
+            capacity[generated.structure.workstream_of[person_id], entry["week"]] -= moved
+            capacity[wrong["workstream_id"], entry["week"]] += moved
     assert burn == capacity
 
 
@@ -280,15 +310,28 @@ def test_program_starts_on_the_next_monday_for_a_wednesday_clock() -> None:
     assert snapshot(program, 1).program.start_date == date(2026, 3, 9)
 
 
+def _key_out(tmp_path: Path) -> list[str]:
+    """CLI tests write the answer key to a temporary folder, never to evals/answer_keys."""
+    return ["--answer-key-out", str(tmp_path / "keys")]
+
+
 def test_cli_writes_the_snapshots(tmp_path: Path) -> None:
-    assert main(["--seed", "7", "--out", str(tmp_path), "--start-date", "2026-03-04"]) == 0
+    argv = ["--seed", "7", "--out", str(tmp_path), "--start-date", "2026-03-04"]
+    assert main([*argv, *_key_out(tmp_path)]) == 0
+    assert (tmp_path / "keys" / "7" / "answer_key.json").is_file()
     program = _load(tmp_path / "7" / "week-01", "program")
     assert program["start_date"] == "2026-03-09"
 
 
+def test_default_answer_key_dir_is_under_evals() -> None:
+    assert DEFAULT_ANSWER_KEY_OUT.parts[-2:] == ("evals", "answer_keys")
+    assert DEFAULT_ANSWER_KEY_OUT.parent.parent == DEFAULT_OUT.parents[2]
+    assert "data" not in DEFAULT_ANSWER_KEY_OUT.parts
+
+
 def test_cli_default_start_date_is_a_constant(tmp_path: Path) -> None:
     assert isinstance(DEFAULT_START_DATE, date)
-    assert main(["--seed", "3", "--out", str(tmp_path)]) == 0
+    assert main(["--seed", "3", "--out", str(tmp_path), *_key_out(tmp_path)]) == 0
     start = date.fromisoformat(_load(tmp_path / "3" / "week-01", "program")["start_date"])
     assert start == DEFAULT_START_DATE
 
@@ -296,11 +339,21 @@ def test_cli_default_start_date_is_a_constant(tmp_path: Path) -> None:
 def test_module_command_matches_in_process_output(tmp_path: Path) -> None:
     command_out = tmp_path / "command"
     subprocess.run(
-        [sys.executable, "-m", "mcp_delivery_data.generator", "--seed", "3", "--out", command_out],
+        [
+            sys.executable,
+            "-m",
+            "mcp_delivery_data.generator",
+            "--seed",
+            "3",
+            "--out",
+            command_out,
+            *_key_out(tmp_path),
+        ],
         check=True,
         capture_output=True,
     )
     in_process = write_program(_build(3), tmp_path / "in_process")
+    assert (tmp_path / "keys" / "3" / "answer_key.json").is_file()
     command_files = sorted(p.relative_to(command_out / "3") for p in command_out.rglob("*.json"))
     assert command_files == sorted(p.relative_to(in_process) for p in in_process.rglob("*.json"))
     assert len(command_files) == 10 * len(SNAPSHOT_FILES)
@@ -316,7 +369,7 @@ def test_cli_rejects_bad_input_and_writes_nothing(
     tmp_path: Path, argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        main([*argv, "--out", str(tmp_path)])
+        main([*argv, "--out", str(tmp_path), *_key_out(tmp_path)])
     assert exit_info.value.code == 2
     assert list(tmp_path.iterdir()) == []
     assert re.search(r"error", capsys.readouterr().err)

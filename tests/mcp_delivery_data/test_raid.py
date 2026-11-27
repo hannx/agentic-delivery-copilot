@@ -123,3 +123,27 @@ def test_ten_dependencies_planned_from_the_program() -> None:
         assert baselines[plan.milestone_id] >= plan.needed_by
         chosen = baselines[plan.milestone_id]
         assert not [d for d in baselines.values() if plan.needed_by <= d < chosen]
+
+
+def test_assumption_is_invalidated_from_its_week() -> None:
+    plan = AssumptionPlan(
+        "ASM-01", "All critical tables ready", "Data Migration Specialist", None, invalidated_week=7
+    )
+    statuses = [e.status for e in render_assumption(plan, 8).status_by_week]
+    assert statuses == [AssumptionStatus.OPEN] * 6 + [AssumptionStatus.INVALIDATED] * 2
+
+
+def test_dependency_is_blocked_from_its_week_until_resolved() -> None:
+    plan = DependencyPlan(
+        dependency_id="DEP-01",
+        description="Client provides an item data extract",
+        owner_role="Data Migration Specialist",
+        provider_type=DependencyProviderType.CLIENT,
+        needed_by=CALENDAR.friday(7),
+        resolved_week=11,
+        work_item_ids=("INT-101",),
+        milestone_id="MS-05",
+        blocked_week=4,
+    )
+    statuses = [render_dependency(plan, week).status for week in (3, 4, 10)]
+    assert statuses == [DependencyStatus.OPEN, DependencyStatus.BLOCKED, DependencyStatus.BLOCKED]

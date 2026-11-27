@@ -1,9 +1,9 @@
 """Assumptions and Dependencies: planned once from the Program, rendered per week.
 
-This is the baseline only: Assumptions go from Open to Validated and Dependencies from Open
-to Resolved by the week they are needed. ASM-01 (all 14 critical Master Data tables ready
-before UAT) is validated in the first week all of them are Ready. Invalidated Assumptions and
-Blocked Dependencies are planted by storylines (Story 1.6).
+In the baseline, Assumptions go from Open to Validated and Dependencies from Open to Resolved
+by the week they are needed. ASM-01 (all 14 critical Master Data tables ready before UAT) is
+validated in the first week all of them are Ready. Storylines (Story 1.6) plant an
+Invalidated Assumption (``invalidated_week``) and a Blocked Dependency (``blocked_week``).
 """
 
 from __future__ import annotations
@@ -134,12 +134,13 @@ LINKED_WORK_ITEMS = (1, 2)
 
 @dataclass(frozen=True)
 class AssumptionPlan:
-    """An Assumption and the week it is validated (``None``: it stays Open)."""
+    """An Assumption and the week it is validated or invalidated (``None``: it stays Open)."""
 
     assumption_id: str
     description: str
     owner_role: str
     validated_week: int | None
+    invalidated_week: int | None = None
 
 
 @dataclass(frozen=True)
@@ -154,6 +155,8 @@ class DependencyPlan:
     resolved_week: int
     work_item_ids: tuple[str, ...]
     milestone_id: str | None
+    blocked_week: int | None = None
+    """Week from which it is Blocked until resolved (``None``: never Blocked)."""
 
 
 def plan_assumptions(
@@ -179,13 +182,7 @@ def plan_assumptions(
 def render_assumption(plan: AssumptionPlan, week: int) -> Assumption:
     """Return the Assumption with its status for each of weeks 1..``week``."""
     history = tuple(
-        AssumptionWeekStatus(
-            week=n,
-            status=AssumptionStatus.VALIDATED
-            if plan.validated_week is not None and n >= plan.validated_week
-            else AssumptionStatus.OPEN,
-        )
-        for n in range(1, week + 1)
+        AssumptionWeekStatus(week=n, status=_assumption_status(plan, n)) for n in range(1, week + 1)
     )
     return Assumption(
         assumption_id=plan.assumption_id,
@@ -193,6 +190,14 @@ def render_assumption(plan: AssumptionPlan, week: int) -> Assumption:
         owner_role=plan.owner_role,
         status_by_week=history,
     )
+
+
+def _assumption_status(plan: AssumptionPlan, week: int) -> AssumptionStatus:
+    if plan.invalidated_week is not None and week >= plan.invalidated_week:
+        return AssumptionStatus.INVALIDATED
+    if plan.validated_week is not None and week >= plan.validated_week:
+        return AssumptionStatus.VALIDATED
+    return AssumptionStatus.OPEN
 
 
 def plan_dependencies(
@@ -239,7 +244,11 @@ def milestone_for(needed_by: date, milestone_plans: Iterable[MilestonePlan]) -> 
 
 def render_dependency(plan: DependencyPlan, week: int) -> Dependency:
     """Return the Dependency with its status at the end of ``week``."""
-    status = DependencyStatus.RESOLVED if week >= plan.resolved_week else DependencyStatus.OPEN
+    status = DependencyStatus.OPEN
+    if week >= plan.resolved_week:
+        status = DependencyStatus.RESOLVED
+    elif plan.blocked_week is not None and week >= plan.blocked_week:
+        status = DependencyStatus.BLOCKED
     return Dependency(
         dependency_id=plan.dependency_id,
         description=plan.description,

@@ -110,7 +110,9 @@ FOLLOW_UP_QUESTION = "Which 20% of SKUs block 80% of UAT scenarios?"
 class TablePlan:
     """A Master Data table and the weeks its readiness starts and reaches 100%.
 
-    The Item Master ignores the weeks: its readiness comes from its SKUs.
+    The Item Master ignores the weeks: its readiness comes from its SKUs. A table with a
+    ``stall_week`` (planted by a storyline) gains ``pace_points`` a week from its start week,
+    then only ``crawl_points`` a week from the stall week; its ``ready_week`` is then unused.
     """
 
     table_id: str
@@ -119,6 +121,9 @@ class TablePlan:
     critical: bool
     start_week: int
     ready_week: int
+    stall_week: int | None = None
+    pace_points: int = 0
+    crawl_points: int = 0
 
 
 @dataclass(frozen=True)
@@ -246,9 +251,16 @@ def critical_ready_week(tables: Sequence[TablePlan], skus: Sequence[SkuPlan]) ->
 
 
 def _table_readiness(plan: TablePlan, week: int) -> int:
-    """Whole percent of the table ready: linear from its start week to its ready week."""
+    """Whole percent of the table ready: linear from its start week to its ready week.
+
+    A stalled table follows its pace until the stall week, then crawls; at most 100.
+    """
     if week < plan.start_week:
         return 0
+    if plan.stall_week is not None:
+        paced = min(week, plan.stall_week - 1) - plan.start_week + 1
+        crawled = max(0, week - plan.stall_week + 1)
+        return min(PERCENT, plan.pace_points * paced + plan.crawl_points * crawled)
     if week >= plan.ready_week:
         return PERCENT
     return PERCENT * (week - plan.start_week + 1) // (plan.ready_week - plan.start_week + 1)
