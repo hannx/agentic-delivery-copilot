@@ -20,7 +20,9 @@ from delivery_contracts.base import ContractModel
 from delivery_contracts.boundary import validate_records
 from delivery_contracts.context import Milestone
 from delivery_contracts.program import Person, Program, StaffingRecord, Workstream
+from delivery_contracts.transcripts import Transcript
 from delivery_contracts.work_items import WorkItem, WorkItemStatus
+from mcp_delivery_data import snapshots
 from mcp_delivery_data.clock import FixedClock
 from mcp_delivery_data.generator import (
     DEFAULT_ANSWER_KEY_OUT,
@@ -35,6 +37,7 @@ from mcp_delivery_data.generator import (
 )
 from mcp_delivery_data.milestones import forecast
 from mcp_delivery_data.name_pools import COMPANY_NAMES, FIRST_NAMES, LAST_NAMES, email_for
+from mcp_delivery_data.transcripts import TranscriptPlan
 from mcp_delivery_data.work_items import is_known
 
 CLOCK = FixedClock(datetime.combine(DEFAULT_START_DATE, time(0), UTC))
@@ -45,7 +48,9 @@ LIST_FILES: dict[str, type[ContractModel]] = {
     "work_items": WorkItem,
     "staffing": StaffingRecord,
     "milestones": Milestone,
+    "transcripts": Transcript,
 }
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def _rng(seed: int) -> random.Random:
@@ -154,6 +159,39 @@ def test_snapshot_holds_only_what_was_known(
         assert all(entry["week"] <= week for entry in item["logged_hours"])
     assert all(record["week"] <= week for record in _load(folder, "staffing"))
     assert {record["week"] for record in _load(folder, "staffing")} == set(range(1, week + 1))
+
+
+@pytest.mark.parametrize("week", WEEKS)
+def test_week_transcripts_hold_every_meeting_of_weeks_one_to_n(written: Path, week: int) -> None:
+    transcripts = [
+        Transcript.model_validate(raw) for raw in _load(_week(written, week), "transcripts")
+    ]
+    assert len(transcripts) == 4 * week
+    assert sorted(t.week for t in transcripts) == sorted(
+        w for w in range(1, week + 1) for _ in "abcd"
+    )
+    people = {raw["person_id"] for raw in _load(_week(written, week), "people")}
+    for transcript in transcripts:
+        assert {u.speaker_id for u in transcript.utterances} <= people
+    utterance_ids = [u.utterance_id for t in transcripts for u in t.utterances]
+    assert len(utterance_ids) == len(set(utterance_ids))
+
+
+def test_seed_42_transcripts_equal_the_committed_fixture(tmp_path: Path) -> None:
+    folder = write_program(_build(42), tmp_path) / "week-10"
+    fixture = FIXTURES / "transcripts_seed_42.json"
+    assert (folder / "transcripts.json").read_bytes() == fixture.read_bytes()
+
+
+def test_transcripts_are_drawn_last(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = _build(42)
+
+    def no_draws(*_: object) -> TranscriptPlan:
+        return real.transcripts
+
+    monkeypatch.setattr(snapshots, "plan_transcripts", no_draws)
+    without = _build(42)
+    assert without == real
 
 
 RECORD_KEYS: dict[str, tuple[str, ...]] = {

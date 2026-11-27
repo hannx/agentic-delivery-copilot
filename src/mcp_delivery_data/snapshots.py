@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from delivery_contracts.context import Milestone
 from delivery_contracts.program import Person, Program, StaffingRecord, Workstream
+from delivery_contracts.transcripts import Transcript
 from delivery_contracts.work_items import WorkItem
 from mcp_delivery_data.calendar import ProgramCalendar
 from mcp_delivery_data.clock import Clock
@@ -37,6 +38,7 @@ from mcp_delivery_data.storylines import (
 )
 from mcp_delivery_data.storylines.bank_gateway import check_overruns_covered
 from mcp_delivery_data.structure import ProgramStructure, build_structure
+from mcp_delivery_data.transcripts import TranscriptPlan, plan_transcripts, render_transcripts
 from mcp_delivery_data.work_items import WorkItemPlan, is_known, plan_work_items, render
 
 
@@ -52,6 +54,7 @@ class GeneratedProgram:
     finance: FinancePlan
     context: ContextPlan
     storylines: StorylinePlan
+    transcripts: TranscriptPlan
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,8 @@ class Snapshot:
     milestones: tuple[Milestone, ...]
     finance: FinanceSnapshot
     context: ContextSnapshot
+    transcripts: tuple[Transcript, ...] = ()
+    """Every meeting held in weeks 1..``week``."""
 
 
 def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgram:
@@ -74,10 +79,12 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
 
     Raises:
         StorylinePlantingError: If a storyline or defect cannot be planted for this seed.
+        TranscriptPlantingError: If a planted Transcript item has no candidate.
     """
     calendar = ProgramCalendar.from_clock(clock)
     structure = build_structure(calendar, rng)
-    # Draw order: structure, Work Items, storylines, finance (rate card first), context.
+    # Draw order: structure, Work Items, storylines, finance (rate card first), context,
+    # then Transcripts last, so adding them leaves every earlier draw unchanged.
     storylines = plant_storylines(
         structure, calendar, plan_work_items(structure, calendar, rng), rng
     )
@@ -105,6 +112,7 @@ def build_program(seed: int, clock: Clock, rng: random.Random) -> GeneratedProgr
         finance=finance,
         context=plant_context(context, storylines, calendar),
         storylines=storylines,
+        transcripts=plan_transcripts(structure, calendar, storylines, rng),
     )
 
 
@@ -141,4 +149,5 @@ def snapshot(program: GeneratedProgram, week: int) -> Snapshot:
         ),
         finance=render_finance(program.finance, week, plans),
         context=context,
+        transcripts=render_transcripts(program.transcripts, week),
     )

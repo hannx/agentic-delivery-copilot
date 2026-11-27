@@ -35,6 +35,7 @@ from mcp_delivery_data.expected_findings import (
     background_entries,
     defect_entries,
     storyline_entries,
+    transcript_entries,
 )
 from mcp_delivery_data.finance_figures import finance_figures
 from mcp_delivery_data.snapshots import GeneratedProgram, Snapshot, snapshot
@@ -89,18 +90,28 @@ def _starts(plan: StorylinePlan) -> dict[str, int]:
     }
 
 
+def _both(first: int | None, second: int | None) -> int | None:
+    """The first week two pieces of evidence are both in the data, if they ever are."""
+    return None if first is None or second is None else max(first, second)
+
+
 def _storyline_weeks(
-    plan: StorylinePlan, views: Sequence[Snapshot], finance: Sequence[ExpectedFinanceFigures]
+    program: GeneratedProgram,
+    views: Sequence[Snapshot],
+    finance: Sequence[ExpectedFinanceFigures],
 ) -> dict[str, int]:
     """Detection week of each storyline, by its script's rule over the snapshots.
 
     SL-1's rule (Integrations overspend) is not specific to the storyline, so it counts
-    only from SL-1's start week.
+    only from SL-1's start week. SL-6 is detected in the first week both the Blocked
+    connector and the Integration Architect's quote are in the data.
 
     Raises:
         StorylineNotDetectedError: If a storyline is never detected, or before it starts.
     """
+    plan = program.storylines
     starts = _starts(plan)
+    heard = detection.utterance_weeks(views)
     reopened = detection.first_status_weeks(views, WorkItemStatus.REOPENED)
     blocked = detection.first_status_weeks(views, WorkItemStatus.BLOCKED)
     weeks = {
@@ -115,7 +126,9 @@ def _storyline_weeks(
         sl5.STORYLINE_ID: detection.blocked_critical_dependency_weeks(views).get(
             plan.item_master.dependency_id
         ),
-        sl6.STORYLINE_ID: blocked.get(plan.tax_api.work_item_id),
+        sl6.STORYLINE_ID: _both(
+            blocked.get(plan.tax_api.work_item_id), heard.get(program.transcripts.tax_quote_id)
+        ),
     }
     return {
         storyline_id: _required(week, storyline_id, starts[storyline_id])
@@ -223,12 +236,13 @@ def _findings(program: GeneratedProgram) -> _Findings:
     views = tuple(snapshot(program, week) for week in weeks)
     finance = tuple(finance_figures(view) for view in views)
     plan = program.storylines
-    detected = _storyline_weeks(plan, views, finance)
+    detected = _storyline_weeks(program, views, finance)
     storylines = _storylines(plan, detected)
     starts = {s.storyline_id: s.start_week for s in storylines}
     entries = (
         background_entries(plan, starts, detected[sl1.STORYLINE_ID], views, finance)
-        + storyline_entries(plan, detected, views)
+        + storyline_entries(plan, program.transcripts, detected, views)
+        + transcript_entries(plan, program.transcripts, views)
         + defect_entries(views)
     )
     return _Findings(

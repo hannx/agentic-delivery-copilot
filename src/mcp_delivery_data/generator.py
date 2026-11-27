@@ -58,6 +58,7 @@ SNAPSHOT_FILES = (
     "milestones",
     *FINANCE_FILES,
     *CONTEXT_FILES,
+    "transcripts",
 )
 """File names (without ``.json``) written into every week folder."""
 
@@ -84,6 +85,7 @@ def _write_snapshot(view: Snapshot, folder: Path) -> None:
     }
     contents.update(view.finance.files())
     contents.update(view.context.files())
+    contents["transcripts"] = view.transcripts
     for name in SNAPSHOT_FILES:
         records = contents[name]
         data = (

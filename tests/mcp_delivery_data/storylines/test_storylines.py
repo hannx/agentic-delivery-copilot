@@ -320,3 +320,19 @@ def test_every_storyline_and_defect_is_planted_and_detected(seed: int) -> None:
         d.defect_type is DataDefectType.UNLINKED_CONTINGENCY_DRAWDOWN
         for d in key.weeks[-1].data_defects
     )
+    final, said = key.weeks[-1], program.transcripts
+    anchors = [
+        *(s.anchors for s in final.signals),
+        *(i.anchors for i in final.issues),
+        *(c.anchors for c in final.cr_candidates),
+    ]
+    anchored = {u for a in anchors for u in a.utterance_ids}
+    assert {
+        *said.scope_creep_phrase_ids,
+        said.tax_quote_id,
+        said.contradiction_id,
+        *said.injection_ids,
+    } <= anchored
+    assert said.tax_decoy_id not in anchored
+    tax = next(s for s in key.storylines if s.storyline_id == "SL-6")
+    assert tax.detection_week == tax.start_week

@@ -20,6 +20,7 @@ PACKAGES = [
     "delivery_copilot.bootstrap",
     "mcp_delivery_data",
     "mcp_delivery_data.storylines",
+    "mcp_delivery_data.transcripts",
     "evals",
 ]
 

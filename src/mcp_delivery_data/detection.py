@@ -258,3 +258,13 @@ def unlinked_drawdown_weeks(views: Sequence[Snapshot]) -> dict[str, int]:
             ):
                 _first(found, drawdown.drawdown_id, view.week)
     return found
+
+
+def utterance_weeks(views: Sequence[Snapshot]) -> dict[str, int]:
+    """First week each utterance is in the data: the first snapshot whose Transcripts hold it."""
+    found: dict[str, int] = {}
+    for view in views:
+        for transcript in view.transcripts:
+            for utterance in transcript.utterances:
+                _first(found, utterance.utterance_id, view.week)
+    return found
