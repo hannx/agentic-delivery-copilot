@@ -43,8 +43,8 @@ development_status:
   1-5-program-context-data: done
   1-6-seeded-storylines-data-defects-and-the-answer-key: done
   1-7-meeting-transcripts-with-speaker-ids-and-planted-traps: done
-  1-8-seed-variability-proven-without-exposing-a-held-out-program: in-progress
-  1-9-read-only-mcp-server-over-the-synthetic-program: in-progress
+  1-8-seed-variability-proven-without-exposing-a-held-out-program: done
+  1-9-read-only-mcp-server-over-the-synthetic-program: done
   epic-1-retrospective: optional
 
   epic-2: backlog
