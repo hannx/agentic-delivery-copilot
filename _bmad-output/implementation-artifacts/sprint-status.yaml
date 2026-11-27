@@ -47,8 +47,8 @@ development_status:
   1-9-read-only-mcp-server-over-the-synthetic-program: done
   epic-1-retrospective: optional
 
-  epic-2: backlog
-  2-1-program-configuration-and-a-weekly-run-command-that-loads-a: backlog
+  epic-2: in-progress
+  2-1-program-configuration-and-a-weekly-run-command-that-loads-a: in-progress
   2-2-run-report-page-with-data-gap-notices: backlog
   2-3-signal-model-identity-and-the-link-function-eval-matcher: done
   2-4-fact-registry-with-margin-vs-plan-burn-and-forecast: backlog
