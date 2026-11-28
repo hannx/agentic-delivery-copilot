@@ -1,6 +1,6 @@
 """Model, effort, tool allow-list and Skills per agent role (AD-9, AD-15).
 
-Lives here until Story 2.1 folds it into the Program config.
+The Program config (:mod:`delivery_contracts.program_config`) holds one ``ModelRoles``.
 """
 
 from __future__ import annotations

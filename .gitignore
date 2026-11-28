@@ -23,3 +23,5 @@ _bmad/render/
 !/src/mcp_delivery_data/data/42/
 /evals/answer_keys/*
 !/evals/answer_keys/42/
+# Run folders; recorded demo runs are committed later (Epic 7).
+/runs/
