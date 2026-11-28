@@ -13,9 +13,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from delivery_contracts.source import DATASET_MODELS
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.cli.main import create_app
 from delivery_copilot.domain.errors import (
+    InvalidRequestError,
     ProgramConfigError,
     SourceUnavailableError,
     UnknownProgramError,
@@ -103,7 +105,7 @@ def test_logging_is_configured_with_the_env() -> None:
         UnknownProgramError("Program 'PRG-NOPE' is not configured; configured Programs: PRG-ERP"),
         WeekOutOfRangeError("week 11 is outside Program PRG-ERP (weeks 1-10)"),
         SourceUnavailableError("source mcp_delivery_data.server unavailable: OSError"),
-        ValueError("request must not be blank"),
+        InvalidRequestError("request must not be blank"),
     ],
 )
 def test_known_errors_exit_1_with_the_message_and_no_traceback(error: Exception) -> None:
@@ -116,6 +118,26 @@ def test_known_errors_exit_1_with_the_message_and_no_traceback(error: Exception)
 def test_week_must_be_a_number() -> None:
     code, _, _ = _invoke(_RunnerSpy(), "run", "--program", "PRG-ERP", "--week", "three")
     assert code == 2
+
+
+@pytest.mark.parametrize("week", ["0", "-1"])
+def test_week_below_one_is_refused_before_the_run_starts(week: str) -> None:
+    spy = _RunnerSpy()
+    code, _, _ = _invoke(spy, "run", "--program", "PRG-ERP", "--week", week)
+    assert code == 2
+    assert spy.calls == []
+
+
+def test_installed_copilot_script_offers_the_run_command(venv_bin: Path) -> None:
+    result = subprocess.run(
+        [str(venv_bin / "copilot"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "run" in result.stdout.split()
 
 
 def _copilot(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -155,7 +177,7 @@ def test_end_to_end_run_against_the_real_stdio_source(repo_root: Path, tmp_path:
     assert record["request"] == "Weekly cut"
     assert record["status"] == "review"
     assert record["gaps"] == []
-    assert len(record["datasets"]) == 20
+    assert len(record["datasets"]) == len(DATASET_MODELS)
     assert all(load["quarantined_count"] == 0 for load in record["datasets"])
 
 
@@ -175,4 +197,4 @@ def test_end_to_end_refusals_create_no_run_folder(
     assert result.returncode == 1
     assert expected in result.stderr
     assert "Traceback" not in result.stderr
-    assert not runs.exists() or list(runs.rglob("run.json")) == []
+    assert not runs.exists() or not any(runs.rglob("*"))

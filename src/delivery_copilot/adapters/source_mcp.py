@@ -41,6 +41,17 @@ logger = logging.getLogger(__name__)
 SESSION_BUDGET_CALLS: Final = len(WEEK_OPERATIONS) + 1
 """A whole session may take this many call timeouts (all week operations plus start-up)."""
 
+TRANSPORT_ERRORS: Final = (
+    MCPError,
+    TimeoutError,
+    OSError,
+    anyio.BrokenResourceError,
+    anyio.ClosedResourceError,
+    anyio.EndOfStream,
+    ExceptionGroup,
+)
+"""Failures of the call or the session, which become data gaps; anything else propagates."""
+
 
 class ToolClient(Protocol):
     """The part of an MCP client the adapter uses; ``mcp.Client`` in production."""
@@ -122,7 +133,7 @@ class McpSource:
             result = await client.call_tool(
                 operation.value, arguments, read_timeout_seconds=self.timeout_seconds
             )
-        except (MCPError, TimeoutError, OSError, anyio.BrokenResourceError) as error:
+        except TRANSPORT_ERRORS as error:
             raise _OperationFailedError(_failure_reason(error)) from error
         return _reply(result)
 
@@ -168,9 +179,11 @@ class McpSource:
                                 _gap(operation, OPERATION_DATASETS[operation], error.reason)
                             )
                         else:
-                            gaps.extend(_validate_reply(operation, reply, datasets))
+                            reply_gaps, loaded = _validate_reply(operation, reply)
+                            gaps.extend(reply_gaps)
+                            datasets.update(loaded)
                         pending.pop(0)
-        except Exception as error:  # a lost session degrades to gaps (NFR-4); type only logged
+        except TRANSPORT_ERRORS as error:  # a lost session degrades to gaps (NFR-4)
             reason = _failure_reason(error)
             logger.warning(
                 "Source %s session failed (%s)",
@@ -196,10 +209,10 @@ def _gap(operation: SourceOperation, datasets: Sequence[str], reason: GapReason)
 def _validate_reply(
     operation: SourceOperation,
     reply: Mapping[str, Any],  # Any: parsed JSON
-    datasets: dict[str, ValidationResult[ContractModel]],
-) -> list[SourceGap]:
-    """Validate each dataset of one reply into ``datasets``; return gaps for the rest."""
+) -> tuple[list[SourceGap], dict[str, ValidationResult[ContractModel]]]:
+    """Validate each dataset of one reply; return its gaps and the datasets it loaded."""
     gaps: list[SourceGap] = []
+    datasets: dict[str, ValidationResult[ContractModel]] = {}
     for name in OPERATION_DATASETS[operation]:
         if name not in reply:
             gaps.append(_gap(operation, (name,), GapReason.MISSING_DATASET))
@@ -211,4 +224,4 @@ def _validate_reply(
             gaps.append(_gap(operation, (name,), GapReason.NOT_A_LIST))
             continue
         datasets[name] = validate_records(DATASET_MODELS[name], records, source=name)
-    return gaps
+    return gaps, datasets

@@ -12,6 +12,7 @@ from delivery_contracts.program import Workstream
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.domain.errors import (
     CopilotError,
+    InvalidRequestError,
     ProgramConfigError,
     RunFolderExistsError,
     SourceUnavailableError,
@@ -51,6 +52,7 @@ def test_run_id_refuses_naive_time_and_bad_weeks() -> None:
     "error",
     [
         ProgramConfigError,
+        InvalidRequestError,
         UnknownProgramError,
         WeekOutOfRangeError,
         SourceUnavailableError,

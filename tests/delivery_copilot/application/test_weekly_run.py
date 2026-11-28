@@ -17,6 +17,7 @@ from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.application.weekly_run import StartedRun, start_weekly_run
 from delivery_copilot.domain.errors import (
+    InvalidRequestError,
     RunFolderExistsError,
     UnknownProgramError,
     WeekOutOfRangeError,
@@ -141,7 +142,7 @@ def test_blank_request_is_refused_before_the_source_is_read(
     config: ProgramConfig, request_text: str
 ) -> None:
     harness = _Harness(config)
-    with pytest.raises(ValueError, match="request must not be blank"):
+    with pytest.raises(InvalidRequestError, match="request must not be blank"):
         harness.start(request=request_text)
     assert harness.source.listed == 0
     assert harness.store.records == []

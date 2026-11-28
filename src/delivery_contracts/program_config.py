@@ -49,14 +49,20 @@ def _config_decimal(value: object) -> object:
     A float is converted through its shortest ``str`` form, so ``0.15`` becomes exactly
     ``Decimal("0.15")`` rather than the binary float's long expansion.
     """
-    if isinstance(value, bool):
-        msg = "must be a number, not a bool"
-        raise ValueError(msg)
+    _reject_bool(value)
     if isinstance(value, float):
         if not math.isfinite(value):
             msg = "must be a finite number"
             raise ValueError(msg)
         return Decimal(str(value))
+    return value
+
+
+def _reject_bool(value: object) -> object:
+    """Refuse a bool where TOML would otherwise read ``true`` as the number 1."""
+    if isinstance(value, bool):
+        msg = "must be a number, not a bool"
+        raise ValueError(msg)
     return value
 
 
@@ -79,18 +85,18 @@ class SourceConfig(ContractModel):
     kind: Literal["mcp_stdio"] = "mcp_stdio"
     module: Annotated[str, StringConstraints(pattern=MODULE_PATTERN)]
     args: tuple[SourceId, ...] = ()
-    timeout_seconds: Annotated[float, Field(gt=0, le=MAX_SOURCE_TIMEOUT_SECONDS)] = (
-        DEFAULT_SOURCE_TIMEOUT_SECONDS
-    )
+    timeout_seconds: Annotated[
+        float, BeforeValidator(_reject_bool), Field(gt=0, le=MAX_SOURCE_TIMEOUT_SECONDS)
+    ] = DEFAULT_SOURCE_TIMEOUT_SECONDS
 
 
 class Thresholds(ContractModel):
     """Thresholds of the finance Signals (PRD defaults)."""
 
-    workstream_overspend: ConfigDecimal = DEFAULT_WORKSTREAM_OVERSPEND
-    """Share over budget at which a Workstream counts as overspent (0.15 = 15%)."""
-    alert_burn_ratio: ConfigDecimal = DEFAULT_ALERT_BURN_RATIO
-    """Burn ratio at or above which an Alert is raised (1.5x)."""
+    workstream_overspend: Annotated[ConfigDecimal, Field(le=1)] = DEFAULT_WORKSTREAM_OVERSPEND
+    """Share over budget at which a Workstream counts as overspent (0.15 = 15%), at most 1."""
+    alert_burn_ratio: Annotated[ConfigDecimal, Field(ge=1)] = DEFAULT_ALERT_BURN_RATIO
+    """Burn at or above this multiple of the Work Item's Estimate raises an Alert (FR-29)."""
 
 
 RiskScore = Annotated[int, Field(strict=True, ge=1, le=MAX_RISK_SCORE)]
@@ -145,18 +151,6 @@ class RiskMatrix(ContractModel):
             msg = "any_five_minimum_level must be one of the band levels"
             raise ValueError(msg)
         return self
-
-    def level_for(self, score: int) -> str:
-        """Return the level of the band holding ``score``.
-
-        Raises:
-            ValueError: If no band holds ``score``.
-        """
-        for band in self.bands:
-            if band.min_score <= score <= band.max_score:
-                return band.level
-        msg = f"Risk Score {score} falls in no band"
-        raise ValueError(msg)
 
 
 class EarnedValue(ContractModel):

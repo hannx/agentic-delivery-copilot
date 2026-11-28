@@ -34,6 +34,16 @@ uv run python -m mcp_delivery_data.server --seed 7 --data-root DIR   # serve ano
 
 The server waits for an MCP client on stdin/stdout. It offers seven read-only tools and nothing else (no resources, prompts or writes): `list_programs`, then `get_program`, `get_work_items`, `get_staffing`, `get_finance`, `get_context` and `get_transcripts`, each taking a Program ID (`PRG-ERP`) and a week (1-10) and returning the Program as known at the end of that week. These operations and their datasets are the source interface in `src/delivery_contracts/source.py`; `tests/test_source_contract.py` checks every source against it. The server refuses a data root that sits inside an `evals` folder, or has an `evals` folder or `answer_key.json` directly in it or anywhere in the served seed folder (any letter case), so the answer key is never reachable through it.
 
+## Run a week
+
+```bash
+uv run copilot run --program PRG-ERP --week 3 [--request "Weekly cut"]
+```
+
+This starts a Weekly Run: it reads the Program config, starts the MCP server above, loads and validates the week, and creates `runs/<program>/<run_id>/` with an empty `review/` folder and a `run.json` record. The record holds the run ID (`<week>-<UTC timestamp>`), the request word for word, the valid and quarantined record counts per dataset, and any data gaps (operations the source could not answer). An unknown Program, a week outside the Program, an invalid config or a blank request stops with one error message and creates no folder.
+
+Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
+
 ## Layout
 
 - `docs/research/` — technology research (input to the brief)

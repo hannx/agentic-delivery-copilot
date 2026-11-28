@@ -14,7 +14,11 @@ from pathlib import Path
 
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
-from delivery_copilot.domain.errors import UnknownProgramError, WeekOutOfRangeError
+from delivery_copilot.domain.errors import (
+    InvalidRequestError,
+    UnknownProgramError,
+    WeekOutOfRangeError,
+)
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot, make_run_id
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.run_store import RunStorePort
@@ -41,7 +45,7 @@ class StartedRun:
 def _check_request(request: str | None) -> None:
     if request is not None and not request.strip():
         msg = "request must not be blank"
-        raise ValueError(msg)
+        raise InvalidRequestError(msg)
 
 
 def _served_program(programs: tuple[Program, ...], program_id: str) -> Program:
@@ -84,7 +88,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         tracer_factory: Builds the run's tracer once the run ID exists.
 
     Raises:
-        ValueError: If ``request`` is given but blank.
+        InvalidRequestError: If ``request`` is given but blank.
         UnknownProgramError: If the source does not serve the configured Program.
         WeekOutOfRangeError: If ``week`` is outside the Program's weeks.
         SourceUnavailableError: If the source cannot be reached.

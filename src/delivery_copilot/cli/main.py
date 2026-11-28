@@ -43,7 +43,7 @@ def create_app(
     @app.command()
     def run(
         program: Annotated[str, typer.Option("--program", help="Program ID, e.g. PRG-ERP.")],
-        week: Annotated[int, typer.Option("--week", help="Program week to run.")],
+        week: Annotated[int, typer.Option("--week", min=1, help="Program week to run.")],
         request: Annotated[
             str | None, typer.Option("--request", help="The DM's request, stored verbatim.")
         ] = None,
@@ -68,7 +68,7 @@ def create_app(
             options["config_dir"] = config_dir
         try:
             started = runner(**options)
-        except (CopilotError, ValueError) as error:
+        except CopilotError as error:
             typer.echo(f"Error: {error}", err=True)
             raise typer.Exit(EXIT_FAILED) from error
         record = started.record

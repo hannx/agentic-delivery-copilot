@@ -9,9 +9,10 @@ from typing import Any
 
 import anyio
 import pytest
-from mcp import Client
+from mcp import Client, MCPError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp_types import REQUEST_TIMEOUT, CallToolResult
 
 from delivery_contracts.source import (
     OPERATION_DATASETS,
@@ -19,7 +20,7 @@ from delivery_contracts.source import (
     WEEK_OPERATIONS,
     SourceOperation,
 )
-from delivery_copilot.adapters.source_mcp import McpSource, ToolClient
+from delivery_copilot.adapters.source_mcp import McpSource, ToolClient, _failure_reason
 from delivery_copilot.domain.errors import SourceUnavailableError
 from delivery_copilot.domain.runs import GapReason, SourceGap
 from mcp_delivery_data.server import DEFAULT_DATA_ROOT, DEVELOPMENT_SEED, create_server
@@ -251,3 +252,88 @@ def test_stdio_source_runs_the_module_with_this_interpreter() -> None:
         return programs[0].weeks, len(snapshot.gaps)
 
     assert anyio.run(load) == (10, 0)
+
+
+class _ScriptedClient:
+    """Answers the first ``ok_calls`` calls from the committed seed, then does ``then``."""
+
+    def __init__(self, ok_calls: int, then: Callable[[], Any]) -> None:
+        self.ok_calls = ok_calls
+        self.then = then
+        self.calls = 0
+
+    async def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        read_timeout_seconds: float | None = None,
+    ) -> CallToolResult:
+        self.calls += 1
+        if self.calls > self.ok_calls:
+            await self.then()
+        assert arguments is not None
+        reply = _committed_tool(SourceOperation(name))(PROGRAM_ID, arguments["week"])
+        return CallToolResult(content=[], structured_content=reply, is_error=False)
+
+
+def _scripted_source(client: _ScriptedClient, timeout_seconds: float = 1) -> McpSource:
+    @asynccontextmanager
+    async def connect() -> AsyncIterator[ToolClient]:
+        yield client
+
+    return McpSource(connect, timeout_seconds=timeout_seconds)
+
+
+def test_a_session_failing_partway_keeps_loaded_datasets_and_gaps_the_rest() -> None:
+    async def closed() -> None:
+        raise anyio.ClosedResourceError
+
+    snapshot = anyio.run(_scripted_source(_ScriptedClient(2, closed)).load_week, PROGRAM_ID, 3)
+    done = WEEK_OPERATIONS[:2]
+    loaded = {name for operation in done for name in OPERATION_DATASETS[operation]}
+    assert set(snapshot.datasets) == loaded
+    assert snapshot.gaps == tuple(
+        SourceGap(
+            operation=operation,
+            datasets=OPERATION_DATASETS[operation],
+            reason=GapReason.CONNECTION,
+        )
+        for operation in WEEK_OPERATIONS[2:]
+    )
+
+
+def test_running_out_of_session_budget_gaps_pending_operations_as_timeouts() -> None:
+    async def hang() -> None:
+        await anyio.sleep(10)
+
+    source = _scripted_source(_ScriptedClient(1, hang), timeout_seconds=0.05)
+    snapshot = anyio.run(source.load_week, PROGRAM_ID, 3)
+    assert set(snapshot.datasets) == set(OPERATION_DATASETS[WEEK_OPERATIONS[0]])
+    assert snapshot.gaps == tuple(
+        SourceGap(
+            operation=operation,
+            datasets=OPERATION_DATASETS[operation],
+            reason=GapReason.TIMEOUT,
+        )
+        for operation in WEEK_OPERATIONS[1:]
+    )
+
+
+def test_a_programming_error_propagates_instead_of_becoming_a_gap() -> None:
+    async def bug() -> None:
+        raise KeyError("bug")
+
+    with pytest.raises(KeyError):
+        anyio.run(_scripted_source(_ScriptedClient(1, bug)).load_week, PROGRAM_ID, 3)
+
+
+def test_a_group_of_timeouts_is_a_timeout() -> None:
+    group = ExceptionGroup(
+        "all timed out", [TimeoutError(), MCPError(code=REQUEST_TIMEOUT, message="slow")]
+    )
+    assert _failure_reason(group) == GapReason.TIMEOUT
+
+
+def test_a_mixed_group_is_a_connection_failure() -> None:
+    group = ExceptionGroup("mixed", [TimeoutError(), OSError()])
+    assert _failure_reason(group) == GapReason.CONNECTION

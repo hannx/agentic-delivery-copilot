@@ -15,6 +15,10 @@ class ProgramConfigError(CopilotError):
     """A Program config file is missing, unreadable or invalid; the message names the fields."""
 
 
+class InvalidRequestError(CopilotError):
+    """The DM's request was given but is blank."""
+
+
 class UnknownProgramError(CopilotError):
     """The Program is not configured, or the source does not serve it."""
 

@@ -147,10 +147,33 @@ def test_source_module_must_be_a_dotted_module_name(module: str) -> None:
     assert "sources.0.module" in _error_paths(raw)
 
 
-def test_source_timeout_must_be_positive() -> None:
+@pytest.mark.parametrize("value", [0, True, False])
+def test_source_timeout_must_be_a_positive_number_not_a_bool(value: object) -> None:
     raw = _raw()
-    raw["sources"][0]["timeout_seconds"] = 0
+    raw["sources"][0]["timeout_seconds"] = value
     assert "sources.0.timeout_seconds" in _error_paths(raw)
+
+
+@pytest.mark.parametrize("value", [15, "1.01"])
+def test_workstream_overspend_is_a_share_of_at_most_one(value: object) -> None:
+    raw = _raw()
+    raw["thresholds"]["workstream_overspend"] = value
+    assert "thresholds.workstream_overspend" in _error_paths(raw)
+
+
+def test_workstream_overspend_of_exactly_one_is_allowed() -> None:
+    assert Thresholds.model_validate({"workstream_overspend": 1}).workstream_overspend == 1
+
+
+@pytest.mark.parametrize("value", [0.5, "0.99"])
+def test_alert_burn_ratio_is_at_least_one(value: object) -> None:
+    raw = _raw()
+    raw["thresholds"]["alert_burn_ratio"] = value
+    assert "thresholds.alert_burn_ratio" in _error_paths(raw)
+
+
+def test_alert_burn_ratio_of_exactly_one_is_allowed() -> None:
+    assert Thresholds.model_validate({"alert_burn_ratio": 1}).alert_burn_ratio == 1
 
 
 def test_achievable_scores_are_the_products_of_two_one_to_five_scales() -> None:
@@ -159,13 +182,6 @@ def test_achievable_scores_are_the_products_of_two_one_to_five_scales() -> None:
 
 def _matrix(bands: list[dict[str, object]], any_five: str = "High") -> RiskMatrix:
     return RiskMatrix.model_validate({"bands": bands, "any_five_minimum_level": any_five})
-
-
-def test_risk_matrix_finds_the_band_of_a_score() -> None:
-    matrix = _matrix(BANDS)
-    assert matrix.level_for(3) == "Low"
-    assert matrix.level_for(12) == "Elevated"
-    assert matrix.level_for(25) == "Critical"
 
 
 @pytest.mark.parametrize(

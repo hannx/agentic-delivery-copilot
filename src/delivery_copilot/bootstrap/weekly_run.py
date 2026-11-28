@@ -79,7 +79,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
         WeekOutOfRangeError: If the week is outside the Program.
         SourceUnavailableError: If the source cannot be reached.
         RunFolderExistsError: If the run folder already exists.
-        ValueError: If ``request`` is blank.
+        InvalidRequestError: If ``request`` is blank.
     """
     config = load_program_config(config_dir, program_id)
     source = source_factory(config.source)
