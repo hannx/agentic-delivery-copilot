@@ -1,0 +1,241 @@
+"""One Program config schema: Workstreams, source, thresholds, risk bands, EV rule, model roles."""
+
+from __future__ import annotations
+
+import copy
+import tomllib
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES
+from delivery_contracts.program_config import (
+    ACHIEVABLE_RISK_SCORES,
+    ProgramConfig,
+    RiskMatrix,
+    Thresholds,
+)
+
+BANDS: list[dict[str, object]] = [
+    {"level": "Low", "min_score": 1, "max_score": 3},
+    {"level": "Medium", "min_score": 4, "max_score": 9},
+    {"level": "Elevated", "min_score": 10, "max_score": 12},
+    {"level": "High", "min_score": 15, "max_score": 16},
+    {"level": "Critical", "min_score": 20, "max_score": 25},
+]
+
+
+# Any: the raw config is parsed TOML, an untyped nested mapping.
+def _raw() -> dict[str, Any]:
+    return {
+        "program_id": "PRG-ERP",
+        "workstreams": [
+            {"workstream_id": "WS-FIN", "name": "Finance"},
+            {"workstream_id": "WS-INT", "name": "Integrations"},
+        ],
+        "sources": [{"kind": "mcp_stdio", "module": "mcp_delivery_data.server"}],
+        "thresholds": {"workstream_overspend": 0.15, "alert_burn_ratio": 1.5},
+        "risk_matrix": {"bands": copy.deepcopy(BANDS), "any_five_minimum_level": "High"},
+        "earned_value": {"crediting_rule": "0/100"},
+        "model_roles": DEFAULT_MODEL_ROLES.model_dump(mode="json"),
+    }
+
+
+def _error_paths(raw: dict[str, Any]) -> set[str]:
+    with pytest.raises(ValidationError) as caught:
+        ProgramConfig.model_validate(raw)
+    return {".".join(str(part) for part in error["loc"]) for error in caught.value.errors()}
+
+
+def test_valid_config_parses_with_prd_defaults() -> None:
+    config = ProgramConfig.model_validate(_raw())
+    assert config.program_id == "PRG-ERP"
+    assert config.thresholds.workstream_overspend == Decimal("0.15")
+    assert config.thresholds.alert_burn_ratio == Decimal("1.5")
+    assert config.source.module == "mcp_delivery_data.server"
+    assert config.source.args == ()
+    assert config.earned_value.crediting_rule == "0/100"
+    assert config.model_roles == DEFAULT_MODEL_ROLES
+    assert [band.level for band in config.risk_matrix.bands] == [
+        "Low",
+        "Medium",
+        "Elevated",
+        "High",
+        "Critical",
+    ]
+
+
+def test_thresholds_default_to_the_prd_values() -> None:
+    thresholds = Thresholds()
+    assert thresholds.workstream_overspend == Decimal("0.15")
+    assert thresholds.alert_burn_ratio == Decimal("1.5")
+
+
+@pytest.mark.parametrize("value", [0.15, "0.15", Decimal("0.15")])
+def test_threshold_accepts_float_string_and_decimal_exactly(value: object) -> None:
+    thresholds = Thresholds.model_validate({"workstream_overspend": value})
+    assert thresholds.workstream_overspend == Decimal("0.15")
+    assert str(thresholds.workstream_overspend) == "0.15"
+
+
+def test_threshold_accepts_an_int() -> None:
+    assert Thresholds.model_validate({"alert_burn_ratio": 2}).alert_burn_ratio == Decimal(2)
+
+
+@pytest.mark.parametrize("value", [True, -1, 0, "nan", "inf", "abc"])
+def test_threshold_rejects_bools_non_positive_and_non_finite(value: object) -> None:
+    raw = _raw()
+    raw["thresholds"]["workstream_overspend"] = value
+    assert "thresholds.workstream_overspend" in _error_paths(raw)
+
+
+def test_unknown_keys_are_rejected_at_every_level() -> None:
+    raw = _raw()
+    raw["colour"] = "blue"
+    raw["thresholds"]["typo_threshold"] = 1
+    paths = _error_paths(raw)
+    assert "colour" in paths
+    assert "thresholds.typo_threshold" in paths
+
+
+def test_earned_value_rule_is_zero_hundred_by_default_or_fifty_fifty() -> None:
+    raw = _raw()
+    del raw["earned_value"]
+    assert ProgramConfig.model_validate(raw).earned_value.crediting_rule == "0/100"
+    raw["earned_value"] = {"crediting_rule": "50/50"}
+    assert ProgramConfig.model_validate(raw).earned_value.crediting_rule == "50/50"
+    raw["earned_value"] = {"crediting_rule": "20/80"}
+    assert "earned_value.crediting_rule" in _error_paths(raw)
+
+
+def test_model_roles_must_name_every_role() -> None:
+    raw = _raw()
+    del raw["model_roles"]["roles"]["pack_writer"]
+    assert "model_roles" in _error_paths(raw)
+
+
+@pytest.mark.parametrize("program_id", ["../x", "PRG ERP", "", "a/b", ".hidden"])
+def test_program_id_must_be_a_simple_name(program_id: str) -> None:
+    raw = _raw()
+    raw["program_id"] = program_id
+    assert "program_id" in _error_paths(raw)
+
+
+def test_workstream_ids_must_be_unique_and_present() -> None:
+    raw = _raw()
+    raw["workstreams"].append({"workstream_id": "WS-FIN", "name": "Finance again"})
+    assert "workstreams" in _error_paths(raw)
+    raw["workstreams"] = []
+    assert "workstreams" in _error_paths(raw)
+
+
+def test_phase_one_has_exactly_one_source() -> None:
+    raw = _raw()
+    raw["sources"].append({"kind": "mcp_stdio", "module": "other.server"})
+    assert "sources" in _error_paths(raw)
+    raw["sources"] = []
+    assert "sources" in _error_paths(raw)
+
+
+@pytest.mark.parametrize("module", ["mcp_delivery_data.server; rm", "-m", "../x", ""])
+def test_source_module_must_be_a_dotted_module_name(module: str) -> None:
+    raw = _raw()
+    raw["sources"][0]["module"] = module
+    assert "sources.0.module" in _error_paths(raw)
+
+
+@pytest.mark.parametrize("value", [0, True, False])
+def test_source_timeout_must_be_a_positive_number_not_a_bool(value: object) -> None:
+    raw = _raw()
+    raw["sources"][0]["timeout_seconds"] = value
+    assert "sources.0.timeout_seconds" in _error_paths(raw)
+
+
+@pytest.mark.parametrize("value", [15, "1.01"])
+def test_workstream_overspend_is_a_share_of_at_most_one(value: object) -> None:
+    raw = _raw()
+    raw["thresholds"]["workstream_overspend"] = value
+    assert "thresholds.workstream_overspend" in _error_paths(raw)
+
+
+def test_workstream_overspend_of_exactly_one_is_allowed() -> None:
+    assert Thresholds.model_validate({"workstream_overspend": 1}).workstream_overspend == 1
+
+
+@pytest.mark.parametrize("value", [0.5, "0.99"])
+def test_alert_burn_ratio_is_at_least_one(value: object) -> None:
+    raw = _raw()
+    raw["thresholds"]["alert_burn_ratio"] = value
+    assert "thresholds.alert_burn_ratio" in _error_paths(raw)
+
+
+def test_alert_burn_ratio_of_exactly_one_is_allowed() -> None:
+    assert Thresholds.model_validate({"alert_burn_ratio": 1}).alert_burn_ratio == 1
+
+
+def test_achievable_scores_are_the_products_of_two_one_to_five_scales() -> None:
+    assert frozenset({1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 20, 25}) == ACHIEVABLE_RISK_SCORES
+
+
+def _matrix(bands: list[dict[str, object]], any_five: str = "High") -> RiskMatrix:
+    return RiskMatrix.model_validate({"bands": bands, "any_five_minimum_level": any_five})
+
+
+@pytest.mark.parametrize(
+    "bands",
+    [
+        pytest.param(list(reversed(BANDS)), id="unordered"),
+        pytest.param(
+            [*BANDS[:1], {"level": "Medium", "min_score": 3, "max_score": 9}, *BANDS[2:]],
+            id="overlapping",
+        ),
+        pytest.param([*BANDS[:4]], id="score-25-uncovered"),
+        pytest.param(
+            [*BANDS[:2], {"level": "Elevated", "min_score": 11, "max_score": 12}, *BANDS[3:]],
+            id="score-10-uncovered",
+        ),
+        pytest.param(
+            [*BANDS[:4], {"level": "High", "min_score": 20, "max_score": 25}], id="duplicate-level"
+        ),
+        pytest.param(
+            [*BANDS[:4], {"level": "Critical", "min_score": 25, "max_score": 20}],
+            id="min-above-max",
+        ),
+        pytest.param(
+            [*BANDS[:4], {"level": "Critical", "min_score": 20, "max_score": 26}],
+            id="beyond-25",
+        ),
+    ],
+)
+def test_bad_band_layouts_are_rejected(bands: list[dict[str, object]]) -> None:
+    with pytest.raises(ValidationError):
+        _matrix(bands)
+
+
+def test_gaps_between_bands_are_allowed_when_no_score_falls_in_them() -> None:
+    assert _matrix(BANDS).bands[2].max_score == 12  # 13 and 14 are not achievable
+
+
+def test_any_five_level_must_be_a_band_level() -> None:
+    with pytest.raises(ValidationError):
+        _matrix(BANDS, any_five="Severe")
+
+
+def test_committed_development_config_is_valid(repo_root: Path) -> None:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        config = ProgramConfig.model_validate(tomllib.load(file))
+    assert config.program_id == "PRG-ERP"
+    assert {ws.workstream_id for ws in config.workstreams} == {
+        "WS-FIN",
+        "WS-INT",
+        "WS-SCM",
+        "WS-TST",
+    }
+    assert config.thresholds == Thresholds()
+    assert config.risk_matrix == _matrix(BANDS)
+    assert config.earned_value.crediting_rule == "0/100"
+    assert config.model_roles == DEFAULT_MODEL_ROLES
+    assert config.source.module == "mcp_delivery_data.server"

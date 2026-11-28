@@ -1,0 +1,101 @@
+"""Composition root of the Weekly Run: the only place its adapters are built (AD-2).
+
+The Program config is loaded and validated first, so an invalid or unknown Program fails
+before any source is built or read. Secrets are read only here, from an explicit
+environment mapping (default ``os.environ``, AD-11).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Final
+
+import anyio
+
+from delivery_contracts.program_config import SourceConfig
+from delivery_copilot.adapters.clock import SystemClock
+from delivery_copilot.adapters.config_toml import load_program_config
+from delivery_copilot.adapters.run_store_files import FileRunStore
+from delivery_copilot.adapters.source_mcp import McpSource
+from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
+from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer, install_log_redaction
+from delivery_copilot.ports.clock import Clock
+from delivery_copilot.ports.source import SourcePort
+from delivery_copilot.ports.trace import TracePort
+
+REPO_ROOT: Final = Path(__file__).resolve().parents[3]
+DEFAULT_CONFIG_DIR: Final = REPO_ROOT / "config" / "programs"
+"""Where ``<program_id>.toml`` Program configs live."""
+DEFAULT_RUNS_DIR: Final = REPO_ROOT / "runs"
+"""Root of the run folders ``runs/<program>/<run_id>/``."""
+LOG_FORMAT: Final = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
+SourceFactory = Callable[[SourceConfig], SourcePort]
+"""Builds the SourcePort from the Program's source config."""
+
+
+def build_source(config: SourceConfig) -> SourcePort:
+    """Return the MCP source that runs the configured module over stdio."""
+    return McpSource.stdio(config.module, config.args, timeout_seconds=config.timeout_seconds)
+
+
+def configure_logging(
+    env: Mapping[str, str] | None = None, logger: logging.Logger | None = None
+) -> None:
+    """Log at INFO to stderr, with names and secret values redacted (FR-43).
+
+    Args:
+        env: Where secret values are read; ``os.environ`` if None.
+        logger: The logger to configure; the root logger if None.
+    """
+    target = logger or logging.getLogger()
+    if not target.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        target.addHandler(handler)
+    target.setLevel(logging.INFO)
+    install_log_redaction(build_redactor(env), target)
+
+
+def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
+    *,
+    program_id: str,
+    week: int,
+    request: str | None = None,
+    config_dir: Path = DEFAULT_CONFIG_DIR,
+    runs_dir: Path = DEFAULT_RUNS_DIR,
+    env: Mapping[str, str] | None = None,
+    source_factory: SourceFactory = build_source,
+    clock: Clock | None = None,
+    tracer_factory: TracerFactory | None = None,
+) -> StartedRun:
+    """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
+
+    Raises:
+        ProgramConfigError: If the Program config is missing or invalid.
+        UnknownProgramError: If the Program is not configured or not served.
+        WeekOutOfRangeError: If the week is outside the Program.
+        SourceUnavailableError: If the source cannot be reached.
+        RunFolderExistsError: If the run folder already exists.
+        InvalidRequestError: If ``request`` is blank.
+    """
+    config = load_program_config(config_dir, program_id)
+    source = source_factory(config.source)
+
+    def default_tracer(run_id: str) -> TracePort:
+        return build_tracer(run_id, env)
+
+    async def start() -> StartedRun:
+        return await start_weekly_run(
+            config=config,
+            week=week,
+            request=request,
+            source=source,
+            run_store=FileRunStore(runs_dir),
+            clock=clock or SystemClock(),
+            tracer_factory=tracer_factory or default_tracer,
+        )
+
+    return anyio.run(start)

@@ -1,0 +1,200 @@
+"""The ``copilot run`` command: start a Weekly Run, or fail with one clear message."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from delivery_contracts.source import DATASET_MODELS
+from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.cli.main import create_app
+from delivery_copilot.domain.errors import (
+    InvalidRequestError,
+    ProgramConfigError,
+    SourceUnavailableError,
+    UnknownProgramError,
+    WeekOutOfRangeError,
+)
+from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+
+NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
+RUN_ID = "03-20261127T090507Z"
+
+
+class _RunnerSpy:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[dict[str, object]] = []
+
+    def __call__(self, **kwargs: object) -> StartedRun:
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        snapshot = WeekSnapshot(program_id="PRG-ERP", week=3, datasets={}, gaps=())
+        record = RunRecord.from_snapshot(
+            run_id=RUN_ID, snapshot=snapshot, request=None, created_at=NOW
+        )
+        return StartedRun(
+            record=record, run_folder=Path("runs/PRG-ERP") / RUN_ID, snapshot=snapshot
+        )
+
+
+class _LoggingSpy:
+    def __init__(self) -> None:
+        self.envs: list[Mapping[str, str] | None] = []
+
+    def __call__(self, env: Mapping[str, str] | None = None) -> None:
+        self.envs.append(env)
+
+
+def _invoke(runner: _RunnerSpy, *args: str) -> tuple[int, str, str]:
+    app = create_app(runner=runner, env={}, configure=_LoggingSpy())
+    result = CliRunner().invoke(app, list(args))
+    return result.exit_code, result.stdout, result.stderr
+
+
+def test_run_passes_program_week_and_request_and_names_the_folder() -> None:
+    spy = _RunnerSpy()
+    code, out, _ = _invoke(
+        spy, "run", "--program", "PRG-ERP", "--week", "3", "--request", "Weekly cut"
+    )
+    assert code == 0
+    assert spy.calls == [{"program_id": "PRG-ERP", "week": 3, "request": "Weekly cut", "env": {}}]
+    assert str(Path("runs/PRG-ERP") / RUN_ID) in out
+
+
+def test_request_defaults_to_none_and_dirs_are_passed_when_given(tmp_path: Path) -> None:
+    spy = _RunnerSpy()
+    code, _, _ = _invoke(
+        spy,
+        "run",
+        "--program",
+        "PRG-ERP",
+        "--week",
+        "3",
+        "--runs-dir",
+        str(tmp_path / "runs"),
+        "--config-dir",
+        str(tmp_path / "cfg"),
+    )
+    assert code == 0
+    assert spy.calls[0]["request"] is None
+    assert spy.calls[0]["runs_dir"] == tmp_path / "runs"
+    assert spy.calls[0]["config_dir"] == tmp_path / "cfg"
+
+
+def test_logging_is_configured_with_the_env() -> None:
+    logging_spy = _LoggingSpy()
+    app = create_app(runner=_RunnerSpy(), env={}, configure=logging_spy)
+    CliRunner().invoke(app, ["run", "--program", "PRG-ERP", "--week", "3"])
+    assert logging_spy.envs == [{}]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ProgramConfigError("Program config x.toml is invalid: thresholds.workstream_overspend"),
+        UnknownProgramError("Program 'PRG-NOPE' is not configured; configured Programs: PRG-ERP"),
+        WeekOutOfRangeError("week 11 is outside Program PRG-ERP (weeks 1-10)"),
+        SourceUnavailableError("source mcp_delivery_data.server unavailable: OSError"),
+        InvalidRequestError("request must not be blank"),
+    ],
+)
+def test_known_errors_exit_1_with_the_message_and_no_traceback(error: Exception) -> None:
+    code, out, err = _invoke(_RunnerSpy(error), "run", "--program", "PRG-ERP", "--week", "3")
+    assert code == 1
+    assert str(error) in err
+    assert "Traceback" not in out + err
+
+
+def test_week_must_be_a_number() -> None:
+    code, _, _ = _invoke(_RunnerSpy(), "run", "--program", "PRG-ERP", "--week", "three")
+    assert code == 2
+
+
+@pytest.mark.parametrize("week", ["0", "-1"])
+def test_week_below_one_is_refused_before_the_run_starts(week: str) -> None:
+    spy = _RunnerSpy()
+    code, _, _ = _invoke(spy, "run", "--program", "PRG-ERP", "--week", week)
+    assert code == 2
+    assert spy.calls == []
+
+
+def test_installed_copilot_script_offers_the_run_command(venv_bin: Path) -> None:
+    result = subprocess.run(
+        [str(venv_bin / "copilot"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "run" in result.stdout.split()
+
+
+def _copilot(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "delivery_copilot.cli", *args],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+        env=dict(os.environ),
+    )
+
+
+def test_end_to_end_run_against_the_real_stdio_source(repo_root: Path, tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    result = _copilot(
+        repo_root,
+        "run",
+        "--program",
+        "PRG-ERP",
+        "--week",
+        "3",
+        "--request",
+        "Weekly cut",
+        "--runs-dir",
+        str(runs),
+    )
+    assert result.returncode == 0, result.stderr
+    [folder] = (runs / "PRG-ERP").iterdir()
+    assert folder.name.startswith("03-")
+    assert str(folder.resolve()) in result.stdout
+    assert (folder / "review").is_dir()
+    record = json.loads((folder / "run.json").read_text())
+    assert record["program_id"] == "PRG-ERP"
+    assert record["week"] == 3
+    assert record["request"] == "Weekly cut"
+    assert record["status"] == "review"
+    assert record["gaps"] == []
+    assert len(record["datasets"]) == len(DATASET_MODELS)
+    assert all(load["quarantined_count"] == 0 for load in record["datasets"])
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (("--program", "PRG-NOPE", "--week", "3"), "PRG-NOPE"),
+        (("--program", "PRG-ERP", "--week", "11"), "1-10"),
+        (("--program", "PRG-ERP", "--week", "3", "--request", "  "), "must not be blank"),
+    ],
+)
+def test_end_to_end_refusals_create_no_run_folder(
+    repo_root: Path, tmp_path: Path, args: tuple[str, ...], expected: str
+) -> None:
+    runs = tmp_path / "runs"
+    result = _copilot(repo_root, "run", *args, "--runs-dir", str(runs))
+    assert result.returncode == 1
+    assert expected in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not runs.exists() or not any(runs.rglob("*"))

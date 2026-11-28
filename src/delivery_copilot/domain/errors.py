@@ -1,0 +1,35 @@
+"""Errors that stop a Weekly Run before it creates a run folder.
+
+Adapters translate outside failures into these, so the CLI can show one clear message
+instead of a stack trace (NFR-4).
+"""
+
+from __future__ import annotations
+
+
+class CopilotError(Exception):
+    """Base of every error the copilot reports to the DM as a message."""
+
+
+class ProgramConfigError(CopilotError):
+    """A Program config file is missing, unreadable or invalid; the message names the fields."""
+
+
+class InvalidRequestError(CopilotError):
+    """The DM's request was given but is blank."""
+
+
+class UnknownProgramError(CopilotError):
+    """The Program is not configured, or the source does not serve it."""
+
+
+class WeekOutOfRangeError(CopilotError):
+    """The week lies outside the Program's weeks."""
+
+
+class SourceUnavailableError(CopilotError):
+    """The source cannot be reached at all, so no run can start."""
+
+
+class RunFolderExistsError(CopilotError):
+    """The run folder already exists; runs are never overwritten (AD-14)."""

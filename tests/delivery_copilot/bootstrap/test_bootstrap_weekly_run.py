@@ -1,0 +1,151 @@
+"""The composition root loads config first, then wires source, run store, clock and tracer."""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from mcp import Client
+
+from delivery_contracts.program_config import SourceConfig
+from delivery_copilot.adapters.log_redaction import RedactingLogFilter
+from delivery_copilot.adapters.source_mcp import McpSource
+from delivery_copilot.adapters.trace_run import RunTracer
+from delivery_copilot.bootstrap.tracing import build_tracer
+from delivery_copilot.bootstrap.weekly_run import (
+    DEFAULT_CONFIG_DIR,
+    DEFAULT_RUNS_DIR,
+    build_source,
+    configure_logging,
+    run_weekly,
+)
+from delivery_copilot.domain.errors import ProgramConfigError, UnknownProgramError
+from delivery_copilot.ports.source import SourcePort
+from mcp_delivery_data.server import create_server
+
+NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
+
+
+class _FixedClock:
+    def now(self) -> datetime:
+        return NOW
+
+
+class _SourceFactorySpy:
+    def __init__(self) -> None:
+        self.calls: list[SourceConfig] = []
+
+    def __call__(self, config: SourceConfig) -> SourcePort:
+        self.calls.append(config)
+        server = create_server()
+        return McpSource(lambda: Client(server), timeout_seconds=config.timeout_seconds)
+
+
+class _TracerSpy:
+    def __init__(self) -> None:
+        self.run_ids: list[str] = []
+        self.tracers: list[RunTracer] = []
+
+    def __call__(self, run_id: str) -> RunTracer:
+        self.run_ids.append(run_id)
+        tracer = build_tracer(run_id, env={})
+        self.tracers.append(tracer)
+        return tracer
+
+
+@pytest.fixture
+def config_dir(tmp_path: Path, repo_root: Path) -> Path:
+    folder = tmp_path / "programs"
+    shutil.copytree(repo_root / "config" / "programs", folder)
+    return folder
+
+
+def test_defaults_point_at_the_repository(repo_root: Path) -> None:
+    assert repo_root / "config" / "programs" == DEFAULT_CONFIG_DIR
+    assert repo_root / "runs" == DEFAULT_RUNS_DIR
+
+
+def test_runs_a_week_into_a_new_run_folder(config_dir: Path, tmp_path: Path) -> None:
+    spy = _SourceFactorySpy()
+    tracers = _TracerSpy()
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=3,
+        request="Weekly cut",
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=spy,
+        clock=_FixedClock(),
+        tracer_factory=tracers,
+    )
+    assert started.run_folder == (tmp_path / "runs" / "PRG-ERP" / "03-20261127T090507Z").resolve()
+    assert (started.run_folder / "review").is_dir()
+    saved = json.loads((started.run_folder / "run.json").read_text())
+    assert saved["request"] == "Weekly cut"
+    assert saved["gaps"] == []
+    assert all(load["quarantined_count"] == 0 for load in saved["datasets"])
+    assert [config.module for config in spy.calls] == ["mcp_delivery_data.server"]
+    assert tracers.run_ids == ["03-20261127T090507Z"]
+
+
+def test_invalid_config_fails_before_the_source_is_built(config_dir: Path, tmp_path: Path) -> None:
+    path = config_dir / "PRG-ERP.toml"
+    path.write_text(path.read_text().replace('"0.15"', "-1"))
+    spy = _SourceFactorySpy()
+    with pytest.raises(ProgramConfigError, match=r"thresholds\.workstream_overspend"):
+        run_weekly(
+            program_id="PRG-ERP",
+            week=3,
+            config_dir=config_dir,
+            runs_dir=tmp_path / "runs",
+            env={},
+            source_factory=spy,
+        )
+    assert spy.calls == []
+    assert not (tmp_path / "runs").exists()
+
+
+@pytest.mark.parametrize("program_id", ["PRG-NOPE", "../x"])
+def test_unknown_program_fails_before_the_source_is_built(
+    config_dir: Path, tmp_path: Path, program_id: str
+) -> None:
+    spy = _SourceFactorySpy()
+    with pytest.raises(UnknownProgramError, match="PRG-ERP"):
+        run_weekly(
+            program_id=program_id,
+            week=3,
+            config_dir=config_dir,
+            runs_dir=tmp_path / "runs",
+            env={},
+            source_factory=spy,
+        )
+    assert spy.calls == []
+    assert not (tmp_path / "runs").exists()
+
+
+def test_build_source_runs_the_configured_module_over_stdio() -> None:
+    config = SourceConfig(module="mcp_delivery_data.server", args=("--seed", "42"))
+    source = build_source(config)
+    assert isinstance(source, McpSource)
+    assert source.name == "mcp_delivery_data.server"
+    assert source.timeout_seconds == config.timeout_seconds
+
+
+def test_configure_logging_installs_the_redacting_filter() -> None:
+    target = logging.getLogger("test.weekly_run.configure_logging")
+    target.handlers.clear()
+    try:
+        configure_logging(env={}, logger=target)
+        assert target.level == logging.INFO
+        assert any(
+            isinstance(log_filter, RedactingLogFilter)
+            for handler in target.handlers
+            for log_filter in handler.filters
+        )
+    finally:
+        target.handlers.clear()

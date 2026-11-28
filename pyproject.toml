@@ -5,11 +5,16 @@ description = "Multi-agent delivery copilot on the Claude Agent SDK, running on 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anyio>=4.9,<5",
     "claude-agent-sdk==0.2.189",
     "langfuse>=5.2,<6",
     "mcp==2.3.0",
     "pydantic>=2.11",
+    "typer==0.29.1",
 ]
+
+[project.scripts]
+copilot = "delivery_copilot.cli.main:app"
 
 [dependency-groups]
 dev = [

@@ -1,0 +1,93 @@
+# Program config of the synthetic development Program (NFR-3, AD-11).
+# Validated by delivery_contracts.program_config.ProgramConfig; unknown keys are refused.
+# No secrets here: they come from the environment (.env.example).
+
+program_id = "PRG-ERP"
+
+[[workstreams]]
+workstream_id = "WS-FIN"
+name = "Finance"
+
+[[workstreams]]
+workstream_id = "WS-INT"
+name = "Integrations"
+
+[[workstreams]]
+workstream_id = "WS-SCM"
+name = "Supply Chain"
+
+[[workstreams]]
+workstream_id = "WS-TST"
+name = "Testing"
+
+# Phase 1 reads exactly one source: the read-only synthetic MCP server over stdio.
+[[sources]]
+kind = "mcp_stdio"
+module = "mcp_delivery_data.server"
+args = ["--seed", "42"]
+timeout_seconds = 30
+
+[thresholds]
+workstream_overspend = "0.15" # 15% over budget
+alert_burn_ratio = "1.5"      # burn at 1.5x plan raises an Alert
+
+# Risk Score = likelihood x impact, each 1-5. Every achievable score is in exactly one band.
+[risk_matrix]
+any_five_minimum_level = "High" # a likelihood or impact of 5 is at least High
+
+[[risk_matrix.bands]]
+level = "Low"
+min_score = 1
+max_score = 3
+
+[[risk_matrix.bands]]
+level = "Medium"
+min_score = 4
+max_score = 9
+
+[[risk_matrix.bands]]
+level = "Elevated"
+min_score = 10
+max_score = 12
+
+[[risk_matrix.bands]]
+level = "High"
+min_score = 15
+max_score = 16
+
+[[risk_matrix.bands]]
+level = "Critical"
+min_score = 20
+max_score = 25
+
+[earned_value]
+crediting_rule = "0/100" # or "50/50"
+
+# Model and effort per agent role (AD-9).
+[model_roles.roles.risk_analyst]
+model = "claude-sonnet-5-5"
+effort = "medium"
+
+[model_roles.roles.finance_analyst]
+model = "claude-sonnet-5-5"
+effort = "medium"
+
+[model_roles.roles.scope_analyst]
+model = "claude-sonnet-5-5"
+effort = "medium"
+
+[model_roles.roles.pack_writer]
+model = "claude-opus-5-5"
+effort = "high"
+
+[model_roles.roles.followup_orchestrator]
+model = "claude-opus-5-5"
+effort = "high"
+
+[model_roles.roles.conversational_editor]
+model = "claude-opus-5-5"
+effort = "high"
+
+[model_roles.roles.support_verifier]
+model = "claude-haiku-5-5"
+effort = "low"
