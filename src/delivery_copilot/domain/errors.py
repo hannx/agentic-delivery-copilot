@@ -41,3 +41,16 @@ class RunReportSectionError(CopilotError):
 
 class RunReportTemplateError(CopilotError):
     """A Run Report section has no template partial, or its partial cannot be loaded."""
+
+
+class FactComputationError(CopilotError):
+    """A compute step cannot produce its facts from the week's data, e.g. a rate is missing.
+
+    The compute runner records the step as failed and the run continues (NFR-4). A bad
+    fact itself (duplicate ID, unknown namespace) is a programming error and is not this:
+    ``delivery_contracts.facts.FactRegistryError`` or a validation error stops the run.
+    """
+
+
+class ComputeStepError(CopilotError):
+    """A compute module or step is malformed: no ``COMPUTE``, wrong type, bad key or datasets."""

@@ -12,11 +12,13 @@ import pytest
 from jinja2 import StrictUndefined
 
 from delivery_contracts.boundary import validate_records
+from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
 from delivery_contracts.program import Program, Workstream
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.run_report_html import TEMPLATES_DIR, HtmlRunReportRenderer
 from delivery_copilot.application.run_report import discover_sections
+from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import RunReportTemplateError
 from delivery_copilot.domain.run_report import (
     ReportInputs,
@@ -265,3 +267,54 @@ def test_page_forbids_loading_anything_through_its_csp(config: ProgramConfig) ->
     assert re.search(
         r'<meta http-equiv="Content-Security-Policy" content="default-src \'none\';', html
     )
+
+
+def _finance_report(config: ProgramConfig, registry: FactRegistry) -> RunReport:
+    snapshot = WeekSnapshot(program_id="PRG-ERP", week=3, datasets={}, gaps=())
+    record = RunRecord.from_snapshot(
+        run_id=RUN_ID, snapshot=snapshot, request=None, created_at=NOW, config=config
+    )
+    inputs = ReportInputs(
+        record=record,
+        snapshot=snapshot,
+        config=config,
+        run_cost=NO_COST,
+        computed=ComputeResult(registry=registry),
+    )
+    finance = next(section for section in discover_sections() if section.key == "finance")
+    return build_run_report(inputs, (finance,))
+
+
+def _money_fact(identifier: str, value: str, source: SourceReference) -> Fact:
+    return Fact.model_validate(
+        {
+            "fact_id": identifier,
+            "value": Decimal(value),
+            "unit": FactUnit.MONEY,
+            "currency": "EUR",
+            "sources": (source,),
+        }
+    )
+
+
+def test_finance_figures_link_to_their_source_list(config: ProgramConfig) -> None:
+    registry = FactRegistry()
+    budgets = SourceReference(dataset="workstream_budgets", record_ids=("WS-FIN", "WS-INT"))
+    registry.add(_money_fact("budget.program", "725611", budgets))
+    contract = SourceReference(dataset="contract", record_ids=("CTR-001",))
+    registry.add(_money_fact("margin_vs_plan.program", "-182234.695", contract))
+    html = _render(_finance_report(config, registry))
+    assert '<a href="#fact-margin_vs_plan.program">EUR -182,234.70</a>' in html
+    sources = html[html.index('id="fact-margin_vs_plan.program"') :]
+    sources = sources[: sources.index("</li>")]
+    assert "contract" in sources
+    assert "CTR-001" in sources
+    assert 'id="fact-budget.program"' in html
+    assert "WS-FIN, WS-INT" in html
+    assert "Not defined yet" in html  # e.g. the forecast margin, never registered here
+
+
+def test_finance_section_without_figures_shows_its_message(config: ProgramConfig) -> None:
+    html = _render(_finance_report(config, FactRegistry()))
+    assert "Not computed for this run" in html
+    assert "<table" not in html[html.index('id="section-finance"') :]

@@ -13,11 +13,13 @@ import anyio
 import pytest
 
 from delivery_contracts.boundary import QuarantinedRecord, ValidationResult
+from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.application.weekly_run import StartedRun, start_weekly_run
+from delivery_copilot.domain.compute import ComputeInputs, ComputeStep
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
     RunFolderExistsError,
@@ -129,6 +131,7 @@ class _Harness:
     store: _FakeRunStore = field(default_factory=_FakeRunStore)
     renderer: _FakeRenderer = field(default_factory=_FakeRenderer)
     sections: tuple[SectionSpec, ...] | None = None
+    compute_steps: tuple[ComputeStep, ...] | None = None
     tracers: list[_FakeTracer] = field(default_factory=list)
 
     def tracer(self, run_id: str) -> _FakeTracer:
@@ -148,6 +151,7 @@ class _Harness:
                 tracer_factory=self.tracer,
                 renderer=self.renderer,
                 sections=self.sections,
+                compute_steps=self.compute_steps,
             )
 
         return anyio.run(run)
@@ -311,3 +315,46 @@ def test_finance_timeout_and_a_quarantined_work_item_reach_the_rendered_page(
     ]
     assert "Finance" in html
     assert "1 quarantined record<" in html
+
+
+def _program_budget(inputs: ComputeInputs, registry: FactRegistry) -> tuple[Fact, ...]:
+    return (
+        Fact.model_validate(
+            {
+                "fact_id": "budget.program",
+                "value": Decimal("10.5"),
+                "unit": FactUnit.MONEY,
+                "currency": "EUR",
+                "sources": (SourceReference(dataset="program"),),
+            }
+        ),
+    )
+
+
+def _computed_facts(inputs: ReportInputs) -> SectionData:
+    return {"facts": tuple(fact.fact_id for fact in inputs.computed.registry)}
+
+
+def test_the_compute_step_runs_and_its_result_reaches_the_report_and_the_run(
+    config: ProgramConfig,
+) -> None:
+    step = ComputeStep(key="budget", order=1, datasets=(), facts=_program_budget)
+    harness = _Harness(
+        config,
+        compute_steps=(step,),
+        sections=(SectionSpec("facts", "Facts", 1, (), _computed_facts),),
+    )
+    started = harness.start()
+    assert [fact.fact_id for fact in started.computed.registry] == ["budget.program"]
+    [report] = harness.renderer.reports
+    assert report.sections[0].data == {"facts": ("budget.program",)}
+
+
+def test_discovered_compute_steps_degrade_when_their_data_is_missing(
+    config: ProgramConfig,
+) -> None:
+    started = _Harness(config).start()  # the fake source loads only the Program
+    failure = started.computed.failure_of("finance")
+    assert failure is not None
+    assert failure.status == "skipped"
+    assert "contract" in failure.missing_datasets

@@ -28,7 +28,9 @@ The data-gap notice lists every source operation that was missing (failed, timed
 
 ## New run inputs
 
-A story that needs a new input (for example the Fact Registry or Signals) adds a field **with a default** to `ReportInputs` in `domain/run_report.py`. Parallel additions then merge as separate lines.
+A story that needs a new input adds a field **with a default** to `ReportInputs` in `domain/run_report.py`. Parallel additions then merge as separate lines.
+
+`ReportInputs.computed` already holds the run's Fact Registry, its code Signals and any compute step that was skipped or failed (Story 2.4). A section never computes a figure itself: it shows facts through `resolve_fact` (the only place values are rounded) and links each to its sources. To add facts or a Signal check, see [Adding facts and a Signal check](adding-facts-and-signal-checks.md).
 
 ## Reserved order numbers
 

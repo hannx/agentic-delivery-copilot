@@ -220,3 +220,75 @@ def test_configure_logging_installs_the_redacting_filter() -> None:
         )
     finally:
         target.handlers.clear()
+
+
+def test_week_3_page_shows_finance_figures_linked_to_their_sources(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=3,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+    )
+    page = started.report_path.read_text(encoding="utf-8")
+    finance = page[page.index('id="section-finance"') :]
+    assert '<a href="#fact-margin_vs_plan.program">EUR -182,234.70</a>' in finance
+    assert 'id="fact-margin_vs_plan.program"' in finance
+    assert 'href="#fact-burn_vs_plan.workstream.ws_int"' in finance
+    assert "No such term in the contract" in finance  # Milestones without a bonus
+    entry = finance[finance.index('<li id="fact-margin_vs_plan.program"') :]
+    entry = entry[: entry.index("</li>")]
+    assert 'href="#fact-forecast_margin.program"' in entry
+    assert started.computed.failures == ()
+    assert started.computed.signals == ()
+
+
+def test_a_finance_gap_skips_the_finance_step_and_the_run_completes(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=4,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+        disabled_operations=(SourceOperation.GET_FINANCE,),
+    )
+    failure = started.computed.failure_of("finance")
+    assert failure is not None
+    assert failure.status == "skipped"
+    assert "contract" in failure.missing_datasets
+    page = started.report_path.read_text(encoding="utf-8")
+    finance = page[page.index('id="section-finance"') :]
+    finance = finance[: finance.index("</section>")]
+    assert "Incomplete: see data-gap notice" in finance
+    assert "Not computed: missing datasets:" in finance
+    assert "EUR" not in finance
+
+
+def test_week_4_page_lists_the_overspend_signal_with_its_cited_facts(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=4,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+    )
+    page = started.report_path.read_text(encoding="utf-8")
+    signals = page[page.index("<h3>Overspend Signals</h3>") :]
+    signals = signals[: signals.index("</ul>")]
+    assert "<strong>SIG-004-001</strong> (High)" in signals
+    assert 'href="#fact-burn_vs_plan.workstream.ws_int"' in signals
