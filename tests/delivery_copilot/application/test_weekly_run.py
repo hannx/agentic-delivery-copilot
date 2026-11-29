@@ -6,6 +6,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import anyio
@@ -22,8 +23,15 @@ from delivery_copilot.domain.errors import (
     UnknownProgramError,
     WeekOutOfRangeError,
 )
-from delivery_copilot.domain.runs import GapReason, RunRecord, SourceGap, WeekSnapshot
-from delivery_copilot.domain.tracing import RunCost, TraceEvent
+from delivery_copilot.domain.run_report import ReportInputs, RunReport, SectionData, SectionSpec
+from delivery_copilot.domain.runs import (
+    GapReason,
+    RunRecord,
+    SourceGap,
+    WeekSnapshot,
+    config_fingerprint,
+)
+from delivery_copilot.domain.tracing import RunCost, TraceEvent, Usage
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 RUN_ID = "03-20261127T090507Z"
@@ -60,6 +68,7 @@ class _FakeSource:
 @dataclass
 class _FakeRunStore:
     records: list[RunRecord] = field(default_factory=list)
+    reports: list[tuple[RunRecord, str]] = field(default_factory=list)
     exists: bool = False
 
     def create_run(self, record: RunRecord) -> Path:
@@ -68,22 +77,43 @@ class _FakeRunStore:
         self.records.append(record)
         return Path("runs") / record.program_id / record.run_id
 
+    def write_run_report(self, record: RunRecord, html: str) -> Path:
+        self.reports.append((record, html))
+        return Path("runs") / record.program_id / record.run_id / "review" / "run-report.html"
+
+
+@dataclass
+class _FakeRenderer:
+    reports: list[RunReport] = field(default_factory=list)
+
+    def render_run_report(self, report: RunReport) -> str:
+        self.reports.append(report)
+        return f"<page {report.run_id}>"
+
 
 class _FixedClock:
     def now(self) -> datetime:
         return NOW
 
 
+COST = RunCost(
+    calls=2, calls_without_cost=0, usage=Usage(input_tokens=10), cost_usd=Decimal("0.01")
+)
+
+
 @dataclass
 class _FakeTracer:
     run_id: str
     flushes: int = 0
+    summaries_before_flush: int = 0
 
     def record(self, event: TraceEvent) -> None:
         pass  # pragma: no cover  # the use case records nothing yet
 
     def cost_summary(self) -> RunCost:
-        raise NotImplementedError  # pragma: no cover
+        if not self.flushes:
+            self.summaries_before_flush += 1
+        return COST
 
     def flush(self) -> None:
         self.flushes += 1
@@ -94,6 +124,8 @@ class _Harness:
     config: ProgramConfig
     source: _FakeSource = field(default_factory=_FakeSource)
     store: _FakeRunStore = field(default_factory=_FakeRunStore)
+    renderer: _FakeRenderer = field(default_factory=_FakeRenderer)
+    sections: tuple[SectionSpec, ...] | None = None
     tracers: list[_FakeTracer] = field(default_factory=list)
 
     def tracer(self, run_id: str) -> _FakeTracer:
@@ -111,6 +143,8 @@ class _Harness:
                 run_store=self.store,
                 clock=_FixedClock(),
                 tracer_factory=self.tracer,
+                renderer=self.renderer,
+                sections=self.sections,
             )
 
         return anyio.run(run)
@@ -188,3 +222,53 @@ def test_data_gaps_are_recorded_in_the_run(config: ProgramConfig) -> None:
     started = harness.start()
     assert started.record.gaps == (GAP,)
     assert started.snapshot.gaps == (GAP,)
+
+
+def test_writes_the_rendered_run_report_into_the_run(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+    started = harness.start()
+    assert harness.store.reports == [(started.record, f"<page {RUN_ID}>")]
+    assert started.report_path == Path("runs/PRG-ERP") / RUN_ID / "review" / "run-report.html"
+
+
+def test_run_report_holds_the_run_the_discovered_sections_and_the_cost(
+    config: ProgramConfig,
+) -> None:
+    harness = _Harness(config)
+    harness.start()
+    [report] = harness.renderer.reports
+    assert (report.program_id, report.week, report.run_id) == ("PRG-ERP", 3, RUN_ID)
+    assert report.request == "Weekly cut"
+    keys = [section.key for section in report.sections]
+    story_keys = ("unowned_problems", "client_caused_delays", "loaded_data")
+    assert [key for key in keys if key in story_keys] == list(story_keys)
+    assert report.run_cost == "USD 0.0100, 2 agent calls, 10 tokens"
+    assert harness.tracers[0].summaries_before_flush == 1
+
+
+def test_run_report_uses_the_given_sections_and_shows_the_gaps(config: ProgramConfig) -> None:
+    def build(inputs: ReportInputs) -> SectionData:
+        return {}
+
+    spec = SectionSpec(key="talk", title="Talk", order=1, datasets=("transcripts",), build=build)
+    harness = _Harness(config, source=_FakeSource(gaps=(GAP,)), sections=(spec,))
+    harness.start()
+    [report] = harness.renderer.reports
+    assert [section.key for section in report.sections] == ["talk"]
+    assert report.sections[0].incomplete
+    assert [notice.label for notice in report.notices] == ["Transcripts"]
+    assert report.notices[0].affected_sections == ("Talk",)
+
+
+def test_run_record_holds_the_source_and_config_fingerprint(config: ProgramConfig) -> None:
+    record = _Harness(config).start().record
+    assert record.source == config.source
+    assert record.config_sha256 == config_fingerprint(config)
+
+
+def test_no_report_is_written_when_the_run_folder_exists(config: ProgramConfig) -> None:
+    harness = _Harness(config, store=_FakeRunStore(exists=True))
+    with pytest.raises(RunFolderExistsError):
+        harness.start()
+    assert harness.renderer.reports == []
+    assert harness.store.reports == []

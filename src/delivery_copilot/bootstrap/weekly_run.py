@@ -8,15 +8,17 @@ environment mapping (default ``os.environ``, AD-11).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
 import anyio
 
-from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.program_config import ProgramConfig, SourceConfig
+from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.clock import SystemClock
 from delivery_copilot.adapters.config_toml import load_program_config
+from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
@@ -38,7 +40,33 @@ SourceFactory = Callable[[SourceConfig], SourcePort]
 
 def build_source(config: SourceConfig) -> SourcePort:
     """Return the MCP source that runs the configured module over stdio."""
-    return McpSource.stdio(config.module, config.args, timeout_seconds=config.timeout_seconds)
+    return McpSource.stdio(
+        config.module,
+        config.args,
+        timeout_seconds=config.timeout_seconds,
+        disabled_operations=config.disabled_operations,
+    )
+
+
+def with_disabled_operations(
+    config: ProgramConfig, operations: Sequence[SourceOperation]
+) -> ProgramConfig:
+    """Return the effective config: ``operations`` added to the source's disabled ones.
+
+    Each operation appears once, configured ones first; the new source config is validated
+    again. With no operations, ``config`` itself is returned.
+
+    Raises:
+        pydantic.ValidationError: If an operation is not a week operation.
+    """
+    if not operations:
+        return config
+    source = config.source
+    disabled = tuple(dict.fromkeys((*source.disabled_operations, *operations)))
+    effective = SourceConfig.model_validate(
+        {**source.model_dump(), "disabled_operations": disabled}
+    )
+    return config.model_copy(update={"sources": (effective,)})
 
 
 def configure_logging(
@@ -70,8 +98,12 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     source_factory: SourceFactory = build_source,
     clock: Clock | None = None,
     tracer_factory: TracerFactory | None = None,
+    disabled_operations: Sequence[SourceOperation] = (),
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
+
+    ``disabled_operations`` are turned off for this run on top of the configured ones; the
+    run record holds the effective source config and its fingerprint.
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -81,7 +113,9 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
         RunFolderExistsError: If the run folder already exists.
         InvalidRequestError: If ``request`` is blank.
     """
-    config = load_program_config(config_dir, program_id)
+    config = with_disabled_operations(
+        load_program_config(config_dir, program_id), disabled_operations
+    )
     source = source_factory(config.source)
 
     def default_tracer(run_id: str) -> TracePort:
@@ -96,6 +130,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             run_store=FileRunStore(runs_dir),
             clock=clock or SystemClock(),
             tracer_factory=tracer_factory or default_tracer,
+            renderer=HtmlRunReportRenderer(),
         )
 
     return anyio.run(start)

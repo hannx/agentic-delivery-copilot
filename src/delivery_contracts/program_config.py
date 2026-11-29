@@ -13,10 +13,18 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Annotated, Final, Literal
 
-from pydantic import BeforeValidator, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from delivery_contracts.base import ContractModel, SourceId, Text
 from delivery_contracts.model_roles import ModelRoles
+from delivery_contracts.source import WEEK_OPERATIONS, SourceOperation
 
 SIMPLE_NAME_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_-]*$"
 """A name safe to use as one folder name: letters, digits, ``-`` and ``_``, no dot first."""
@@ -79,8 +87,26 @@ class WorkstreamConfig(ContractModel):
     name: Text
 
 
+def _unique_week_operations(
+    operations: tuple[SourceOperation, ...],
+) -> tuple[SourceOperation, ...]:
+    """Refuse operations that are not week operations, and any operation named twice."""
+    not_week = [operation.value for operation in operations if operation not in WEEK_OPERATIONS]
+    if not_week:
+        msg = f"only week operations can be disabled, not {', '.join(not_week)}"
+        raise ValueError(msg)
+    if len(set(operations)) != len(operations):
+        msg = "each operation may be disabled only once"
+        raise ValueError(msg)
+    return operations
+
+
 class SourceConfig(ContractModel):
-    """A read-only MCP source started over stdio as ``python -m <module> <args>``."""
+    """A read-only MCP source started over stdio as ``python -m <module> <args>``.
+
+    ``disabled_operations`` names week operations that are not called; each becomes a data
+    gap in the run, never an error (NFR-4).
+    """
 
     kind: Literal["mcp_stdio"] = "mcp_stdio"
     module: Annotated[str, StringConstraints(pattern=MODULE_PATTERN)]
@@ -88,6 +114,9 @@ class SourceConfig(ContractModel):
     timeout_seconds: Annotated[
         float, BeforeValidator(_reject_bool), Field(gt=0, le=MAX_SOURCE_TIMEOUT_SECONDS)
     ] = DEFAULT_SOURCE_TIMEOUT_SECONDS
+    disabled_operations: Annotated[
+        tuple[SourceOperation, ...], AfterValidator(_unique_week_operations)
+    ] = ()
 
 
 class Thresholds(ContractModel):

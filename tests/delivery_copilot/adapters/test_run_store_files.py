@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from delivery_copilot.adapters.run_store_files import RUN_RECORD_FILE, FileRunStore
+from delivery_contracts.program_config import SourceConfig
+from delivery_copilot.adapters.run_store_files import (
+    RUN_RECORD_FILE,
+    RUN_REPORT_FILE,
+    FileRunStore,
+)
 from delivery_copilot.domain.errors import RunFolderExistsError
 from delivery_copilot.domain.runs import DatasetLoad, RunRecord
 
@@ -24,6 +29,8 @@ def _record(**overrides: object) -> RunRecord:
         "created_at": NOW,
         "datasets": (DatasetLoad(name="work_items", valid_count=5, quarantined_count=0),),
         "gaps": (),
+        "source": SourceConfig(module="mcp_delivery_data.server"),
+        "config_sha256": "0" * 64,
     }
     values.update(overrides)
     return RunRecord.model_validate(values)
@@ -66,3 +73,30 @@ def test_path_shaped_names_are_refused_even_if_a_record_is_built_unchecked(
     with pytest.raises(ValueError, match="simple name"):
         FileRunStore(tmp_path / "runs").create_run(record)
     assert not (tmp_path / "runs").exists()
+
+
+def test_writes_the_run_report_into_review(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    folder = store.create_run(_record())
+    path = store.write_run_report(_record(), "<!DOCTYPE html>\n<p>caf\u00e9</p>\n")
+    assert path == folder / "review" / RUN_REPORT_FILE
+    assert RUN_REPORT_FILE == "run-report.html"
+    assert path.read_text(encoding="utf-8") == "<!DOCTYPE html>\n<p>caf\u00e9</p>\n"
+
+
+def test_the_run_report_replaces_an_earlier_draft_in_review(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path)
+    store.create_run(_record())
+    store.write_run_report(_record(), "old")
+    assert store.write_run_report(_record(), "new").read_text() == "new"
+
+
+def test_the_run_report_needs_an_existing_run_folder(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        FileRunStore(tmp_path).write_run_report(_record(), "page")
+
+
+def test_the_run_report_refuses_path_shaped_names(tmp_path: Path) -> None:
+    record = _record().model_copy(update={"run_id": "../escape"})
+    with pytest.raises(ValueError, match="simple name"):
+        FileRunStore(tmp_path).write_run_report(record, "page")

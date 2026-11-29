@@ -21,3 +21,11 @@ class RunStorePort(Protocol):
             RunFolderExistsError: If the folder exists; it is never overwritten.
         """
         ...
+
+    def write_run_report(self, record: RunRecord, html: str) -> Path:
+        """Write the run's Run Report page into its ``review/`` folder.
+
+        Returns:
+            The written page.
+        """
+        ...

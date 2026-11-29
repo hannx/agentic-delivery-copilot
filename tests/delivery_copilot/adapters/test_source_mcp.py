@@ -337,3 +337,52 @@ def test_a_group_of_timeouts_is_a_timeout() -> None:
 def test_a_mixed_group_is_a_connection_failure() -> None:
     group = ExceptionGroup("mixed", [TimeoutError(), OSError()])
     assert _failure_reason(group) == GapReason.CONNECTION
+
+
+def test_disabled_operations_are_not_called_and_become_gaps_in_interface_order() -> None:
+    called: list[str] = []
+
+    def spy(operation: SourceOperation) -> Tool:
+        def tool(program_id: str, week: int) -> Reply:
+            called.append(operation.value)
+            return _committed_tool(operation)(program_id, week)
+
+        return tool
+
+    server = _server({operation: spy(operation) for operation in WEEK_OPERATIONS})
+    source = McpSource(
+        lambda: Client(server),
+        timeout_seconds=30,
+        disabled_operations=(SourceOperation.GET_TRANSCRIPTS, SourceOperation.GET_FINANCE),
+    )
+    snapshot = anyio.run(source.load_week, PROGRAM_ID, 3)
+    assert called == ["get_program", "get_work_items", "get_staffing", "get_context"]
+    assert snapshot.gaps == tuple(
+        SourceGap(
+            operation=operation, datasets=OPERATION_DATASETS[operation], reason=GapReason.DISABLED
+        )
+        for operation in (SourceOperation.GET_FINANCE, SourceOperation.GET_TRANSCRIPTS)
+    )
+    assert "transcripts" not in snapshot.datasets
+    assert "work_items" in snapshot.datasets
+
+
+def test_an_unreachable_source_still_reports_disabled_operations_as_disabled() -> None:
+    factory: Callable[[], AbstractAsyncContextManager[ToolClient]] = _unreachable
+    source = McpSource(
+        factory, timeout_seconds=1, disabled_operations=(SourceOperation.GET_TRANSCRIPTS,)
+    )
+    snapshot = anyio.run(source.load_week, PROGRAM_ID, 3)
+    reasons = {gap.operation: gap.reason for gap in snapshot.gaps}
+    assert reasons[SourceOperation.GET_TRANSCRIPTS] is GapReason.DISABLED
+    assert reasons[SourceOperation.GET_FINANCE] is GapReason.CONNECTION
+    assert [gap.operation for gap in snapshot.gaps] == list(WEEK_OPERATIONS)
+
+
+def test_stdio_source_keeps_its_disabled_operations() -> None:
+    source = McpSource.stdio(
+        "mcp_delivery_data.server",
+        timeout_seconds=60,
+        disabled_operations=(SourceOperation.GET_TRANSCRIPTS,),
+    )
+    assert source.disabled_operations == frozenset({SourceOperation.GET_TRANSCRIPTS})

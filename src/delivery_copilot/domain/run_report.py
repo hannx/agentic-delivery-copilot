@@ -1,0 +1,256 @@
+"""The Run Report view: what the DM's page shows, built by code from the run (FR-17, NFR-4).
+
+The view is pure data: a header (Program, week, run ID, created time, request, labels), one
+data-gap notice per source operation that had a gap or quarantined records, the report
+sections in order, and the run cost. A renderer turns it into a page; it never computes.
+
+Sections are discovered, not listed: each is a domain module ``report_section_<key>.py``
+exposing ``SECTION`` (a :class:`SectionSpec`), with a template partial named after the key.
+A section declares the source datasets it reads, so a gap in one of them marks it incomplete.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Final, Literal
+
+from delivery_contracts.program import Program
+from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.source import (
+    DATASET_MODELS,
+    OPERATION_DATASETS,
+    WEEK_OPERATIONS,
+    SourceOperation,
+)
+from delivery_copilot.domain.errors import RunReportSectionError
+from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+from delivery_copilot.domain.tracing import RunCost
+
+SECTION_KEY_PATTERN: Final = r"^[a-z][a-z0-9_]*$"
+"""A section key: lowercase code name, also the module suffix and the partial's file name."""
+_SECTION_KEY: Final = re.compile(SECTION_KEY_PATTERN)
+
+SYNTHETIC_LABEL: Final = "Synthetic data, fictional company"
+AUDIENCE_LABEL: Final = "For the DM only"
+NO_GAPS_TEXT: Final = "No data gaps: every source loaded in full."
+NO_SECTION_TEXT: Final = "No report section uses this data yet"
+INCOMPLETE_TEXT: Final = "Incomplete: see data-gap notice"
+PHASE_2_TEXT: Final = "Phase 2: not collected yet"
+CREATED_AT_FORMAT: Final = "%Y-%m-%d %H:%M:%S UTC"
+COST_QUANTUM: Final = Decimal("0.0001")
+"""Run cost is shown in US dollars to four decimal places."""
+
+OPERATION_LABELS: Final[Mapping[SourceOperation, str]] = {
+    SourceOperation.GET_PROGRAM: "Program",
+    SourceOperation.GET_WORK_ITEMS: "Work Items",
+    SourceOperation.GET_STAFFING: "Staffing",
+    SourceOperation.GET_FINANCE: "Finance",
+    SourceOperation.GET_CONTEXT: "Context",
+    SourceOperation.GET_TRANSCRIPTS: "Transcripts",
+}
+"""How the page names each week operation of the source."""
+
+SectionData = Mapping[str, object]
+"""What a section's partial renders; values are data, never template text."""
+
+
+@dataclass(frozen=True)
+class ReportInputs:
+    """Everything a section may read: the run record, the loaded week, config and cost."""
+
+    record: RunRecord
+    snapshot: WeekSnapshot
+    config: ProgramConfig
+    run_cost: RunCost
+
+
+@dataclass(frozen=True)
+class SectionSpec:
+    """A Run Report section: its key, title, place, the datasets it reads and its builder.
+
+    Attributes:
+        key: Code name; the module is ``report_section_<key>`` and the partial
+            ``sections/<key>.html.j2``.
+        title: Heading shown on the page.
+        order: Place on the page; lower comes first (numbers are reserved per story).
+        datasets: Source datasets the section reads.
+        build: Returns the section's data from the run's inputs.
+    """
+
+    key: str
+    title: str
+    order: int
+    datasets: tuple[str, ...]
+    build: Callable[[ReportInputs], SectionData]
+
+    def __post_init__(self) -> None:
+        """Refuse a bad key, a blank title or an unknown dataset."""
+        if not _SECTION_KEY.fullmatch(self.key):
+            msg = f"section key {self.key!r} must match {SECTION_KEY_PATTERN}"
+            raise RunReportSectionError(msg)
+        if not self.title.strip():
+            msg = f"section {self.key} needs a title"
+            raise RunReportSectionError(msg)
+        unknown = [name for name in self.datasets if name not in DATASET_MODELS]
+        if unknown:
+            msg = f"section {self.key} names unknown datasets: {', '.join(unknown)}"
+            raise RunReportSectionError(msg)
+
+
+@dataclass(frozen=True)
+class ReportSection:
+    """One built section: its spec's identity, whether a gap touches it, and its data."""
+
+    key: str
+    title: str
+    order: int
+    datasets: tuple[str, ...]
+    incomplete: bool
+    data: SectionData
+
+
+@dataclass(frozen=True)
+class DataGapNotice:
+    """What is missing or partial from one source operation, and which sections it touches.
+
+    Attributes:
+        label: The operation's page name, e.g. ``Transcripts``.
+        operation: The operation name, e.g. ``get_transcripts``.
+        status: ``missing`` if any dataset is a gap, else ``partial`` (quarantined records).
+        reasons: Fixed gap reasons, each once; empty when only records were quarantined.
+        datasets: The datasets with a gap or quarantined records, in interface order.
+        quarantined_count: Records of the operation's datasets that were quarantined.
+        affected_sections: Titles of sections reading any of ``datasets``, in page order.
+    """
+
+    label: str
+    operation: str
+    status: Literal["missing", "partial"]
+    reasons: tuple[str, ...]
+    datasets: tuple[str, ...]
+    quarantined_count: int
+    affected_sections: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RunReport:
+    """The whole Run Report page as data."""
+
+    program_id: str
+    program_name: str | None
+    week: int
+    run_id: str
+    created_at: str
+    request: str | None
+    notices: tuple[DataGapNotice, ...]
+    sections: tuple[ReportSection, ...]
+    run_cost: str
+    synthetic_label: str = SYNTHETIC_LABEL
+    audience_label: str = AUDIENCE_LABEL
+    no_gaps_text: str = NO_GAPS_TEXT
+    no_section_text: str = NO_SECTION_TEXT
+    incomplete_text: str = INCOMPLETE_TEXT
+
+
+def format_run_cost(cost: RunCost) -> str:
+    """Return the run cost line; the only place the cost is rounded (half up, 4 places)."""
+    if cost.calls == 0:
+        return "No agent calls (code-only run): USD 0.0000"
+    if cost.calls_without_cost:
+        return f"Not traced: {cost.calls_without_cost} of {cost.calls} agent calls reported no cost"
+    amount = cost.cost_usd.quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
+    calls = "agent call" if cost.calls == 1 else "agent calls"
+    return f"USD {amount}, {cost.calls} {calls}, {cost.usage.total_tokens} tokens"
+
+
+def _ordered(sections: Iterable[SectionSpec]) -> tuple[SectionSpec, ...]:
+    ordered = tuple(sorted(sections, key=lambda spec: (spec.order, spec.key)))
+    keys = [spec.key for spec in ordered]
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    if duplicates:
+        msg = f"duplicate section keys: {', '.join(duplicates)}"
+        raise RunReportSectionError(msg)
+    return ordered
+
+
+def _operation_notice(
+    operation: SourceOperation, snapshot: WeekSnapshot, sections: Sequence[SectionSpec]
+) -> DataGapNotice | None:
+    gaps = [gap for gap in snapshot.gaps if gap.operation is operation]
+    gap_datasets = {name for gap in gaps for name in gap.datasets}
+    quarantined = {
+        name: result.quarantined_count
+        for name in OPERATION_DATASETS[operation]
+        if (result := snapshot.datasets.get(name)) is not None and result.quarantined_count
+    }
+    if not gaps and not quarantined:
+        return None
+    datasets = tuple(
+        name
+        for name in OPERATION_DATASETS[operation]
+        if name in gap_datasets or name in quarantined
+    )
+    return DataGapNotice(
+        label=OPERATION_LABELS[operation],
+        operation=operation.value,
+        status="missing" if gaps else "partial",
+        reasons=tuple(dict.fromkeys(gap.reason.value for gap in gaps)),
+        datasets=datasets,
+        quarantined_count=sum(quarantined.values()),
+        affected_sections=tuple(
+            spec.title for spec in _ordered(sections) if set(spec.datasets) & set(datasets)
+        ),
+    )
+
+
+def data_gap_notices(
+    snapshot: WeekSnapshot, sections: Sequence[SectionSpec]
+) -> tuple[DataGapNotice, ...]:
+    """Return one notice per week operation with a gap or quarantined records, in order."""
+    notices = (_operation_notice(operation, snapshot, sections) for operation in WEEK_OPERATIONS)
+    return tuple(notice for notice in notices if notice is not None)
+
+
+def _program_name(snapshot: WeekSnapshot) -> str | None:
+    result = snapshot.datasets.get("program")
+    if result is None:
+        return None
+    programs = [record for record in result.valid if isinstance(record, Program)]
+    return programs[0].name if programs else None
+
+
+def build_run_report(inputs: ReportInputs, sections: Sequence[SectionSpec]) -> RunReport:
+    """Return the Run Report of a run from its inputs and the report sections.
+
+    Raises:
+        RunReportSectionError: If two sections share a key.
+    """
+    specs = _ordered(sections)
+    notices = data_gap_notices(inputs.snapshot, specs)
+    gap_datasets = {name for notice in notices for name in notice.datasets}
+    record = inputs.record
+    return RunReport(
+        program_id=record.program_id,
+        program_name=_program_name(inputs.snapshot),
+        week=record.week,
+        run_id=record.run_id,
+        created_at=record.created_at.astimezone(UTC).strftime(CREATED_AT_FORMAT),
+        request=record.request,
+        notices=notices,
+        sections=tuple(
+            ReportSection(
+                key=spec.key,
+                title=spec.title,
+                order=spec.order,
+                datasets=spec.datasets,
+                incomplete=bool(set(spec.datasets) & gap_datasets),
+                data=spec.build(inputs),
+            )
+            for spec in specs
+        ),
+        run_cost=format_run_cost(inputs.run_cost),
+    )
