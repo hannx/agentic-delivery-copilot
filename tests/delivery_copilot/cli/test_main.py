@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -13,9 +14,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from delivery_contracts.source import DATASET_MODELS
+from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.source import DATASET_MODELS, WEEK_OPERATIONS, SourceOperation
 from delivery_copilot.application.weekly_run import StartedRun
-from delivery_copilot.cli.main import create_app
+from delivery_copilot.cli.main import WeekOperation, create_app
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
     ProgramConfigError,
@@ -39,11 +41,23 @@ class _RunnerSpy:
         if self.error is not None:
             raise self.error
         snapshot = WeekSnapshot(program_id="PRG-ERP", week=3, datasets={}, gaps=())
-        record = RunRecord.from_snapshot(
-            run_id=RUN_ID, snapshot=snapshot, request=None, created_at=NOW
+        record = RunRecord(
+            run_id=RUN_ID,
+            program_id="PRG-ERP",
+            week=3,
+            request=None,
+            created_at=NOW,
+            datasets=(),
+            gaps=(),
+            source=SourceConfig(module="mcp_delivery_data.server"),
+            config_sha256="0" * 64,
         )
+        folder = Path("runs/PRG-ERP") / RUN_ID
         return StartedRun(
-            record=record, run_folder=Path("runs/PRG-ERP") / RUN_ID, snapshot=snapshot
+            record=record,
+            run_folder=folder,
+            snapshot=snapshot,
+            report_path=folder / "review" / "run-report.html",
         )
 
 
@@ -69,6 +83,45 @@ def test_run_passes_program_week_and_request_and_names_the_folder() -> None:
     assert code == 0
     assert spy.calls == [{"program_id": "PRG-ERP", "week": 3, "request": "Weekly cut", "env": {}}]
     assert str(Path("runs/PRG-ERP") / RUN_ID) in out
+    assert f"Run Report: {Path('runs/PRG-ERP') / RUN_ID / 'review' / 'run-report.html'}" in out
+
+
+def test_disable_source_offers_exactly_the_week_operations() -> None:
+    assert [operation.value for operation in WeekOperation] == [
+        operation.value for operation in WEEK_OPERATIONS
+    ]
+
+
+def test_disable_source_passes_the_operations_in_order() -> None:
+    spy = _RunnerSpy()
+    code, _, _ = _invoke(
+        spy,
+        "run",
+        "--program",
+        "PRG-ERP",
+        "--week",
+        "3",
+        "--disable-source",
+        "get_transcripts",
+        "--disable-source",
+        "get_finance",
+    )
+    assert code == 0
+    assert spy.calls[0]["disabled_operations"] == (
+        SourceOperation.GET_TRANSCRIPTS,
+        SourceOperation.GET_FINANCE,
+    )
+
+
+@pytest.mark.parametrize("value", ["list_programs", "get_nothing", ""])
+def test_disable_source_accepts_week_operations_only(value: str) -> None:
+    spy = _RunnerSpy()
+    code, _, err = _invoke(
+        spy, "run", "--program", "PRG-ERP", "--week", "3", "--disable-source", value
+    )
+    assert code == 2
+    assert "--disable-source" in err
+    assert spy.calls == []
 
 
 def test_request_defaults_to_none_and_dirs_are_passed_when_given(tmp_path: Path) -> None:
@@ -179,6 +232,72 @@ def test_end_to_end_run_against_the_real_stdio_source(repo_root: Path, tmp_path:
     assert record["gaps"] == []
     assert len(record["datasets"]) == len(DATASET_MODELS)
     assert all(load["quarantined_count"] == 0 for load in record["datasets"])
+    page = (folder / "review" / "run-report.html").read_text(encoding="utf-8")
+    assert f"Run Report: {folder.resolve() / 'review' / 'run-report.html'}" in result.stdout
+    for text in (
+        "PRG-ERP",
+        folder.name,
+        "Synthetic data, fictional company",
+        "For the DM only",
+        "No data gaps: every source loaded in full.",
+        "Unowned problems",
+        "Client-caused delays",
+        "No agent calls (code-only run): USD 0.0000",
+    ):
+        assert text in page
+    assert re.search(r"https?:|//|@import|url\(", page) is None
+
+
+def test_end_to_end_run_with_a_source_disabled(repo_root: Path, tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    result = _copilot(
+        repo_root,
+        "run",
+        "--program",
+        "PRG-ERP",
+        "--week",
+        "3",
+        "--disable-source",
+        "get_transcripts",
+        "--runs-dir",
+        str(runs),
+    )
+    assert result.returncode == 0, result.stderr
+    [folder] = (runs / "PRG-ERP").iterdir()
+    record = json.loads((folder / "run.json").read_text())
+    assert [gap["operation"] for gap in record["gaps"]] == ["get_transcripts"]
+    assert record["source"]["disabled_operations"] == ["get_transcripts"]
+    page = (folder / "review" / "run-report.html").read_text(encoding="utf-8")
+    notice = page[page.index('id="data-gaps"') : page.index("</section>", page.index("data-gaps"))]
+    for text in (
+        "Transcripts",
+        "get_transcripts",
+        "missing",
+        "the source is turned off for this run",
+        "Datasets: transcripts",
+        "Sections affected: ",
+    ):
+        assert text in notice
+
+
+def test_end_to_end_bad_disable_value_creates_no_run_folder(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    runs = tmp_path / "runs"
+    result = _copilot(
+        repo_root,
+        "run",
+        "--program",
+        "PRG-ERP",
+        "--week",
+        "3",
+        "--disable-source",
+        "list_programs",
+        "--runs-dir",
+        str(runs),
+    )
+    assert result.returncode == 2
+    assert not runs.exists()
 
 
 @pytest.mark.parametrize(

@@ -98,3 +98,13 @@ def test_config_values_are_not_echoed(config_dir: Path) -> None:
         load_program_config(config_dir, "PRG-ERP")
     assert "secret-looking-value" not in str(caught.value)
     assert "model_roles.roles.support_verifier.model" in str(caught.value)
+
+
+def test_duplicate_disabled_operation_names_the_field(config_dir: Path) -> None:
+    _rewrite(
+        config_dir,
+        "timeout_seconds = 30",
+        'timeout_seconds = 30\ndisabled_operations = ["get_finance", "get_finance"]',
+    )
+    with pytest.raises(ProgramConfigError, match=r"sources\.0\.disabled_operations"):
+        load_program_config(config_dir, "PRG-ERP")

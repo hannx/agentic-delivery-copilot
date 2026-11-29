@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="robots" content="noindex">
+<title>Run Report {{ report.program_id }} week {{ report.week }}</title>
+<style>
+:root { --ink: #1d2433; --muted: #5b6475; --line: #d9dde5; --paper: #ffffff; --band: #f4f6f9; --warn: #8a4b00; --warn-bg: #fff4e0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+header { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 24px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+.labels { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.label { border: 1px solid var(--ink); border-radius: 4px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
+dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 8px 0 0; }
+dl.meta dt { color: var(--muted); }
+dl.meta dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+section { margin: 0 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; }
+section.incomplete { border-color: var(--warn); }
+.incomplete-note { display: inline-block; background: var(--warn-bg); color: var(--warn); padding: 2px 8px; border-radius: 4px; font-size: 13px; margin-bottom: 8px; }
+.notice { background: var(--warn-bg); border-left: 4px solid var(--warn); padding: 8px 12px; margin: 8px 0; }
+.empty { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--band); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Run Report: {{ report.program_id }}{% if report.program_name is not none %} ({{ report.program_name }}){% endif %}, Week {{ report.week }}</h1>
+<div class="labels">
+<span class="label">{{ report.synthetic_label }}</span>
+<span class="label">{{ report.audience_label }}</span>
+</div>
+<dl class="meta">
+<dt>Program</dt><dd>{{ report.program_id }}</dd>
+<dt>Week</dt><dd>{{ report.week }}</dd>
+<dt>Run ID</dt><dd>{{ report.run_id }}</dd>
+<dt>Created</dt><dd>{{ report.created_at }}</dd>
+<dt>Request</dt><dd>{% if report.request is not none %}{{ report.request }}{% else %}<span class="empty">No request</span>{% endif %}</dd>
+<dt>Run cost</dt><dd>{{ report.run_cost }}</dd>
+</dl>
+</header>
+
+<section id="data-gaps">
+<h2>Data-gap notice</h2>
+{% if report.notices %}
+{% for notice in report.notices %}
+<div class="notice">
+<strong>{{ notice.label }}</strong> ({{ notice.operation }}): {{ notice.status }}
+<ul>
+{% if notice.reasons %}<li>Reason: {{ notice.reasons | join("; ") }}</li>{% endif %}
+<li>Datasets: {{ notice.datasets | join(", ") }}</li>
+<li>{{ notice.quarantined_count }} quarantined record{{ "" if notice.quarantined_count == 1 else "s" }}</li>
+<li>Sections affected: {% if notice.affected_sections %}{{ notice.affected_sections | join(", ") }}{% else %}{{ report.no_section_text }}{% endif %}</li>
+</ul>
+</div>
+{% endfor %}
+{% else %}
+<p>{{ report.no_gaps_text }}</p>
+{% endif %}
+</section>
+
+{% for section, body in sections %}
+<section id="section-{{ section.key }}"{% if section.incomplete %} class="incomplete"{% endif %}>
+<h2>{{ section.title }}</h2>
+{% if section.incomplete %}<p class="incomplete-note">{{ report.incomplete_text }}</p>{% endif %}
+{{ body }}
+</section>
+{% endfor %}
+
+<footer>{{ report.synthetic_label }}. {{ report.audience_label }}.</footer>
+</main>
+</body>
+</html>

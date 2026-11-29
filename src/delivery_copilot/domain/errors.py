@@ -1,4 +1,4 @@
-"""Errors that stop a Weekly Run before it creates a run folder.
+"""Errors that stop a Weekly Run, most of them before it creates a run folder.
 
 Adapters translate outside failures into these, so the CLI can show one clear message
 instead of a stack trace (NFR-4).
@@ -33,3 +33,11 @@ class SourceUnavailableError(CopilotError):
 
 class RunFolderExistsError(CopilotError):
     """The run folder already exists; runs are never overwritten (AD-14)."""
+
+
+class RunReportSectionError(CopilotError):
+    """A Run Report section is malformed: bad key, title or datasets, or a duplicate key."""
+
+
+class RunReportTemplateError(CopilotError):
+    """A Run Report section has no template partial, or its partial cannot be loaded."""

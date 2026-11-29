@@ -12,6 +12,8 @@ import pytest
 from mcp import Client
 
 from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.source import SourceOperation
+from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.log_redaction import RedactingLogFilter
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.trace_run import RunTracer
@@ -22,8 +24,10 @@ from delivery_copilot.bootstrap.weekly_run import (
     build_source,
     configure_logging,
     run_weekly,
+    with_disabled_operations,
 )
 from delivery_copilot.domain.errors import ProgramConfigError, UnknownProgramError
+from delivery_copilot.domain.runs import config_fingerprint
 from delivery_copilot.ports.source import SourcePort
 from mcp_delivery_data.server import create_server
 
@@ -42,7 +46,11 @@ class _SourceFactorySpy:
     def __call__(self, config: SourceConfig) -> SourcePort:
         self.calls.append(config)
         server = create_server()
-        return McpSource(lambda: Client(server), timeout_seconds=config.timeout_seconds)
+        return McpSource(
+            lambda: Client(server),
+            timeout_seconds=config.timeout_seconds,
+            disabled_operations=config.disabled_operations,
+        )
 
 
 class _TracerSpy:
@@ -91,6 +99,59 @@ def test_runs_a_week_into_a_new_run_folder(config_dir: Path, tmp_path: Path) -> 
     assert all(load["quarantined_count"] == 0 for load in saved["datasets"])
     assert [config.module for config in spy.calls] == ["mcp_delivery_data.server"]
     assert tracers.run_ids == ["03-20261127T090507Z"]
+    assert started.report_path == started.run_folder / "review" / "run-report.html"
+    page = started.report_path.read_text(encoding="utf-8")
+    assert "03-20261127T090507Z" in page
+    assert "No data gaps: every source loaded in full." in page
+    assert saved["config_sha256"] == config_fingerprint(load_program_config(config_dir, "PRG-ERP"))
+
+
+def test_disabled_operations_reach_the_source_the_record_and_the_page(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    spy = _SourceFactorySpy()
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=3,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=spy,
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+        disabled_operations=(SourceOperation.GET_TRANSCRIPTS,),
+    )
+    assert spy.calls[0].disabled_operations == (SourceOperation.GET_TRANSCRIPTS,)
+    saved = json.loads((started.run_folder / "run.json").read_text())
+    assert saved["source"]["disabled_operations"] == ["get_transcripts"]
+    effective = with_disabled_operations(
+        load_program_config(config_dir, "PRG-ERP"), (SourceOperation.GET_TRANSCRIPTS,)
+    )
+    assert saved["config_sha256"] == config_fingerprint(effective)
+    assert saved["gaps"] == [
+        {
+            "operation": "get_transcripts",
+            "datasets": ["transcripts"],
+            "reason": "the source is turned off for this run",
+        }
+    ]
+    page = started.report_path.read_text(encoding="utf-8")
+    assert "the source is turned off for this run" in page
+
+
+def test_disabled_operations_are_added_to_the_configured_ones_once(config_dir: Path) -> None:
+    config = load_program_config(config_dir, "PRG-ERP")
+    configured = with_disabled_operations(config, (SourceOperation.GET_FINANCE,))
+    merged = with_disabled_operations(
+        configured, (SourceOperation.GET_TRANSCRIPTS, SourceOperation.GET_FINANCE)
+    )
+    assert merged.source.disabled_operations == (
+        SourceOperation.GET_FINANCE,
+        SourceOperation.GET_TRANSCRIPTS,
+    )
+    assert merged.source.module == config.source.module
+    assert merged.workstreams == config.workstreams
+    assert with_disabled_operations(config, ()) is config
 
 
 def test_invalid_config_fails_before_the_source_is_built(config_dir: Path, tmp_path: Path) -> None:
@@ -134,6 +195,16 @@ def test_build_source_runs_the_configured_module_over_stdio() -> None:
     assert isinstance(source, McpSource)
     assert source.name == "mcp_delivery_data.server"
     assert source.timeout_seconds == config.timeout_seconds
+    assert source.disabled_operations == frozenset()
+
+
+def test_build_source_turns_off_the_disabled_operations() -> None:
+    config = SourceConfig(
+        module="mcp_delivery_data.server", disabled_operations=(SourceOperation.GET_FINANCE,)
+    )
+    source = build_source(config)
+    assert isinstance(source, McpSource)
+    assert source.disabled_operations == frozenset({SourceOperation.GET_FINANCE})
 
 
 def test_configure_logging_installs_the_redacting_filter() -> None:

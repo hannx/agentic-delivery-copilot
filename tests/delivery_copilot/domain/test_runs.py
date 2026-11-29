@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import tomllib
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from delivery_contracts.boundary import validate_records
 from delivery_contracts.program import Workstream
+from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.domain.errors import (
     CopilotError,
@@ -25,10 +30,17 @@ from delivery_copilot.domain.runs import (
     RunRecord,
     SourceGap,
     WeekSnapshot,
+    config_fingerprint,
     make_run_id,
 )
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
+
+
+@pytest.fixture
+def config(repo_root: Path) -> ProgramConfig:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        return ProgramConfig.model_validate(tomllib.load(file))
 
 
 def test_run_id_is_padded_week_and_utc_timestamp() -> None:
@@ -99,10 +111,14 @@ def test_snapshot_counts_valid_and_quarantined_records_per_dataset() -> None:
     assert snapshot.quarantined_count == 1
 
 
-def test_run_record_from_snapshot_holds_request_counts_and_gaps() -> None:
+def test_run_record_from_snapshot_holds_request_counts_and_gaps(config: ProgramConfig) -> None:
     snapshot = _snapshot()
     record = RunRecord.from_snapshot(
-        run_id="03-20261127T090507Z", snapshot=snapshot, request="Weekly cut", created_at=NOW
+        run_id="03-20261127T090507Z",
+        snapshot=snapshot,
+        request="Weekly cut",
+        created_at=NOW,
+        config=config,
     )
     assert record.status == "review"
     assert record.program_id == "PRG-ERP"
@@ -115,6 +131,50 @@ def test_run_record_from_snapshot_holds_request_counts_and_gaps() -> None:
     assert dumped["gaps"][0]["reason"] == "the source did not answer in time"
 
 
-def test_run_record_refuses_path_shaped_ids() -> None:
+def test_run_record_refuses_path_shaped_ids(config: ProgramConfig) -> None:
     with pytest.raises(ValidationError):
-        RunRecord.from_snapshot(run_id="../03", snapshot=_snapshot(), request=None, created_at=NOW)
+        RunRecord.from_snapshot(
+            run_id="../03", snapshot=_snapshot(), request=None, created_at=NOW, config=config
+        )
+
+
+def test_disabled_gap_reason_is_a_fixed_text() -> None:
+    assert GapReason.DISABLED.value == "the source is turned off for this run"
+
+
+def test_config_fingerprint_is_the_sha256_of_the_canonical_json(config: ProgramConfig) -> None:
+    canonical = json.dumps(
+        config.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+    assert config_fingerprint(config) == hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def test_config_fingerprint_changes_with_any_setting(config: ProgramConfig) -> None:
+    source = config.source.model_copy(
+        update={"disabled_operations": (SourceOperation.GET_TRANSCRIPTS,)}
+    )
+    changed = config.model_copy(update={"sources": (source,)})
+    assert config_fingerprint(changed) != config_fingerprint(config)
+    assert len(config_fingerprint(config)) == 64
+
+
+def test_run_record_holds_the_effective_source_and_config_fingerprint(
+    config: ProgramConfig,
+) -> None:
+    record = RunRecord.from_snapshot(
+        run_id="03-20261127T090507Z",
+        snapshot=_snapshot(),
+        request=None,
+        created_at=NOW,
+        config=config,
+    )
+    assert record.source == config.source
+    assert record.config_sha256 == config_fingerprint(config)
+    dumped = record.model_dump(mode="json")
+    assert dumped["source"] == {
+        "kind": "mcp_stdio",
+        "module": "mcp_delivery_data.server",
+        "args": ["--seed", "42"],
+        "timeout_seconds": 30.0,
+        "disabled_operations": [],
+    }

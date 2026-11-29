@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Final, NoReturn, Protocol
 
@@ -103,7 +103,12 @@ class McpSource:
     """Reads one Program week through an MCP client session."""
 
     def __init__(
-        self, client_factory: ClientFactory, *, timeout_seconds: float, name: str = "MCP"
+        self,
+        client_factory: ClientFactory,
+        *,
+        timeout_seconds: float,
+        name: str = "MCP",
+        disabled_operations: Iterable[SourceOperation] = (),
     ) -> None:
         """Read through sessions from ``client_factory``.
 
@@ -111,20 +116,34 @@ class McpSource:
             client_factory: Opens a connected client session.
             timeout_seconds: Longest wait for one operation.
             name: How messages name the source.
+            disabled_operations: Week operations never called; each becomes a data gap.
         """
         self.client_factory = client_factory
         self.timeout_seconds = timeout_seconds
         self.name = name
+        self.disabled_operations = frozenset(disabled_operations)
 
     @classmethod
-    def stdio(cls, module: str, args: Sequence[str] = (), *, timeout_seconds: float) -> McpSource:
+    def stdio(
+        cls,
+        module: str,
+        args: Sequence[str] = (),
+        *,
+        timeout_seconds: float,
+        disabled_operations: Iterable[SourceOperation] = (),
+    ) -> McpSource:
         """Return a source that runs ``python -m <module> <args>`` and talks over stdio."""
         server = StdioServerParameters(command=sys.executable, args=["-m", module, *args])
 
         def connect() -> AbstractAsyncContextManager[ToolClient]:
             return Client(server)
 
-        return cls(connect, timeout_seconds=timeout_seconds, name=module)
+        return cls(
+            connect,
+            timeout_seconds=timeout_seconds,
+            name=module,
+            disabled_operations=disabled_operations,
+        )
 
     async def _call(
         self, client: ToolClient, operation: SourceOperation, arguments: dict[str, object]
@@ -162,10 +181,17 @@ class McpSource:
         raise SourceUnavailableError(msg)
 
     async def load_week(self, program_id: str, week: int) -> WeekSnapshot:
-        """Return one validated Program week, with data gaps for whatever failed."""
+        """Return one validated Program week, with data gaps for whatever failed or is off.
+
+        Gaps come in interface order of their operations.
+        """
         datasets: dict[str, ValidationResult[ContractModel]] = {}
-        gaps: list[SourceGap] = []
-        pending = list(WEEK_OPERATIONS)
+        gaps = [
+            _gap(op, OPERATION_DATASETS[op], GapReason.DISABLED)
+            for op in WEEK_OPERATIONS
+            if op in self.disabled_operations
+        ]
+        pending = [op for op in WEEK_OPERATIONS if op not in self.disabled_operations]
         arguments: dict[str, object] = {"program_id": program_id, "week": week}
         try:
             with anyio.fail_after(self.timeout_seconds * SESSION_BUDGET_CALLS):
@@ -192,6 +218,7 @@ class McpSource:
                 extra={"source": self.name, "error_type": type(error).__name__},
             )
             gaps.extend(_gap(op, OPERATION_DATASETS[op], reason) for op in pending)
+        gaps.sort(key=lambda gap: WEEK_OPERATIONS.index(gap.operation))
         return WeekSnapshot(program_id=program_id, week=week, datasets=datasets, gaps=tuple(gaps))
 
 

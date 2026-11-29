@@ -37,10 +37,10 @@ The server waits for an MCP client on stdin/stdout. It offers seven read-only to
 ## Run a week
 
 ```bash
-uv run copilot run --program PRG-ERP --week 3 [--request "Weekly cut"]
+uv run copilot run --program PRG-ERP --week 3 [--request "Weekly cut"] [--disable-source get_transcripts]
 ```
 
-This starts a Weekly Run: it reads the Program config, starts the MCP server above, loads and validates the week, and creates `runs/<program>/<run_id>/` with an empty `review/` folder and a `run.json` record. The record holds the run ID (`<week>-<UTC timestamp>`), the request word for word, the valid and quarantined record counts per dataset, and any data gaps (operations the source could not answer). An unknown Program, a week outside the Program, an invalid config or a blank request stops with one error message and creates no folder.
+This starts a Weekly Run: it reads the Program config, starts the MCP server above, loads and validates the week, and creates `runs/<program>/<run_id>/` with a `run.json` record and the Run Report page `review/run-report.html`. The record holds the run ID (`<week>-<UTC timestamp>`), the request word for word, the valid and quarantined record counts per dataset, any data gaps (operations the source could not answer or that were turned off), the effective source config and the SHA-256 of the canonical JSON of the validated Program config (not of the TOML file, so comments and formatting do not change it). The Run Report opens offline (no external links or scripts), is labelled "Synthetic data, fictional company" and "For the DM only", and has a data-gap notice naming each missing or partial source, its datasets, quarantined record count and the sections it affects. `--disable-source <operation>` (repeatable) turns a source operation off for one run, as does `disabled_operations` in the Program config; see `docs/run-report-sections.md`, which also explains how to add a Run Report section. An unknown Program, a week outside the Program, an invalid config or a blank request stops with one error message and creates no folder.
 
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 

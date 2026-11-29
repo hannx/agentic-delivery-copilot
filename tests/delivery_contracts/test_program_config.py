@@ -18,6 +18,7 @@ from delivery_contracts.program_config import (
     RiskMatrix,
     Thresholds,
 )
+from delivery_contracts.source import SourceOperation
 
 BANDS: list[dict[str, object]] = [
     {"level": "Low", "min_score": 1, "max_score": 3},
@@ -239,3 +240,27 @@ def test_committed_development_config_is_valid(repo_root: Path) -> None:
     assert config.earned_value.crediting_rule == "0/100"
     assert config.model_roles == DEFAULT_MODEL_ROLES
     assert config.source.module == "mcp_delivery_data.server"
+
+
+def test_no_source_operation_is_disabled_by_default() -> None:
+    assert ProgramConfig.model_validate(_raw()).source.disabled_operations == ()
+
+
+def test_week_operations_can_be_disabled() -> None:
+    raw = _raw()
+    raw["sources"][0]["disabled_operations"] = ["get_transcripts", "get_finance"]
+    config = ProgramConfig.model_validate(raw)
+    assert config.source.disabled_operations == (
+        SourceOperation.GET_TRANSCRIPTS,
+        SourceOperation.GET_FINANCE,
+    )
+
+
+@pytest.mark.parametrize(
+    "operations",
+    [["list_programs"], ["get_nothing"], ["get_finance", "get_finance"], "get_finance"],
+)
+def test_disabled_operations_are_unique_week_operations(operations: object) -> None:
+    raw = _raw()
+    raw["sources"][0]["disabled_operations"] = operations
+    assert any(path.startswith("sources.0.disabled_operations") for path in _error_paths(raw))

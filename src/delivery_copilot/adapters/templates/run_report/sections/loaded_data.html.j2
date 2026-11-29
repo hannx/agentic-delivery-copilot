@@ -1,0 +1,10 @@
+<div class="table-wrap">
+<table>
+<thead><tr><th>Dataset</th><th>Source</th><th>Loaded records</th><th>Quarantined</th><th>State</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td>{{ row.dataset }}</td><td>{{ row.source }}</td><td class="num">{{ "-" if row.valid_count is none else row.valid_count }}</td><td class="num">{{ "-" if row.quarantined_count is none else row.quarantined_count }}</td><td>{{ row.state }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
