@@ -1,0 +1,77 @@
+# Adding facts and a Signal check
+
+Every number the copilot shows or an agent cites is a **fact**: computed by code, held in the run's **Fact Registry**, never produced by an LLM (PRD G-8, AD-5). Code-detected Signals (for example the category 3 overspend Signal) are raised by **Signal checks** that read those facts. Both live in **compute steps**, which are discovered, not listed, so stories that add facts in parallel never edit the same file.
+
+## How a run computes
+
+After the week is loaded, the Weekly Run:
+
+1. Discovers every `compute_<key>` module of `delivery_copilot.domain` and takes its `COMPUTE`.
+2. Runs each step's **fact producer** in order (`order`, then `key`). Its facts join the registry; a later step's producer sees every fact registered before it.
+3. Runs each step's **Signal check** against the complete registry. Code numbers the proposals `SIG-<week>-<ordinal>` with `assign_signal_id`; a check never sets a Signal ID.
+4. Hands the result (`ComputeResult`: registry, Signals, failures) to the Run Report as `ReportInputs.computed` and keeps it on `StartedRun.computed`.
+
+A step whose datasets did not load is **skipped** and one whose fact producer raises `FactComputationError` is **failed** (it registers nothing): both are recorded with their reason and the run continues (NFR-4). A Signal check that raises `FactComputationError` is recorded per step as **signals_failed**: the step's facts stay registered and shown, with a one-line note. A bad fact is a programming error and stops the run: a duplicate fact ID, an unknown namespace, an audience that differs from the namespace rule, a derived-from fact that is not registered, a second currency, or a Signal citing an unregistered fact. A Signal proposal for a week other than the run's raises `ComputeStepError`.
+
+## A compute step is one module
+
+`src/delivery_copilot/domain/compute_<key>.py`:
+
+```python
+COMPUTE: Final = ComputeStep(
+    key="<key>",  # must equal the module suffix; matches ^[a-z][a-z0-9_]*$
+    order=300,  # use your story's reserved Run Report order number
+    datasets=("planned_value", "work_items"),  # every dataset the step reads
+    facts=_facts,  # (ComputeInputs, FactRegistry) -> Iterable[Fact]
+    signals=_signals,  # optional: (ComputeInputs, FactRegistry) -> Iterable[SignalProposal]
+)
+```
+
+- Both `facts` and `signals` are optional (they default to `no_facts` and `no_signals`), so a Signal-only step (for example a RAID or data-defect check) declares just `signals`.
+- Read records with `inputs.records("work_items", WorkItem)` or, for one-object datasets, `inputs.record("contract", Contract)`. Thresholds and Workstreams come from `inputs.config`.
+- Raise `FactComputationError` (with a reason the DM can read, no personal data) when the week's data cannot give the figure, for example a role with no cost rate, or two source records whose IDs give the same fact ID.
+- Put formulas in a pure domain module (as `domain/finance.py`), tested first against hand-checked values; the compute module only wires records to formulas and formulas to facts.
+
+No other file changes, except one line per new namespace (below).
+
+## A fact
+
+```python
+Fact.model_validate(
+    {
+        "fact_id": fact_id("cpi", "workstream", "WS-INT"),  # -> "cpi.workstream.ws_int"
+        "value": cpi,  # Decimal, unrounded
+        "unit": FactUnit.RATIO,  # money, ratio, percent, hours or weeks
+        "derived_from": ("earned_value.workstream.ws_int", "actual_cost.workstream.ws_int"),
+    }
+)
+```
+
+- **ID:** `<namespace>.program`, `<namespace>.workstream.<slug>` or `<namespace>.milestone.<slug>`. Build it with `fact_id`, which lowercases source IDs and turns other characters into `_`.
+- **Value:** `Decimal`, never rounded. Rounding happens once, when a renderer calls `resolve_fact` (money half up to 0.01; ratios and weeks to 0.0001; percent and hours to 0.1). A `percent` fact holds a ratio (`0.15`) and is shown times 100 (`15.0%`), as `burn_vs_plan` is.
+- **Money:** give `currency` (the contract's); other units take none. A run has one currency.
+- **Provenance:** at least one `SourceReference` (dataset, optional record IDs, optional `workstream_id` it was narrowed to) or one derived-from fact that is already registered.
+- **Audience:** never set it. It comes from the namespace rule, `FACT_NAMESPACES` in `src/delivery_contracts/facts.py`: internal figures never reach the SteerCo Pack (G-7).
+- **Undefined figures** (EAC without Earned Value, burn without Planned Value) are **not registered**. A renderer shows "Not defined yet" for a fact that is absent.
+
+## Namespaces and who owns them
+
+Adding a namespace is a one-line addition to `FACT_NAMESPACES`, with its audience. A fact ID is registered by exactly one step, so parallel stories never collide:
+
+| Namespaces | Scope | Owner |
+|---|---|---|
+| `planned_value`, `earned_value` (0/100), `actual_cost`, `budget`, `burn_vs_plan`, `eac` | Program and each Workstream | 2.4 (`compute_finance`) |
+| `contract_value`, `approved_change_requests`, `planned_margin`, `forecast_margin`, `margin_vs_plan`, `contingency_reserve`, `contingency_used`, `contingency_remaining` | Program | 2.4 |
+| `penalty_exposure`, `bonus_at_risk` | Program and each Milestone | 2.4 |
+| `cost_variance`, `schedule_variance`, `cpi`, `spi`, `etc`, `earned_schedule`, `schedule_variance_time`, `spi_time` (and VAC, TCPI, 50/50 when added) | Program and each Workstream | 2.5 |
+| `contingency_drawdown`, `contingency_linked`, `contingency_unlinked` | Program | 2.6 |
+
+A step that needs another story's facts runs after it (higher `order`) and reads them from the registry it is given; it never registers them again.
+
+## A Signal check
+
+A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
+
+## Showing facts
+
+A Run Report section reads `inputs.computed.registry` and shows each figure through `resolve_fact`, linking it to a source list built from the `ResolvedFact` (`anchor`, `sources`, `derived_links`); see `report_section_finance.py` and [Adding a Run Report section](run-report-sections.md).

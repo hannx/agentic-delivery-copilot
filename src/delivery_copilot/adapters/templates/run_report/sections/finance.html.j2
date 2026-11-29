@@ -1,0 +1,64 @@
+{% macro figure(fact) -%}
+{% if fact is none %}<span class="empty">{{ section.data.not_defined_text }}</span>{% else %}<a href="#{{ fact.anchor }}">{{ fact.text }}</a>{% endif %}
+{%- endmacro %}
+{% macro term(fact) -%}
+{% if fact is none %}<span class="empty">{{ section.data.no_term_text }}</span>{% else %}{{ figure(fact) }}{% endif %}
+{%- endmacro %}
+{% if section.data.message is not none %}
+<p class="empty">{{ section.data.message }}</p>
+{% else %}
+{% if section.data.note is not none %}<p class="incomplete-note">{{ section.data.note }}</p>{% endif %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Program figure</th><th>Value</th></tr></thead>
+<tbody>
+{% for row in section.data.program_rows %}
+<tr><td>{{ row.label }}</td><td class="num">{{ figure(row.fact) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% if section.data.workstream_rows %}
+<h3>Burn vs plan by Workstream</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Workstream</th><th>Budget</th><th>Planned Value to date</th><th>Earned Value</th><th>Actual Cost</th><th>Burn vs plan</th><th>Forecast at completion (EAC)</th></tr></thead>
+<tbody>
+{% for row in section.data.workstream_rows %}
+<tr><td>{{ row.workstream_id }} {{ row.name }}</td><td class="num">{{ figure(row.budget) }}</td><td class="num">{{ figure(row.planned_value) }}</td><td class="num">{{ figure(row.earned_value) }}</td><td class="num">{{ figure(row.actual_cost) }}</td><td class="num">{{ figure(row.burn_vs_plan) }}</td><td class="num">{{ figure(row.eac) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if section.data.milestone_rows %}
+<h3>Milestone exposure</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Milestone</th><th>Penalty exposure</th><th>Bonus at risk</th></tr></thead>
+<tbody>
+{% for row in section.data.milestone_rows %}
+<tr><td>{{ row.milestone_id }} {{ row.name }}</td><td class="num">{{ term(row.penalty) }}</td><td class="num">{{ term(row.bonus) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if section.data.signals %}
+<h3>Overspend Signals</h3>
+<ul>
+{% for signal in section.data.signals %}
+<li><strong>{{ signal.signal_id }}</strong> ({{ signal.level }}): {{ signal.description }} Cites: {% for fact in signal.facts %}<a href="#{{ fact.anchor }}">{{ fact.fact_id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<h3>Sources</h3>
+<ul class="sources">
+{% for fact in section.data.sources %}
+<li id="{{ fact.anchor }}"><code>{{ fact.fact_id }}</code> = {{ fact.text }} ({{ fact.audience.value }}).
+{% for source in fact.sources %}{% if loop.first %}From: {% endif %}{{ source.dataset }}{% if source.workstream_id is not none %} of {{ source.workstream_id }}{% endif %}{% if source.record_ids %} [{{ source.record_ids | join(", ") }}]{% endif %}{% if not loop.last %}; {% else %}.{% endif %}{% endfor %}
+{% for name, anchor in fact.derived_links %}{% if loop.first %}Derived from: {% endif %}<a href="#{{ anchor }}">{{ name }}</a>{% if not loop.last %}, {% else %}.{% endif %}{% endfor %}
+</li>
+{% endfor %}
+</ul>
+{% endif %}

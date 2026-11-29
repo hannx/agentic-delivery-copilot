@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final, Literal
@@ -26,6 +26,7 @@ from delivery_contracts.source import (
     WEEK_OPERATIONS,
     SourceOperation,
 )
+from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import RunReportSectionError
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost
@@ -60,12 +61,14 @@ SectionData = Mapping[str, object]
 
 @dataclass(frozen=True)
 class ReportInputs:
-    """Everything a section may read: the run record, the loaded week, config and cost."""
+    """Everything a section may read: run record, loaded week, config, cost and computed facts."""
 
     record: RunRecord
     snapshot: WeekSnapshot
     config: ProgramConfig
     run_cost: RunCost
+    computed: ComputeResult = field(default_factory=ComputeResult.empty)
+    """The run's Fact Registry, code Signals and compute failures."""
 
 
 @dataclass(frozen=True)
