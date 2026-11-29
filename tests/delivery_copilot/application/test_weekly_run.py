@@ -12,14 +12,16 @@ from pathlib import Path
 import anyio
 import pytest
 
-from delivery_contracts.boundary import ValidationResult
+from delivery_contracts.boundary import QuarantinedRecord, ValidationResult
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
+from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.application.weekly_run import StartedRun, start_weekly_run
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
     RunFolderExistsError,
+    RunReportTemplateError,
     UnknownProgramError,
     WeekOutOfRangeError,
 )
@@ -53,6 +55,7 @@ class _FakeSource:
     gaps: tuple[SourceGap, ...] = ()
     loaded: list[tuple[str, int]] = field(default_factory=list)
     listed: int = 0
+    extra: Mapping[str, ValidationResult[Program]] = field(default_factory=dict)
 
     async def list_programs(self) -> tuple[Program, ...]:
         self.listed += 1
@@ -61,7 +64,7 @@ class _FakeSource:
     async def load_week(self, program_id: str, week: int) -> WeekSnapshot:
         self.loaded.append((program_id, week))
         empty: ValidationResult[Program] = ValidationResult(valid=(), quarantined=())
-        datasets: Mapping[str, ValidationResult[Program]] = {"program": empty}
+        datasets: Mapping[str, ValidationResult[Program]] = {"program": empty, **self.extra}
         return WeekSnapshot(program_id=program_id, week=week, datasets=datasets, gaps=self.gaps)
 
 
@@ -270,5 +273,41 @@ def test_no_report_is_written_when_the_run_folder_exists(config: ProgramConfig) 
     harness = _Harness(config, store=_FakeRunStore(exists=True))
     with pytest.raises(RunFolderExistsError):
         harness.start()
-    assert harness.renderer.reports == []
     assert harness.store.reports == []
+
+
+@dataclass
+class _FailingRenderer:
+    def render_run_report(self, report: RunReport) -> str:
+        raise RunReportTemplateError("broken partial")
+
+
+def test_a_render_failure_creates_no_run_folder(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+    harness.renderer = _FailingRenderer()  # type: ignore[assignment]  # renderer double that fails
+    with pytest.raises(RunReportTemplateError):
+        harness.start()
+    assert harness.store.records == []
+    assert harness.store.reports == []
+
+
+def test_finance_timeout_and_a_quarantined_work_item_reach_the_rendered_page(
+    config: ProgramConfig,
+) -> None:
+    finance_gap = SourceGap(
+        operation=SourceOperation.GET_FINANCE, datasets=("contract",), reason=GapReason.TIMEOUT
+    )
+    bad = QuarantinedRecord(index=0, source="work_items", reasons=("id: missing",), record={})
+    work_items: ValidationResult[Program] = ValidationResult(valid=(), quarantined=(bad,))
+    source = _FakeSource(gaps=(finance_gap,), extra={"work_items": work_items})
+    harness = _Harness(config, source=source)
+    renderer = HtmlRunReportRenderer()
+    harness.start()
+    [report] = harness.renderer.reports
+    html = renderer.render_run_report(report)
+    assert [(n.label, n.status) for n in report.notices] == [
+        ("Work Items", "partial"),
+        ("Finance", "missing"),
+    ]
+    assert "Finance" in html
+    assert "1 quarantined record<" in html

@@ -2,10 +2,10 @@
 title: 'Story 2.2: Run Report page with data-gap notices'
 type: 'feature'
 created: '2026-11-29'
-status: 'in-review'
+status: 'done'
 baseline_revision: '0a7704556718330aaa756d242060a633556b3c40'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-agentic-delivery-copilot-2026-11-25/ARCHITECTURE-SPINE.md'
@@ -158,6 +158,16 @@ A replayed run emits no cost today; the replay adapter (Epic 7) must record `age
 
 ## Auto Run Result
 
-Status: paused (token budget), in-review.
+Status: done. The run paused once at WIP commit b2ef6ec because the token budget ran out, then resumed.
 
-Resume point: the review pass is triaged and logged above. The patch message (7 bullets matching the `[patch]` rows) was sent to the implementation subagent, which was stopped partway, so some patches may be applied and others not. To resume: check each `[patch]` row against the code, finish the missing ones, run the five gates, then write the Finalize section and set the status to `done`. The pre-patch tree passed all gates (1630 tests, 99.13% coverage).
+**Summary.** Every Weekly Run now writes `review/run-report.html`, a self-contained Jinja2 page (autoescape, StrictUndefined, inline CSS, CSP `default-src 'none'`). It shows the Program, week, run ID, request, run cost, the synthetic-data and DM-only labels, a per-operation data-gap notice, the two Phase 2 placeholder sections and a Loaded data table. Sections are discovered from `domain/report_section_<key>.py` plus a partial, so Stories 2.4–2.8 each add two files and edit no shared file (`docs/run-report-sections.md`). A source operation can be turned off with `disabled_operations` or `--disable-source`. `run.json` records the source config and the config fingerprint.
+
+**Files.** New: `domain/run_report.py`, `domain/report_section_{loaded_data,unowned_problems,client_caused_delays}.py`, `application/run_report.py`, `ports/artifact.py`, `adapters/run_report_html.py`, `adapters/templates/run_report/**`, `docs/run-report-sections.md`, plus mirrored tests. Changed: `program_config.py`, `runs.py`, `errors.py`, `source_mcp.py`, run store, `application/weekly_run.py`, `bootstrap/weekly_run.py`, `cli/main.py`, README, `pyproject.toml`, `uv.lock`.
+
+**Findings.** 33 triaged: high 0, medium 7, low 19, false 6, maybe-false 1. All `[patch]` rows are applied; the 2 `[defer]` rows are in the frontmatter. On resume, patches 2–5 had already landed in the WIP commit. Patch 1's render-failure test, patch 6's real-renderer application test and patch 7's docs wording were finished on resume. A stale test that expected no render when the run folder already exists was relaxed: rendering now comes before the folder is created, by design.
+
+**followup_review_recommended: true.** More than one medium finding was patched, and the resume added tests nobody has reviewed yet.
+
+**Verification.** `ruff format --check`, `ruff check`, `mypy` (strict, 169 files), `lint-imports` (11 contracts kept) and `pytest` all pass: 1635 passed, 99.13% coverage.
+
+**Residual risks.** Replayed runs show "No agent calls" until the replay adapter emits cost-less `agent_call` events (deferred). The default folders still come from the checkout (carried over from 2.1). The page has had no visual check in a browser in this session. No build-log row was added; the coordinator records waves.

@@ -56,4 +56,4 @@ module = "mcp_delivery_data.server"
 disabled_operations = ["get_transcripts"]
 ```
 
-or for one run: `copilot run --program PRG-ERP --week 3 --disable-source get_transcripts`. The run completes; the operation is not called and its datasets appear as a data gap with the reason "the source is turned off for this run". `run.json` records the effective source config and the SHA-256 of the effective Program config.
+or for one run: `copilot run --program PRG-ERP --week 3 --disable-source get_transcripts`. The run completes; the operation is not called and its datasets appear as a data gap with the reason "the source is turned off for this run". `run.json` records the effective source config and the SHA-256 of the canonical JSON of the validated Program config (not of the TOML file, so comments and formatting do not change it).
