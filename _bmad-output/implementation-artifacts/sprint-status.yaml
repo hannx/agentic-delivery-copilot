@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-26-2026 11:05
-last_updated: 11-26-2026 16:00
+last_updated: 11-29-2026 16:30
 project: agentic-delivery-copilot
 project_key: NOKEY
 tracking_system: file-system
@@ -49,7 +49,7 @@ development_status:
 
   epic-2: in-progress
   2-1-program-configuration-and-a-weekly-run-command-that-loads-a: done
-  2-2-run-report-page-with-data-gap-notices: in-progress
+  2-2-run-report-page-with-data-gap-notices: done
   2-3-signal-model-identity-and-the-link-function-eval-matcher: done
   2-4-fact-registry-with-margin-vs-plan-burn-and-forecast: backlog
   2-5-earned-value-and-earned-schedule: backlog
