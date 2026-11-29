@@ -20,7 +20,8 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 6 | 1.8, 1.9 | Variability tests and the MCP server both read finished data |
 | 7 | 2.1 | Config and Weekly Run command; needs the MCP server |
 | 8 | 2.2 | Run Report page; every later section plugs into it |
-| 9 | 2.4, 2.5, 2.6, 2.7, 2.8 | Each adds its own domain functions and its own Run Report section (separate template partials) |
-| 10 | 2.9 | Finalise and trends need all facts |
+| 9 | 2.4 | Fact Registry, the compute step and code-raised Signals; 2.5 and 2.6 register facts in it and 2.7 and 2.8 raise Signals through it, so it lands first (re-planned 2026-11-29 under the rule above) |
+| 10 | 2.5, 2.6, 2.7, 2.8 | Each adds its own domain functions, facts or Signals and its own Run Report section (separate template partials) |
+| 11 | 2.9 | Finalise and trends need all facts |
 
 Epics 3 to 7 are planned into waves when Epic 2 is merged, from the stories' actual dependencies at that point. Stories with an owner step (1.6, 3.5, 3.8, 3.10, 4.1, 4.3, 5.2, 7.1, 7.2) pause their track until the owner acts.
