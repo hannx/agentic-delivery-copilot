@@ -72,7 +72,15 @@ class _LoggingSpy:
 def _invoke(runner: _RunnerSpy, *args: str) -> tuple[int, str, str]:
     app = create_app(runner=runner, env={}, configure=_LoggingSpy())
     result = CliRunner().invoke(app, list(args))
-    return result.exit_code, result.stdout, result.stderr
+    # Typer forces coloured output on CI (GITHUB_ACTIONS); compare plain text only.
+    return result.exit_code, _plain(result.stdout), _plain(result.stderr)
+
+
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _plain(text: str) -> str:
+    return _ANSI_ESCAPE.sub("", text)
 
 
 def test_run_passes_program_week_and_request_and_names_the_folder() -> None:
