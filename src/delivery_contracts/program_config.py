@@ -222,6 +222,10 @@ class RiskMatrix(ContractModel):
         if len(set(levels)) != len(levels):
             msg = "band levels must be unique"
             raise ValueError(msg)
+        order = list(RiskLevel)
+        if any(order.index(later) < order.index(earlier) for earlier, later in pairwise(levels)):
+            msg = "band levels must follow the level order Low, Medium, Elevated, High, Critical"
+            raise ValueError(msg)
         for previous, band in pairwise(bands):
             if band.min_score <= previous.max_score:
                 msg = "bands must be in ascending order and must not overlap"

@@ -122,7 +122,8 @@ class RiskRatingRange:
         max_score: The highest score of any cell in the range.
         lowest_level: The lowest level of any cell, after the any-5 floor.
         highest_level: The highest level of any cell, after the any-5 floor.
-        dm_to_decide: Whether the range spans more than one level.
+
+    ``dm_to_decide`` tells whether the range spans more than one level.
     """
 
     min_score: int

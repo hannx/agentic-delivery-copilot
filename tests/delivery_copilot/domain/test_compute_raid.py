@@ -214,8 +214,8 @@ def test_without_contract_value_the_signal_uses_the_schedule_delay() -> None:
     assert "Risk Score 16 = likelihood 4 \N{MULTIPLICATION SIGN} impact 4, High." in (
         signal.description
     )
-    assert signal.description.endswith(
-        "Impact anchor: critical-path delay against a Milestone, 14 days."
+    assert "Impact anchor: critical-path delay against a Milestone, 14 days." in (
+        signal.description
     )
 
 
@@ -248,13 +248,64 @@ def test_a_milestone_that_is_not_loaded_is_still_anchored_but_not_quantified() -
     assert signal.level is RiskLevel.ELEVATED
 
 
-def test_a_milestone_without_penalty_or_bonus_falls_back_to_the_schedule() -> None:
+def test_an_on_time_milestone_without_penalty_or_bonus_uses_the_configured_impact() -> None:
     raw = _raw()
     raw["milestones"][0]["penalty"] = None
     raw["milestones"][0]["bonus"] = None
     [signal] = _run(raw).signals
-    assert signal.level is RiskLevel.MEDIUM  # on time: 4 x 1 = 4
+    assert signal.level is RiskLevel.ELEVATED  # on time is not quantifiable: 4 x 3 = 12
     assert signal.citations == (WorkItemCitation(work_item_id="INT-819"),)
+    assert "configured impact 3" in signal.description
+
+
+def test_a_late_milestone_without_penalty_or_bonus_sets_the_schedule_impact() -> None:
+    raw = _raw()
+    raw["milestones"][0]["penalty"] = None
+    raw["milestones"][0]["bonus"] = None
+    raw["milestones"][0]["forecast_date"] = "2026-05-10"
+    [signal] = _run(raw).signals
+    assert signal.level is RiskLevel.MEDIUM  # 2 days late reaches the 1-day minimum: 4 x 2 = 8
+    assert "critical-path delay against a Milestone, 2 days." in signal.description
+
+
+def test_without_contract_value_the_description_says_the_money_was_not_quantified() -> None:
+    [signal] = _run(with_contract=False).signals
+    assert signal.level is RiskLevel.ELEVATED  # on time, money not quantifiable: 4 x 3 = 12
+    assert signal.description.endswith(
+        "configured impact 3. Milestone penalty and bonus not quantified: "
+        "contract value not computed this run."
+    )
+
+
+def test_with_contract_value_the_description_has_no_money_gap_clause() -> None:
+    [signal] = _run().signals
+    assert "not quantified" not in signal.description
+
+
+def test_a_share_exactly_on_a_half_step_is_shown_rounded_half_up() -> None:
+    raw = _raw()
+    raw["milestones"][0]["penalty"] = "2562.50"  # 0.25% of 1,025,000, the impact 2 minimum
+    raw["milestones"][0]["bonus"] = None
+    [signal] = _run(raw).signals
+    assert signal.level is RiskLevel.MEDIUM  # 4 x 2 = 8
+    assert "penalty and bonus at stake, 0.3% of contract value." in signal.description
+
+
+def test_a_level_lifted_by_the_any_five_rule_says_so() -> None:
+    matrix = RiskMatrix(blocked_dependency_likelihood=5, unquantified_impact=1)
+    config = _config().model_copy(update={"risk_matrix": matrix})
+    raw = _raw()
+    raw["dependencies"][0]["milestone_id"] = None
+    [signal] = _run(raw, config=config).signals
+    assert signal.level is RiskLevel.HIGH
+    assert (
+        "Risk Score 5 = likelihood 5 \N{MULTIPLICATION SIGN} impact 1, "
+        "High (lifted by the any-5 rule)."
+    ) in signal.description
+
+
+def test_a_level_not_lifted_has_no_any_five_note() -> None:
+    assert "any-5" not in _run().signals[0].description
 
 
 def test_likelihood_and_unquantified_impact_come_from_the_config() -> None:

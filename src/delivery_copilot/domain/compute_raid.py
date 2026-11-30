@@ -12,7 +12,7 @@ registered.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 
 from delivery_contracts.answer_key import SignalAnchors, SignalCategory
@@ -38,6 +38,10 @@ CONTRACT_VALUE_FACT: Final = fact_id("contract_value", "program")
 PERCENT: Final = Decimal(100)
 SHOWN_PERCENT: Final = Decimal("0.1")
 TIMES: Final = "\N{MULTIPLICATION SIGN}"
+ANY_FIVE_TEXT: Final = " (lifted by the any-5 rule)"
+MONEY_NOT_QUANTIFIED_TEXT: Final = (
+    "Milestone penalty and bonus not quantified: contract value not computed this run."
+)
 
 
 def _money_at_stake(milestone: Milestone) -> Decimal | None:
@@ -52,11 +56,19 @@ def _consequence(milestone: Milestone | None, registry: FactRegistry) -> ImpactC
     contract_value = (
         registry.get(CONTRACT_VALUE_FACT).value if CONTRACT_VALUE_FACT in registry else None
     )
+    delay = (milestone.forecast_date - milestone.baseline_date).days
     return ImpactConsequence(
-        schedule_delay_days=(milestone.forecast_date - milestone.baseline_date).days,
+        schedule_delay_days=delay if delay > 0 else None,  # on time: not quantifiable
         money_at_stake=_money_at_stake(milestone),
         contract_value=contract_value,
     )
+
+
+def _money_gap(milestone: Milestone | None, registry: FactRegistry) -> str:
+    """A clause saying the Milestone's money terms were not weighed, when that is so."""
+    if milestone is None or _money_at_stake(milestone) is None or CONTRACT_VALUE_FACT in registry:
+        return ""
+    return f" {MONEY_NOT_QUANTIFIED_TEXT}"
 
 
 def _anchor_text(assessment: ImpactAssessment | None, configured_impact: int) -> str:
@@ -65,7 +77,7 @@ def _anchor_text(assessment: ImpactAssessment | None, configured_impact: int) ->
     if assessment.anchor is ImpactAnchor.SCHEDULE_DELAY:
         return f"{assessment.anchor.value}, {assessment.measure} days"
     whole = "contract value" if assessment.anchor is ImpactAnchor.MILESTONE_MONEY else "budget"
-    shown = (assessment.measure * PERCENT).quantize(SHOWN_PERCENT)
+    shown = (assessment.measure * PERCENT).quantize(SHOWN_PERCENT, rounding=ROUND_HALF_UP)
     return f"{assessment.anchor.value}, {shown}% of {whole}"
 
 
@@ -86,11 +98,13 @@ def _signal(
     if assessment is not None and assessment.anchor is ImpactAnchor.MILESTONE_MONEY:
         citations.append(FactCitation(fact_id=CONTRACT_VALUE_FACT))
     for_milestone = "" if milestone_id is None else f" for Milestone {milestone_id}"
+    lifted = ANY_FIVE_TEXT if rated.any_five_applied else ""
     description = (
         f"Dependency {dependency.dependency_id} is Blocked on the critical path "
         f"(Work Items {', '.join(critical)}){for_milestone}: Risk Score {rated.score} = "
-        f"likelihood {rated.likelihood} {TIMES} impact {rated.impact}, {rated.level.value}. "
-        f"Impact anchor: {_anchor_text(assessment, impact)}."
+        f"likelihood {rated.likelihood} {TIMES} impact {rated.impact}, "
+        f"{rated.level.value}{lifted}. Impact anchor: {_anchor_text(assessment, impact)}."
+        f"{_money_gap(milestone, registry)}"
     )
     return SignalProposal(
         category=SignalCategory.RISK_AND_STATUS,

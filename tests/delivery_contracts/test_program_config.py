@@ -357,3 +357,24 @@ def test_likelihood_and_impact_settings_are_one_to_five(field: str, value: objec
     raw = _raw()
     raw["risk_matrix"][field] = value
     assert f"risk_matrix.{field}" in _error_paths(raw)
+
+
+@pytest.mark.parametrize(
+    "levels",
+    [
+        pytest.param(["Critical", "Medium", "Elevated", "High", "Low"], id="swapped-ends"),
+        pytest.param(["Low", "Elevated", "Medium", "High", "Critical"], id="swapped-middle"),
+    ],
+)
+def test_band_levels_must_ascend_in_level_order(levels: list[str]) -> None:
+    bands = [band | {"level": level} for band, level in zip(BANDS, levels, strict=True)]
+    with pytest.raises(ValidationError, match="level order"):
+        _matrix(bands)
+
+
+def test_bands_may_skip_levels_in_order() -> None:
+    bands: list[dict[str, object]] = [
+        {"level": "Low", "min_score": 1, "max_score": 9},
+        {"level": "High", "min_score": 10, "max_score": 25},
+    ]
+    assert [band.level for band in _matrix(bands).bands] == [RiskLevel.LOW, RiskLevel.HIGH]

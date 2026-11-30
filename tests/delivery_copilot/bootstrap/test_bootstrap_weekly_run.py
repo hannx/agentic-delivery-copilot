@@ -292,3 +292,21 @@ def test_week_4_page_lists_the_overspend_signal_with_its_cited_facts(
     signals = signals[: signals.index("</ul>")]
     assert "<strong>SIG-004-001</strong> (High)" in signals
     assert 'href="#fact-burn_vs_plan.workstream.ws_int"' in signals
+
+
+def test_week_5_page_shows_the_raid_signal_for_dep_01(config_dir: Path, tmp_path: Path) -> None:
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=5,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+    )
+    page = started.report_path.read_text(encoding="utf-8")
+    raid = page[page.index('id="section-raid"') :]
+    raid = raid[: raid.index("</section>")]
+    for expected in ("DEP-01", "INT-819", "MS-05", "Critical", "Risk Score 20"):
+        assert expected in raid

@@ -2,7 +2,7 @@
 title: 'Story 2.7: Risk matrix banding and code-detected RAID Signals'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'ca97e155416535eb86bafa9f56db71bd05ad8f0b'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -82,6 +82,45 @@ deferred: []
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-11-30 — Review pass
+- verdicts: 24 findings — high 0, medium 4, low 13, false 7, maybe-false 0
+- findings:
+  - `[false]` `[reject]` Intent (a): "DM to decide" only at function level, no run caller — the AC asks for the banding function; Story 3.5 is the caller (epics.md: "code computes each Risk Score and level with the Story 2.7 function").
+  - `[false]` `[reject]` Intent (b): contradiction never produced in a run — code Signals carry no contradicting evidence; stance comes with analyst evidence in 3.5; the function and its tests cover it.
+  - `[low]` `[reject]` Intent (c): cost-exposure anchor not fed from run data — a Dependency record has no cost exposure in the data; the anchor is for 3.5's analyst Risks; wiring needs new data, not a direct fix.
+  - `[false]` `[reject]` Intent (d): code defaults for bands/any-5 — the task brief asks for "defaulted fields" in the Program config; the function reads only the config (test `test_bands_and_the_any_five_floor_come_from_the_config`).
+  - `[medium]` `[patch]` Intent (e): no end-to-end test from seeded data to rendered RAID section — grouped with VG gap below.
+  - `[false]` `[reject]` Intent (f): choices the intent does not state — descriptive list; each choice is recorded in Design Notes or config comments.
+  - `[false]` `[reject]` Blind 1: RAID section shows every category 5 Signal — `ComputeResult.signals` holds code Signals only (compute step), so all category 5 there come from code; analyst Signals are a separate path (Epic 3).
+  - `[low]` `[reject]` Blind 2: Dependency/Milestone records not cited — the Citation contract has no Dependency or Milestone kind; they are anchors; fixing needs a contract change or new facts.
+  - `[medium]` `[patch]` Blind 3: on-time Milestone rates lower (Medium) than no Milestone (Elevated) — confirmed in `_consequence`; patched: schedule anchor used only when forecast late.
+  - `[medium]` `[patch]` Blind 4: missing contract value silently lowers the level — confirmed; patched: description says the money anchor was not quantified.
+  - `[low]` `[patch]` Blind 5: half-even rounding shows 0.25% as 0.2% — confirmed; patched with ROUND_HALF_UP.
+  - `[low]` `[reject]` Blind 6: cost anchor never used in runs — same as Intent (c).
+  - `[low]` `[reject]` Blind 7: contradicting display never triggers; contract value counted as evidence — template branch is for 3.5 evidence; counting the cited fact follows the AC ("number of independent Citations").
+  - `[low]` `[patch]` Blind 8: any-5 lift not shown in description; `dm_to_decide` docstring — patched: description names the any-5 rule; docstring fixed. Unused `score_risk_range` is for 3.5 (see Intent (a)).
+  - `[low]` `[reject]` Blind 9: score only in description text — Signal contract has no score field and the AC needs none; a structured Risk record is Story 3.5 (AD-16 Risk ID); adding fields widens a shared contract.
+  - `[low]` `[reject]` Blind 10: `needed_by` ignored — FR-12 names Milestone delay, not needed-by slippage; would add a new anchor.
+  - `[low]` `[reject]` Blind 11: config changes not documented outside TOML — the TOML is the commented config reference; band names were already exactly the RiskLevel values.
+  - `[low]` `[reject]` Blind 12: answer-key test hard-codes Critical / separate harness — the hard-coded values equal the answer key; a shared fixture is refactoring across another story's file.
+  - `[medium]` `[patch]` Edge 1: contract value absent lowers level silently — grouped with Blind 4.
+  - `[low]` `[reject]` Edge 2: duplicate Dependency IDs give two Signals — unlikely in source data and the link function de-duplicates same-category Signals sharing a Dependency anchor.
+  - `[low]` `[reject]` Edge 3: duplicate Milestone IDs, last wins — unlikely; a guard adds a new failure path.
+  - `[low]` `[patch]` Edge 4: band levels accepted out of RiskLevel order — config validation at the boundary; patched with a validator and test.
+  - `[false]` `[reject]` Edge 5: bool/non-int ratings — mypy strict types the callers as int and config ratings are strict ints; not reachable.
+  - `[medium]` `[patch]` VG: no real-pipeline test of the week-5 RAID section — patched: bootstrap week-5 page test.
+
+## Paused (token budget), 2026-11-30
+
+State: implementation committed (`9b05751`); review pass 1 triaged (log above); all six patches applied and committed as WIP. The targeted tests for the patched files pass (186), and ruff passes. The full suite has not been re-run after the patches, and the Auto Run Result is not written yet.
+
+Resume steps (in `/Users/hanna/Coding/adc-wt/story-2-7`, branch `story-2-7-raid`):
+1. Check the patch tests exist in `tests/delivery_copilot/domain/test_compute_raid.py`: on-time Milestone gives `unquantified_impact`, money gap clause, half-up 0.25%, any-5 text. Also check `tests/delivery_contracts/test_program_config.py` has a band-order validator test. Add any that are missing.
+2. Run `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`, `GITHUB_ACTIONS=true uv run pytest`. All must pass.
+3. Run `uv run copilot run --program PRG-ERP --week 5` and check that the RAID section shows the DEP-01 Critical Signal.
+4. In the triage log, record each patch as applied. Write `## Auto Run Result`: patched 4 medium + 3 low (followup_review_recommended: true, because ≥2 medium were patched; the unverified risk is the on-time-Milestone rule change). Set `status: done`, commit (hooks on), no push or merge.
+5. Give Hanna the plain-language walkthrough.
 
 ## Design Notes
 
