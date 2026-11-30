@@ -25,6 +25,7 @@ from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, run_compute
 from delivery_copilot.domain.data_defects import ReopenedWorkItem, reopened_work_items
+from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.runs import WeekSnapshot
 from mcp_delivery_data.server import create_server
 
@@ -59,6 +60,7 @@ def weeks() -> dict[int, tuple[WeekSnapshot, ComputeResult]]:
     async def load(week: int) -> tuple[WeekSnapshot, ComputeResult]:
         snapshot = await source.load_week("PRG-ERP", week)
         assert snapshot.gaps == ()
+        check_id_collisions(snapshot)  # seed data holds no ID collision: no false positive
         return snapshot, run_compute(ComputeInputs(snapshot=snapshot, config=config), steps)
 
     return {week: anyio.run(load, week) for week in WEEKS}

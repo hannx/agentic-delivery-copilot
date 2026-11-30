@@ -3,8 +3,10 @@
 Pure rules over one week's Work Items. Four defect types are found:
 
 - **Duplicate:** two or more Work Items in one Workstream with the same normalised title
-  and the same normalised acceptance criteria (casefold, whitespace collapsed).
-- **Missing Estimate:** a Work Item with no Estimate.
+  and the same normalised acceptance criteria (casefold, whitespace collapsed; the
+  criteria compared as a set, in any order).
+- **Missing Estimate:** a Work Item with no Estimate. An Estimate of 0 counts as present:
+  only a missing Estimate is a defect.
 - **Due date past at creation:** the current due date lies before the creation date.
 - **Hours after close:** the latest status is Done and hours were logged in a Program week
   after the week of that Done change. A Work Item reopened and not closed again is open, so
@@ -12,6 +14,8 @@ Pure rules over one week's Work Items. Four defect types are found:
 
 A **reopened Work Item** is one with a ``Reopened`` status change that follows a ``Done``
 change: delivered work that was opened again, the input to later Scope Creep analysis.
+Each Done counts for one reopen: a second Reopened with no new Done in between is not a
+new reopen.
 Source data is never corrected here; defects are only reported.
 """
 
@@ -53,12 +57,16 @@ class DataDefect:
 class ReopenedWorkItem:
     """A delivered Work Item that was reopened, as input for Scope Creep analysis.
 
+    ``title``, ``acceptance_criteria`` and ``description`` are untrusted source text,
+    copied verbatim: they must be delimited and marked as data before they reach a prompt
+    (FR-46), and shown escaped.
+
     Attributes:
         work_item_id: The Work Item.
         workstream_id: Its Workstream.
         title: Its title (source text).
         delivered_week: Program week of the Done change the first reopen follows.
-        reopen_weeks: Program week of each ``Reopened`` change that follows a Done change.
+        reopen_weeks: Program week of each ``Reopened`` change that follows a new Done change.
         current_status: Its latest status.
         hours_since_reopen: Hours logged from the first reopen week on, unrounded.
         acceptance_criteria: Its acceptance criteria (source text).
@@ -88,7 +96,7 @@ def _normalised(text: str) -> str:
 def _duplicates(work_items: Iterable[WorkItem]) -> list[DataDefect]:
     groups: dict[tuple[str, str, tuple[str, ...]], list[str]] = defaultdict(list)
     for item in work_items:
-        criteria = tuple(_normalised(criterion) for criterion in item.acceptance_criteria)
+        criteria = tuple(sorted(_normalised(c) for c in item.acceptance_criteria))
         groups[(item.workstream_id, _normalised(item.title), criteria)].append(item.work_item_id)
     return [
         DataDefect(DataDefectType.DUPLICATE, tuple(sorted(ids)))
@@ -147,6 +155,7 @@ def _reopens(history: Iterable[StatusChange]) -> list[tuple[StatusChange, Status
             last_done = change
         elif change.status is WorkItemStatus.REOPENED and last_done is not None:
             pairs.append((last_done, change))
+            last_done = None  # one reopen per delivery
     return pairs
 
 

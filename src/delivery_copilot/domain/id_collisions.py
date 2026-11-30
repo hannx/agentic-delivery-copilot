@@ -8,6 +8,7 @@ folder, and stops the run with one clear error (owner decision 2026-11-30).
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Final
@@ -15,6 +16,8 @@ from typing import Final
 from delivery_contracts.transcripts import Transcript
 from delivery_copilot.domain.errors import CopilotError
 from delivery_copilot.domain.runs import WeekSnapshot
+
+logger = logging.getLogger(__name__)
 
 ENTITY_ID_FIELDS: Final[Mapping[str, str]] = {
     "workstreams": "workstream_id",
@@ -49,6 +52,12 @@ def _raise_on_collision(entity_type: str, ids: Iterable[str]) -> None:
     found = _first_collision(ids)
     if found is not None:
         identifier, count = found
+        logger.warning(  # no ID in the log: person IDs may be among them (FR-43)
+            "ID collision in %s: %d records share one ID",
+            entity_type,
+            count,
+            extra={"entity_type": entity_type, "record_count": count},
+        )
         msg = f"ID collision: {count} {entity_type} records share ID {identifier}"
         raise IdCollisionError(msg)
 

@@ -78,7 +78,10 @@ def test_a_reopened_work_item_is_a_row_with_hours_to_a_tenth(
         workstream_id="WS-FIN",
         title="Reporting pack",
         status_history=_history(
-            ("Done", "2026-04-03"), ("Reopened", "2026-04-06"), ("Reopened", "2026-04-20")
+            ("Done", "2026-04-03"),
+            ("Reopened", "2026-04-06"),
+            ("Done", "2026-04-17"),
+            ("Reopened", "2026-04-20"),
         ),
         logged_hours=[
             {"week": 6, "person_id": "P-1", "hours": "1.25"},

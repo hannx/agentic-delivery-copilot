@@ -210,3 +210,21 @@ def test_reopened_work_items_come_by_id(work_item: WorkItemFactory) -> None:
     history = _history(("Done", date(2026, 3, 13)), ("Reopened", date(2026, 3, 16)))
     items = (work_item("B-1", status_history=history), work_item("A-1", status_history=history))
     assert [item.work_item_id for item in reopened_work_items(items, START)] == ["A-1", "B-1"]
+
+
+def test_same_criteria_in_another_order_is_one_duplicate(work_item: WorkItemFactory) -> None:
+    first = work_item("A-1", title="Load vendors", acceptance_criteria=["Load", "Reconcile"])
+    second = work_item("A-2", title="Load vendors", acceptance_criteria=["reconcile", "Load"])
+    assert find_data_defects((first, second), START) == (
+        DataDefect(DataDefectType.DUPLICATE, ("A-1", "A-2")),
+    )
+
+
+def test_a_reopen_counts_once_per_done(work_item: WorkItemFactory) -> None:
+    history = _history(
+        ("Done", date(2026, 3, 13)),  # week 2
+        ("Reopened", date(2026, 3, 16)),  # week 3
+        ("Reopened", date(2026, 4, 6)),  # week 6, not delivered again in between
+    )
+    [listed] = reopened_work_items((work_item("A-1", status_history=history),), START)
+    assert (listed.delivered_week, listed.reopen_weeks) == (2, (3,))

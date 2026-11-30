@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
@@ -53,25 +54,23 @@ def _transcript(transcript_id: str, *utterance_ids: str) -> Transcript:
     return Transcript.model_validate(raw)
 
 
-def test_the_entity_types_with_their_own_id_are_checked() -> None:
-    assert set(ENTITY_ID_FIELDS) == {
-        "workstreams",
-        "people",
-        "work_items",
-        "milestones",
-        "contingency_drawdowns",
-        "change_requests",
-        "master_data_tables",
-        "skus",
-        "uat_scenarios",
-        "assumptions",
-        "dependencies",
-        "transcripts",
-    }
+NATURAL_KEY_DATASETS = frozenset(
+    {"staffing", "rate_card", "planned_value", "workstream_budgets", "milestone_payments"}
+)
+"""List datasets whose records have no ID of their own (keyed by week, role, Work Item...)."""
+
+
+def test_every_list_dataset_is_checked_or_known_to_have_a_natural_key() -> None:
+    for dataset in DATASET_MODELS:
+        if dataset in OBJECT_DATASETS:
+            continue
+        assert (dataset in ENTITY_ID_FIELDS) != (dataset in NATURAL_KEY_DATASETS), dataset
+
+
+def test_every_checked_field_exists_on_its_model() -> None:
     for dataset, field_name in ENTITY_ID_FIELDS.items():
-        assert dataset in DATASET_MODELS
         assert dataset not in OBJECT_DATASETS
-        assert field_name in DATASET_MODELS[dataset].model_fields
+        assert field_name in DATASET_MODELS[dataset].model_fields, dataset
     assert UTTERANCES == "utterances"
 
 
@@ -127,3 +126,17 @@ def test_transcript_collisions_come_before_utterance_collisions() -> None:
 
 def test_missing_datasets_are_not_checked() -> None:
     check_id_collisions(_snapshot())
+
+
+def test_a_collision_is_logged_without_its_id(caplog: pytest.LogCaptureFixture) -> None:
+    snapshot = _snapshot(people=(_person("P-1"), _person("P-1")))
+    with caplog.at_level(logging.WARNING), pytest.raises(IdCollisionError):
+        check_id_collisions(snapshot)
+    [entry] = caplog.records
+    assert entry.levelno == logging.WARNING
+    assert (getattr(entry, "entity_type", None), getattr(entry, "record_count", None)) == (
+        "people",
+        2,
+    )
+    assert "P-1" not in entry.getMessage()
+    assert all("P-1" not in str(value) for value in vars(entry).values())

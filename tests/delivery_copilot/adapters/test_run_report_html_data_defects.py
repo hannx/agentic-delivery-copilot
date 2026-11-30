@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -10,10 +11,12 @@ from typing import Any
 
 import pytest
 
+from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.base import ContractModel
 from delivery_contracts.boundary import ValidationResult
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.signals import FactCitation, Signal
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.domain.compute import ComputeInputs, run_compute
@@ -63,7 +66,11 @@ def _reopened_item() -> WorkItem:
     return WorkItem.model_validate(raw)
 
 
-def _html(config: ProgramConfig, work_items: tuple[WorkItem, ...] | None) -> str:
+def _html(
+    config: ProgramConfig,
+    work_items: tuple[WorkItem, ...] | None,
+    extra_signals: tuple[Signal, ...] = (),
+) -> str:
     datasets: dict[str, ValidationResult[ContractModel]] = {
         "program": ValidationResult(valid=(PROGRAM,), quarantined=()),
     }
@@ -71,6 +78,7 @@ def _html(config: ProgramConfig, work_items: tuple[WorkItem, ...] | None) -> str
         datasets["work_items"] = ValidationResult(valid=work_items, quarantined=())
     snapshot = WeekSnapshot(program_id="PRG-ERP", week=8, datasets=datasets, gaps=())
     computed = run_compute(ComputeInputs(snapshot=snapshot, config=config), (COMPUTE,))
+    computed = replace(computed, signals=computed.signals + extra_signals)
     record = RunRecord.from_snapshot(
         run_id="08-20261127T090507Z", snapshot=snapshot, request=None, created_at=NOW, config=config
     )
@@ -87,11 +95,11 @@ def test_defect_signals_and_the_reopened_list_are_shown_escaped(config: ProgramC
     assert "Reopened Work Items" in html
     assert "SIG-008-001" in html
     assert "Missing Estimate: Work Item FIN-1" in html
-    assert "FIN-1" in html
     assert "16.0" in html
     assert "<script>x</script>" not in html
-    assert "&lt;script&gt;x&lt;/script&gt;{{ 7*7 }}" in html
-    assert "49" not in html
+    escaped = "&lt;script&gt;x&lt;/script&gt;{{ 7*7 }}"  # shown as text, never evaluated
+    for text in (f"Pack {escaped}", f"Criterion {escaped}", f"Changed {escaped}"):
+        assert text in html
 
 
 def test_without_work_items_both_sections_say_why(config: ProgramConfig) -> None:
@@ -104,3 +112,19 @@ def test_clean_data_shows_the_empty_texts(config: ProgramConfig) -> None:
     html = _html(config, ())
     assert "No data defect found by the code checks." in html
     assert "No delivered Work Item was reopened." in html
+
+
+def test_a_skipped_step_still_shows_other_category_7_signals(config: ProgramConfig) -> None:
+    drawdown = Signal(
+        signal_id="SIG-008-001",
+        category=SignalCategory.DATA_QUALITY,
+        anchors=SignalAnchors(workstream_ids=("WS-FIN",)),
+        citations=(FactCitation(fact_id="contingency_unlinked.program"),),
+        week=8,
+        level=RiskLevel.LOW,
+        description="Unlinked contingency drawdown: CD-018",
+    )
+    html = _html(config, None, (drawdown,))
+    assert "Not computed: missing datasets: work_items" in html
+    assert "SIG-008-001" in html
+    assert "Unlinked contingency drawdown: CD-018" in html
