@@ -17,6 +17,7 @@ SPECIFIC_ANCHOR_FIELDS: Final = (
     "assumption_ids",
     "dependency_ids",
     "utterance_ids",
+    "drawdown_ids",
 )
 """Anchor types precise enough to identify one finding; a Workstream alone is not."""
 
@@ -52,8 +53,8 @@ def signals_link(a: Linkable, b: Linkable) -> bool:
     """Whether two findings are the same Signal (owner decision D2).
 
     They link when they share the Signal Category and either share a specific anchor (Work Item,
-    Milestone, Assumption, Dependency or utterance) or, when neither has any specific anchor,
-    share a Workstream.
+    Milestone, Assumption, Dependency, utterance or contingency drawdown) or, when neither has
+    any specific anchor, share a Workstream.
     """
     if a.category != b.category:
         return False

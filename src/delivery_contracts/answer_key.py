@@ -88,6 +88,8 @@ class SignalAnchors(ContractModel):
     assumption_ids: UniqueIds = ()
     dependency_ids: UniqueIds = ()
     utterance_ids: UniqueIds = ()
+    drawdown_ids: UniqueIds = ()
+    """Contingency drawdowns: the only record an unlinked-drawdown Signal can be about (FR-15)."""
 
     @model_validator(mode="after")
     def _check_at_least_one_anchor(self) -> Self:
@@ -100,6 +102,7 @@ class SignalAnchors(ContractModel):
                 self.assumption_ids,
                 self.dependency_ids,
                 self.utterance_ids,
+                self.drawdown_ids,
             )
         ):
             msg = "at least one anchor (of any anchor type) is required"

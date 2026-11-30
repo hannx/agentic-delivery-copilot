@@ -118,7 +118,7 @@ def test_overspend_signals_match_the_answer_key_burn(
         and Decimal(evm["planned_value"])
         and Decimal(evm["actual_cost"]) / Decimal(evm["planned_value"]) > OVERSPEND
     }
-    signals = computed[week].signals
+    signals = [signal for signal in computed[week].signals if not signal.anchors.drawdown_ids]
     assert {ws for signal in signals for ws in signal.anchors.workstream_ids} == expected
     assert all(signal.category is SignalCategory.SYSTEMIC_OVERSPEND for signal in signals)
 

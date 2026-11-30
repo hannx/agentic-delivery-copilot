@@ -189,6 +189,7 @@ ANCHOR_FIELDS = [
     "assumption_ids",
     "dependency_ids",
     "utterance_ids",
+    "drawdown_ids",
 ]
 
 
