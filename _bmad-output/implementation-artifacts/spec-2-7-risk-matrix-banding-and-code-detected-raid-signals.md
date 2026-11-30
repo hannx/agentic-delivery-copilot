@@ -115,7 +115,7 @@ deferred: []
 
 State: implementation committed (`9b05751`); review pass 1 triaged (log above); all six patches applied and committed as WIP. The targeted tests for the patched files pass (186), and ruff passes. The full suite has not been re-run after the patches, and the Auto Run Result is not written yet.
 
-Resume steps (in `/Users/hanna/Coding/adc-wt/story-2-7`, branch `story-2-7-raid`):
+Resume steps (in the Story 2.7 worktree, branch `story-2-7-raid`):
 1. Check the patch tests exist in `tests/delivery_copilot/domain/test_compute_raid.py`: on-time Milestone gives `unquantified_impact`, money gap clause, half-up 0.25%, any-5 text. Also check `tests/delivery_contracts/test_program_config.py` has a band-order validator test. Add any that are missing.
 2. Run `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`, `GITHUB_ACTIONS=true uv run pytest`. All must pass.
 3. Run `uv run copilot run --program PRG-ERP --week 5` and check that the RAID section shows the DEP-01 Critical Signal.
