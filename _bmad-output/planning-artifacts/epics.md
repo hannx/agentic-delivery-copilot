@@ -1265,6 +1265,7 @@ So that I can see the author thinks about adoption and governance, not just the 
 **When** I read it
 **Then** it contains: the human-vs-agent RACI for the 7 Signal Categories and the escalation policy, each guardrail G-1 to G-8 with its one-line reason; the weekly rhythm with time per role marked `[ASSUMPTION]` until measured; adoption metrics, counter-metrics and the business case Value = A + B − C, margin first, with the freed-time caveat; the time-baseline protocol with an empty template; the monthly pulse survey; the meeting-hygiene rule linked to G-5 and FR-39; and the readiness checklist for real data with a source per item
 **And** each metric links to its SM in the PRD.
+**And** the capacity term A is written as net hours per week = frequency × (time now − time with the copilot − review time) − upkeep, with the payback period = setup hours ÷ net hours per week; review time and upkeep are separate lines in the time-baseline template, so the review tax and the system's own upkeep are visible, never folded into the saving (owner decision 2026-11-30, from the AMO blueprint).
 
 **Given** the note
 **When** the owner reviews it
@@ -1311,6 +1312,11 @@ So that I trust the system more than a perfect demo would make me (FR-70, UJ-4).
 **When** I read it
 **Then** it has an entry per story (what was asked, what was built, what review or tests caught) and write-ups of the misattribution case and at least one other caught failure, with links to the test, Error Log entry or trace
 **And** it contains no real career figures or client data.
+
+**Given** the build log
+**When** I read its failure catalogue
+**Then** a table lists known failure modes of agentic management tools (for example a false-Green dashboard from an ID collision, a guess passed on as a fact, generated fields with no source, self-checking, a result overwritten by a document of the wrong type, unprovable savings, polished text with no substance), and for each one the countermeasure in this system with a link to the rule, test or acceptance criterion that enforces it
+**And** every outside figure or case named in it has a cited, public source, and the reference case is credited (owner decision 2026-11-30, from the AMO blueprint).
 
 ### Story 7.7: README first screen
 
