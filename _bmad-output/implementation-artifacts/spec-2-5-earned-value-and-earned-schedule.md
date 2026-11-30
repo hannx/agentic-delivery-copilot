@@ -149,3 +149,9 @@ Schedule Signal: category 5 per the PRD routing matrix ("forecast slip", advisor
 
 **Residual risks:** schedule Signal category (5), level (High), anchor (Workstream) and threshold (1 week) await the owner's confirmation; the deferred completed-Workstream case; after merge with main (2.6, 2.8) and 2.7, Story 2.4's test `test_week_4_raises_one_overspend_signal_for_integrations` unpacks all Signals of week 4 and may need a category filter (not this branch's change).
 
+
+## Owner review (2026-11-30)
+
+Approved by the owner, as proposed:
+- Schedule Signal: category 5 (Risk and status, "forecast slip"), level High, anchored to the Workstream, threshold `thresholds.schedule_slip_weeks` = 1 week behind (SV(t) <= -1).
+- Deferred edge case is to be fixed now: once a scope is fully earned, Actual Time stops at its completion week (Lipke), so a finished Workstream past its last planned week no longer gets a worse SV(t) or a new schedule Signal each week. The spec's "late at completion" row changes accordingly.
