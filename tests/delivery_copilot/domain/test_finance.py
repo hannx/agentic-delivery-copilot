@@ -18,7 +18,8 @@ from delivery_contracts.finance import (
     PlannedValueEntry,
     RateCardEntry,
 )
-from delivery_contracts.work_items import WorkItem
+from delivery_contracts.program_config import CreditingRule
+from delivery_contracts.work_items import WorkItem, WorkItemStatus
 from delivery_copilot.domain.errors import FactComputationError
 from delivery_copilot.domain.finance import (
     ScopeTotals,
@@ -26,6 +27,7 @@ from delivery_copilot.domain.finance import (
     burn_vs_plan,
     contingency_used,
     cost_rate,
+    credited_share,
     earned_value,
     estimate_at_completion,
     forecast_margin,
@@ -171,6 +173,41 @@ def test_fifty_fifty_credits_half_once_started_and_the_rest_when_done() -> None:
 def test_fifty_fifty_credits_nothing_while_every_item_is_to_do() -> None:
     to_do = (_item("A-2", "Developer", {}), _item("A-3", "Consultant", {}))
     assert earned_value(PLAN, to_do, rule="50/50") == Decimal(0)
+
+
+def _with_status(status: str) -> WorkItem:
+    item = _item("A-2", "Developer", {})
+    history = [*item.status_history]
+    if status != "To Do":
+        history.append(
+            history[0].model_copy(
+                update={
+                    "status": WorkItemStatus(status),
+                    "changed_at": datetime(2026, 3, 3, 9, tzinfo=UTC),
+                }
+            )
+        )
+    return item.model_copy(update={"status_history": tuple(history)})
+
+
+@pytest.mark.parametrize(
+    ("rule", "status", "share"),
+    [
+        ("50/50", "To Do", "0"),
+        ("50/50", "In Progress", "0.5"),
+        ("50/50", "Blocked", "0.5"),
+        ("50/50", "In Review", "0.5"),
+        ("50/50", "Reopened", "0.5"),
+        ("50/50", "Done", "1"),
+        ("0/100", "Reopened", "0"),
+        ("0/100", "In Progress", "0"),
+        ("0/100", "Done", "1"),
+    ],
+)
+def test_credited_share_by_rule_and_latest_status(
+    rule: CreditingRule, status: str, share: str
+) -> None:
+    assert credited_share(_with_status(status), rule) == Decimal(share)
 
 
 def test_scope_totals_bring_the_figures_together() -> None:

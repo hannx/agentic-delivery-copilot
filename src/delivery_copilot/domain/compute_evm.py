@@ -21,7 +21,7 @@ from typing import Final
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference, fact_id
 from delivery_contracts.finance import PlannedValueEntry
-from delivery_contracts.signals import FactCitation, SignalProposal
+from delivery_contracts.signals import FactCitation, Signal, SignalProposal
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain import evm
 from delivery_copilot.domain.compute import ComputeInputs, ComputeStep
@@ -88,6 +88,18 @@ class _Facts:
         return fact.fact_id
 
 
+def is_schedule_signal(signal: Signal) -> bool:
+    """Whether ``signal`` is a schedule Signal of this step: category 5 citing an SV(t) fact.
+
+    Other checks (e.g. RAID) also raise category 5 Signals; only this step cites SV(t).
+    """
+    return signal.category is SignalCategory.RISK_AND_STATUS and any(
+        isinstance(citation, FactCitation)
+        and citation.fact_id.startswith("schedule_variance_time.")
+        for citation in signal.citations
+    )
+
+
 def _finance_ids(registry: FactRegistry, scope: tuple[str, ...]) -> tuple[str, str, str]:
     """Return the scope's PV, EV and AC fact IDs.
 
@@ -95,11 +107,11 @@ def _finance_ids(registry: FactRegistry, scope: tuple[str, ...]) -> tuple[str, s
         FactComputationError: If the finance step did not register them.
     """
     planned, earned, cost = (fact_id(namespace, *scope) for namespace in FINANCE_INPUTS)
-    missing = [name for name in (planned, earned, cost) if name not in registry]
-    if missing:
+    if any(name not in registry for name in (planned, earned, cost)):
+        subject = "the Program" if scope == PROGRAM_SCOPE else f"Workstream {scope[-1]}"
         msg = (
-            "the finance figures are not computed for this run "
-            f"(missing {', '.join(missing)}), so the EVM figures cannot be"
+            f"Planned Value, Earned Value and Actual Cost are not computed for {subject} "
+            "in this run, so its EVM and Earned Schedule figures cannot be computed."
         )
         raise FactComputationError(msg)
     return planned, earned, cost

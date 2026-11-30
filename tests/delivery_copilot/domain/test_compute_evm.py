@@ -28,11 +28,11 @@ from delivery_contracts.facts import (
     fact_id,
 )
 from delivery_contracts.program_config import EarnedValue, ProgramConfig, WorkstreamConfig
-from delivery_contracts.signals import FactCitation
+from delivery_contracts.signals import FactCitation, Signal, WorkItemCitation
 from delivery_contracts.source import DATASET_MODELS, OBJECT_DATASETS
 from delivery_copilot.domain import compute_finance
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, run_compute
-from delivery_copilot.domain.compute_evm import COMPUTE, NAMESPACES
+from delivery_copilot.domain.compute_evm import COMPUTE, NAMESPACES, is_schedule_signal
 from delivery_copilot.domain.errors import FactComputationError
 from delivery_copilot.domain.facts import resolve_fact
 from delivery_copilot.domain.runs import WeekSnapshot
@@ -279,7 +279,10 @@ def test_failed_finance_facts_fail_the_step_with_a_readable_reason(
     failure = _run(config, raw).failure_of("evm")
     assert failure is not None
     assert failure.status == "failed"
-    assert "finance" in failure.reason
+    assert failure.reason == (
+        "Planned Value, Earned Value and Actual Cost are not computed for the Program "
+        "in this run, so its EVM and Earned Schedule figures cannot be computed."
+    )
 
 
 def test_skipped_finance_skips_the_step(config: ProgramConfig) -> None:
@@ -309,3 +312,67 @@ def test_an_invalid_fact_fails_the_step_with_a_readable_reason(config: ProgramCo
             )
     with pytest.raises(FactComputationError, match="cannot record a cost_variance fact"):
         tuple(COMPUTE.facts(_inputs(config, _raw()), registry))
+
+
+def test_near_completion_money_spi_looks_fine_while_time_shows_the_slip(
+    config: ProgramConfig,
+) -> None:
+    # Week 6 of the 4-week plan, 50/50, every item Done except A-3 (In Progress).
+    # Program: PV to date = all 9200; EV = 9200 - half of A-3's 1600 = 8400;
+    #   SPI = 8400 / 9200 = 0.91304... -> 0.9130 (near 1, and below it).
+    # WS-A: EV = 2000 + 2400 + 800 = 5200; cumulative PV 0, 1000, 3200, 5200, 6000;
+    #   C(3) = 5200 <= EV < 6000, so ES = 3 + 0 / 800 = 3; SV(t) = 3 - 6 = -3 weeks.
+    raw = _raw()
+    for item in raw["work_items"]:
+        if item["work_item_id"] != "A-3" and item["status_history"][-1]["status"] != "Done":
+            item["status_history"].append({"changed_at": "2026-03-27T16:00:00Z", "status": "Done"})
+    raw["week"] = 6
+    result = _run(_fifty(config), raw)
+    assert _shown(result, "spi.program") == Decimal("0.9130")
+    assert _shown(result, "schedule_variance_time.workstream.ws_a") == Decimal(-3)
+    [signal] = [s for s in result.signals if s.anchors.workstream_ids == ("WS-A",)]
+    assert is_schedule_signal(signal)
+    assert signal.citations == (
+        FactCitation(fact_id="schedule_variance_time.workstream.ws_a"),
+        FactCitation(fact_id="spi_time.workstream.ws_a"),
+        FactCitation(fact_id="earned_schedule.workstream.ws_a"),
+    )
+
+
+def _signal(category: SignalCategory, citation: FactCitation | WorkItemCitation) -> Signal:
+    return Signal(
+        signal_id="SIG-003-001",
+        category=category,
+        anchors=SignalAnchors(workstream_ids=("WS-A",)),
+        citations=(citation,),
+        week=3,
+        level=RiskLevel.HIGH,
+        description="A Signal",
+    )
+
+
+@pytest.mark.parametrize(
+    ("category", "citation", "expected"),
+    [
+        (
+            SignalCategory.RISK_AND_STATUS,
+            FactCitation(fact_id="schedule_variance_time.workstream.ws_a"),
+            True,
+        ),
+        (SignalCategory.RISK_AND_STATUS, WorkItemCitation(work_item_id="A-1"), False),
+        (
+            SignalCategory.RISK_AND_STATUS,
+            FactCitation(fact_id="spi.workstream.ws_a"),
+            False,
+        ),
+        (
+            SignalCategory.SYSTEMIC_OVERSPEND,
+            FactCitation(fact_id="schedule_variance_time.workstream.ws_a"),
+            False,
+        ),
+    ],
+)
+def test_is_schedule_signal(
+    category: SignalCategory, citation: FactCitation | WorkItemCitation, expected: bool
+) -> None:
+    assert is_schedule_signal(_signal(category, citation)) is expected

@@ -14,10 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-from delivery_contracts.answer_key import SignalCategory
 from delivery_contracts.facts import FactRegistry, fact_id
-from delivery_contracts.signals import FactCitation, Signal
-from delivery_copilot.domain.compute_evm import KEY, NAMESPACES, ORDER
+from delivery_contracts.signals import FactCitation
+from delivery_copilot.domain.compute_evm import KEY, NAMESPACES, ORDER, is_schedule_signal
 from delivery_copilot.domain.compute_finance import DATASETS, PROGRAM_SCOPE, workstream_scope
 from delivery_copilot.domain.facts import ResolvedFact, resolve_fact
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
@@ -29,6 +28,10 @@ SIGNALS_NOT_RUN_PREFIX: Final = "Signal check not run: "
 PHASE_2_NOTE: Final = (
     "Variance at completion, the to-complete performance index and the burn-extrapolation "
     "view come in Phase 2."
+)
+READING_GUIDE: Final = (
+    "How to read: a negative CV, SV or SV(t) means over cost or behind schedule; a CPI, SPI "
+    "or SPI(t) below 1 means the same. ES and SV(t) are in weeks, counted from Program week 1."
 )
 
 METRICS: Final = (
@@ -107,17 +110,9 @@ def _columns(inputs: ReportInputs) -> tuple[ScopeColumn, ...]:
     return (program, *workstreams)
 
 
-def _is_schedule_signal(signal: Signal) -> bool:
-    return signal.category is SignalCategory.RISK_AND_STATUS and any(
-        isinstance(citation, FactCitation)
-        and citation.fact_id.startswith("schedule_variance_time.")
-        for citation in signal.citations
-    )
-
-
 def _signal_rows(shown: _Shown, inputs: ReportInputs) -> tuple[SignalRow, ...]:
     rows: list[SignalRow] = []
-    for signal in filter(_is_schedule_signal, inputs.computed.signals):
+    for signal in filter(is_schedule_signal, inputs.computed.signals):
         cited = (
             shown.resolve(citation.fact_id)
             for citation in signal.citations
@@ -144,6 +139,7 @@ def _empty(inputs: ReportInputs, message: str) -> SectionData:
         "signals": (),
         "sources": (),
         "phase_2_note": PHASE_2_NOTE,
+        "reading_guide": READING_GUIDE,
         "not_defined_text": NOT_DEFINED_TEXT,
     }
 
@@ -174,6 +170,7 @@ def _build(inputs: ReportInputs) -> SectionData:
         "signals": _signal_rows(shown, inputs),
         "sources": shown.sources(),
         "phase_2_note": PHASE_2_NOTE,
+        "reading_guide": READING_GUIDE,
         "not_defined_text": NOT_DEFINED_TEXT,
     }
 

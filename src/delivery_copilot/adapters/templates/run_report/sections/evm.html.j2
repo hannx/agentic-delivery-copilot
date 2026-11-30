@@ -6,6 +6,7 @@
 {% else %}
 {% if section.data.note is not none %}<p class="incomplete-note">{{ section.data.note }}</p>{% endif %}
 <p>Earned Value crediting rule: <strong>{{ section.data.crediting_rule }}</strong>. Schedule is judged in time (Earned Schedule), not in money.</p>
+<p>{{ section.data.reading_guide }}</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th>Metric</th>{% for column in section.data.columns %}<th>{{ column.label }}</th>{% endfor %}</tr></thead>

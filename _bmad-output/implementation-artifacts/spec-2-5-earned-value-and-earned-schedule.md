@@ -2,16 +2,23 @@
 title: 'Story 2.5: Earned Value and Earned Schedule'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'ca97e155416535eb86bafa9f56db71bd05ad8f0b'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/docs/adding-facts-and-signal-checks.md'
   - '{project-root}/docs/run-report-sections.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      A Workstream that has earned its whole plan keeps getting a worse SV(t) each week after its last planned week, so it raises a schedule Signal every week, even if it finished on time.
+    evidence: |-
+      evm.earned_schedule caps ES at the last planned week n while AT is always the run week (as in the generator oracle, finance_figures.py spi_time = es / week). Lipke takes AT = completion time for a finished scope. Not reached in seed 42 weeks 1-10 (no scope fully earned; ES <= 9.x). The fix (freeze AT at the completion week from Done timestamps, or stop the check once EV reaches the total plan) changes the spec's own "late at completion" matrix row, so it needs the owner's decision together with the schedule Signal's category, level and threshold.
+    location: >-
+      src/delivery_copilot/domain/compute_evm.py (_schedule_slip), src/delivery_copilot/domain/evm.py (earned_schedule)
+    severity: medium
 ---
 
 <intent-contract>
@@ -77,6 +84,35 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-11-30 — Review pass
+- verdicts: 25 findings — high 0, medium 4, low 10, false 8, maybe-false 3
+- findings:
+  - `[medium]` `[patch]` (verification-gap) No test renders the EVM partial's Schedule Signals block or its signals_failed note — render test added with a schedule Signal and a signals_failed failure.
+  - `[low]` `[reject]` (intent) The answer-key Signal filter would miss a schedule Signal citing money SV/SPI — test_compute_evm asserts the check cites only time-based facts; the filter now uses the shared `is_schedule_signal`.
+  - `[low]` `[patch]` (intent) "Near completion" is tested only at the end point (SPI exactly 1) — added a near-but-not-complete hand-worked test.
+  - `[low]` `[reject]` (intent) The week 7 page test checks no figure values — values are checked against the answer key (registry) and in section tests; the page test checks structure and links.
+  - `[false]` `[reject]` (intent) Lipke's formula is in the module docstring, not the function's — the AC asks for "the formula cited in the docstring"; evm.py's docstring cites it and the function points to Lipke 2003.
+  - `[maybe-false]` `[reject]` (intent) PRD row 5 examples anchor slips to Milestones, the code to Workstreams — the story asks for Program and Workstream figures; anchor is part of the owner decision already recorded (category, level, threshold). If true, low.
+  - `[false]` `[reject]` (intent) FR-14 "Finance Analyst interprets them" is not built — Story 2.5's ACs do not include it; the Finance Analyst arrives in Epic 3.
+  - `[medium]` `[defer]` (edge) A fully earned Workstream past its last planned week gets an ever worse SV(t) and a Signal every week — grouped with the blind finding below; see `deferred` (needs the owner's decision; it contradicts the spec's own late-at-completion row).
+  - `[low]` `[reject]` (edge) An all-zero plan gives ES = n — no seed or fixture has a scope with only zero-PV entries; the fix adds a guard branch.
+  - `[false]` `[reject]` (edge) Leading zero-PV weeks give ES = k with EV 0 — this is Lipke's definition and the generator's; the hand-checked fixture expects WS-B ES 2.0000.
+  - `[medium]` `[patch]` (blind) The spec's Paused section committed the owner's real first name in a local path — section removed at finalisation.
+  - `[medium]` `[defer]` (blind) A finished Workstream raises a schedule Signal every week — same root cause as the edge finding; deferred with it.
+  - `[low]` `[patch]` (blind) The Finance section change (Program PV, EV, AC rows) is not recorded — added to the build-log row; it gives every EVM link a target.
+  - `[false]` `[reject]` (blind) EVM links break when the Finance section is absent — the evm step needs the finance facts (it fails without them, and a failed finance step registers nothing), so whenever the EVM table renders the Finance section shows the Program and Workstream PV, EV, AC and EAC; the week 7 page test checks every link resolves.
+  - `[low]` `[patch]` (blind) Schedule-Signal recognition is duplicated by prefix match — one public `is_schedule_signal` in compute_evm, used by the section and the answer-key test.
+  - `[low]` `[patch]` (blind) 50/50 by latest status is untested for Blocked, In Review, Reopened — parametrized tests added; the latest-status rule itself is the documented choice (Reopened behaves as under 0/100).
+  - `[low]` `[patch]` (blind) The DM-facing failure reason reads as cut off and lists fact IDs — reworded as a full sentence naming the figures.
+  - `[maybe-false]` `[reject]` (blind) No Program-level slip Signal — no Program anchor exists (G-1 anchor set); the Program SV(t) is on the page; if true, low.
+  - `[false]` `[reject]` (blind) Signal text has no figures and a fixed level — descriptions are number-free by the 2.4 review decision (numbers live in the cited facts, G-8); the level is part of the owner decision already recorded.
+  - `[low]` `[patch]` (blind) The page never says what the numbers mean — one dry legend line added.
+  - `[false]` `[reject]` (blind) ES jumps over mid-plan zero-PV weeks — same convention as Lipke and the generator: with nothing planned in the gap, the end of the gap is on plan.
+  - `[low]` `[reject]` (blind) `_Facts` duplicated with compute_finance, dead None branch in estimate_to_complete — cosmetic; sharing a helper would edit 2.4's module during a parallel wave.
+  - `[maybe-false]` `[reject]` (blind) The absence test for VAC, TCPI and burn extrapolation checks acronyms only — the section's METRICS has no such rows and no namespace exists; if true, low.
+  - `[false]` `[reject]` (blind) 50/50 values have one hand-checked source — the AC asks for hand-checked values; the generator has no 50/50 mode to compare with.
+  - `[false]` `[reject]` (blind) Definition of Done not met, README not updated — the review is this step; the README already lists "thresholds" and the "Earned Value rule" among config contents.
+
 ## Design Notes
 
 Formulas (generator-equal): CV = EV − AC; SV = EV − PV; CPI = EV/AC (undefined if EV or AC is 0); SPI = EV/PV (undefined if PV is 0); ETC = EAC − AC (only when EAC exists). ES (Lipke 2003, "Schedule is Different"): with cumulative PV C(0)=0..C(n) over the scope's whole plan, C = largest week with C(C) ≤ EV; ES = C + (EV − C(C)) / (C(C+1) − C(C)), capped at n. SV(t) = ES − AT, SPI(t) = ES / AT, AT = run week. Departure from the generator: no PV schedule at all → ES undefined (the generator gives 0, which would fake a slip); seed 42 never hits it.
@@ -91,13 +127,25 @@ Schedule Signal: category 5 per the PRD routing matrix ("forecast slip", advisor
 - `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest` -- pass, coverage holds
 - `uv run copilot run --program PRG-ERP --week 7` -- page has the EVM section
 
-## Paused (token budget, 2026-11-30)
+## Auto Run Result
 
-State: implementation done and verified (ruff format/check, mypy, lint-imports 11 kept, pytest and `GITHUB_ACTIONS=true pytest` 1983 passed, coverage 99.19%; matrix test audit passed). Committed as a WIP commit. The step-04 review had just started; its four reviewers were stopped before reporting, so no findings exist yet and the Review Triage Log is empty.
+**Summary:** Earned Value follows the Program's crediting rule (0/100 default; 50/50 credits half once a Work Item's latest status is not To Do). New pure EVM and Earned Schedule formulas (Lipke), an `evm` compute step (order 300) that reads 2.4's PV, EV, AC and EAC facts and registers CV, SV, CPI, SPI, ETC, ES, SV(t) and SPI(t) for the Program and each Workstream, a category 5 schedule Signal per Workstream when SV(t) is at least `schedule_slip_weeks` behind (cites only time-based facts), and the "EVM and Earned Schedule" Run Report section with a reading guide and a Phase 2 note.
 
-Resume steps:
-1. `cd /Users/hanna/Coding/adc-wt/story-2-5` (branch `story-2-5-evm`); confirm `git status` is clean.
-2. Re-render bmad-build-auto (`uv run --no-cache _bmad/scripts/render_skill.py --project-root <worktree> --skill <worktree>/.claude/skills/bmad-build-auto`) and invoke it with this spec file: `status: in-review` routes straight to step-04.
-3. Step-04: write the diff since `baseline_revision` (ca97e155416535eb86bafa9f56db71bd05ad8f0b) to a temp file and launch the four review layers (blind, edge-case with this spec as claims file, verification-gap, intent-alignment) in one message; triage, patch, log.
-4. Finalize: Auto Run Result, `status: done`, delete this Paused section, rerun all six checks, commit (hooks on, no push, no merge). Do not touch `sprint-status.yaml`.
-5. Owner walkthrough: `uv run copilot run --program PRG-ERP --week 7`, then open `runs/PRG-ERP/<run_id>/review/run-report.html`, section "EVM and Earned Schedule".
+**Files changed:**
+- `src/delivery_contracts/program_config.py`, `config/programs/PRG-ERP.toml` -- `CreditingRule` alias; `thresholds.schedule_slip_weeks` (default 1).
+- `src/delivery_copilot/domain/finance.py`, `compute_finance.py` -- EV by crediting rule; the 0/100-only guard removed.
+- `src/delivery_copilot/domain/evm.py` -- pure formulas, Lipke cited.
+- `src/delivery_copilot/domain/compute_evm.py` -- `evm` step, schedule Signal check, `is_schedule_signal`.
+- `src/delivery_copilot/domain/report_section_evm.py`, `adapters/templates/run_report/sections/evm.html.j2` -- EVM section.
+- `src/delivery_copilot/domain/report_section_finance.py` -- Program rows for PV, EV, AC so every EVM link has a target.
+- `docs/adding-facts-and-signal-checks.md`, `docs/build-log.md` -- crediting rule, schedule check, build-log row.
+- Tests: `test_evm.py`, `test_compute_evm.py`, `test_report_section_evm.py`, `test_evm_answer_key.py` (new); `test_finance.py`, `test_compute_finance.py`, `test_report_section_finance.py`, `test_program_config.py`, `test_run_report_html.py`, `test_bootstrap_weekly_run.py` (extended).
+
+**Review findings:** 25 findings from four layers. 9 patched (signals render test, shared `is_schedule_signal`, readable failure reason, 50/50 share tests, near-completion test, reading guide, build-log note, Paused section with a local path removed). 1 deferred (a fully earned Workstream keeps raising a schedule Signal after its last planned week; needs the owner's decision). 15 rejected with reasons in the triage log.
+
+**Follow-up review recommendation:** true. Patched at entry verdict: high 0, medium 2, low 7. Unverified risk: `is_schedule_signal` is now the one definition of a schedule Signal, used by the section and the answer-key test, and Story 2.7's category 5 RAID Signals have not been run against it on a merged tree.
+
+**Verification:** `ruff format --check .`, `ruff check .`, `mypy` (192 files), `lint-imports` (11 kept) clean; `pytest` and `GITHUB_ACTIONS=true pytest`: 1998 passed each, coverage 99.19%. `uv run copilot run --program PRG-ERP --week 7` writes a page whose EVM section shows Program CV EUR -74,942.00 and PV EUR 482,559.09, equal to the answer key.
+
+**Residual risks:** schedule Signal category (5), level (High), anchor (Workstream) and threshold (1 week) await the owner's confirmation; the deferred completed-Workstream case; after merge with main (2.6, 2.8) and 2.7, Story 2.4's test `test_week_4_raises_one_overspend_signal_for_integrations` unpacks all Signals of week 4 and may need a category filter (not this branch's change).
+

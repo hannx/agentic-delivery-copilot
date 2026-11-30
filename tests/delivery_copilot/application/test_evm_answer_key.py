@@ -18,12 +18,12 @@ import anyio
 import pytest
 from mcp import Client
 
-from delivery_contracts.answer_key import SignalCategory
 from delivery_contracts.facts import fact_id
 from delivery_contracts.program_config import ProgramConfig
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, run_compute
+from delivery_copilot.domain.compute_evm import is_schedule_signal
 from delivery_copilot.domain.facts import resolve_fact
 from mcp_delivery_data.server import create_server
 
@@ -90,11 +90,7 @@ def test_evm_figures_match_the_answer_key(
 
 @pytest.mark.parametrize("week", WEEKS)
 def test_seed_42_raises_no_schedule_signal(week: int, computed: dict[int, ComputeResult]) -> None:
-    assert not [
-        signal
-        for signal in computed[week].signals
-        if signal.category is SignalCategory.RISK_AND_STATUS
-    ]
+    assert not [signal for signal in computed[week].signals if is_schedule_signal(signal)]
 
 
 def test_every_scope_of_week_7_has_the_story_figures(computed: dict[int, ComputeResult]) -> None:
