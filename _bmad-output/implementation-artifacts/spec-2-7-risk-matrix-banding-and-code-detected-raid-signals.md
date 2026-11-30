@@ -2,10 +2,10 @@
 title: 'Story 2.7: Risk matrix banding and code-detected RAID Signals'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'ca97e155416535eb86bafa9f56db71bd05ad8f0b'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/adding-facts-and-signal-checks.md'
   - '{project-root}/docs/run-report-sections.md'
@@ -90,28 +90,28 @@ deferred: []
   - `[false]` `[reject]` Intent (b): contradiction never produced in a run — code Signals carry no contradicting evidence; stance comes with analyst evidence in 3.5; the function and its tests cover it.
   - `[low]` `[reject]` Intent (c): cost-exposure anchor not fed from run data — a Dependency record has no cost exposure in the data; the anchor is for 3.5's analyst Risks; wiring needs new data, not a direct fix.
   - `[false]` `[reject]` Intent (d): code defaults for bands/any-5 — the task brief asks for "defaulted fields" in the Program config; the function reads only the config (test `test_bands_and_the_any_five_floor_come_from_the_config`).
-  - `[medium]` `[patch]` Intent (e): no end-to-end test from seeded data to rendered RAID section — grouped with VG gap below.
+  - `[medium]` `[patch]` Intent (e): no end-to-end test from seeded data to rendered RAID section — grouped with VG gap below. Applied in 9a91909 with tests.
   - `[false]` `[reject]` Intent (f): choices the intent does not state — descriptive list; each choice is recorded in Design Notes or config comments.
   - `[false]` `[reject]` Blind 1: RAID section shows every category 5 Signal — `ComputeResult.signals` holds code Signals only (compute step), so all category 5 there come from code; analyst Signals are a separate path (Epic 3).
   - `[low]` `[reject]` Blind 2: Dependency/Milestone records not cited — the Citation contract has no Dependency or Milestone kind; they are anchors; fixing needs a contract change or new facts.
-  - `[medium]` `[patch]` Blind 3: on-time Milestone rates lower (Medium) than no Milestone (Elevated) — confirmed in `_consequence`; patched: schedule anchor used only when forecast late.
-  - `[medium]` `[patch]` Blind 4: missing contract value silently lowers the level — confirmed; patched: description says the money anchor was not quantified.
-  - `[low]` `[patch]` Blind 5: half-even rounding shows 0.25% as 0.2% — confirmed; patched with ROUND_HALF_UP.
+  - `[medium]` `[patch]` Blind 3: on-time Milestone rates lower (Medium) than no Milestone (Elevated) — confirmed in `_consequence`; patched: schedule anchor used only when forecast late. Applied in 9a91909 with tests.
+  - `[medium]` `[patch]` Blind 4: missing contract value silently lowers the level — confirmed; patched: description says the money anchor was not quantified. Applied in 9a91909 with tests.
+  - `[low]` `[patch]` Blind 5: half-even rounding shows 0.25% as 0.2% — confirmed; patched with ROUND_HALF_UP. Applied in 9a91909 with tests.
   - `[low]` `[reject]` Blind 6: cost anchor never used in runs — same as Intent (c).
   - `[low]` `[reject]` Blind 7: contradicting display never triggers; contract value counted as evidence — template branch is for 3.5 evidence; counting the cited fact follows the AC ("number of independent Citations").
-  - `[low]` `[patch]` Blind 8: any-5 lift not shown in description; `dm_to_decide` docstring — patched: description names the any-5 rule; docstring fixed. Unused `score_risk_range` is for 3.5 (see Intent (a)).
+  - `[low]` `[patch]` Blind 8: any-5 lift not shown in description; `dm_to_decide` docstring — patched: description names the any-5 rule; docstring fixed. Unused `score_risk_range` is for 3.5 (see Intent (a)). Applied in 9a91909 with tests.
   - `[low]` `[reject]` Blind 9: score only in description text — Signal contract has no score field and the AC needs none; a structured Risk record is Story 3.5 (AD-16 Risk ID); adding fields widens a shared contract.
   - `[low]` `[reject]` Blind 10: `needed_by` ignored — FR-12 names Milestone delay, not needed-by slippage; would add a new anchor.
   - `[low]` `[reject]` Blind 11: config changes not documented outside TOML — the TOML is the commented config reference; band names were already exactly the RiskLevel values.
   - `[low]` `[reject]` Blind 12: answer-key test hard-codes Critical / separate harness — the hard-coded values equal the answer key; a shared fixture is refactoring across another story's file.
-  - `[medium]` `[patch]` Edge 1: contract value absent lowers level silently — grouped with Blind 4.
+  - `[medium]` `[patch]` Edge 1: contract value absent lowers level silently — grouped with Blind 4. Applied in 9a91909 with tests.
   - `[low]` `[reject]` Edge 2: duplicate Dependency IDs give two Signals — unlikely in source data and the link function de-duplicates same-category Signals sharing a Dependency anchor.
   - `[low]` `[reject]` Edge 3: duplicate Milestone IDs, last wins — unlikely; a guard adds a new failure path.
-  - `[low]` `[patch]` Edge 4: band levels accepted out of RiskLevel order — config validation at the boundary; patched with a validator and test.
+  - `[low]` `[patch]` Edge 4: band levels accepted out of RiskLevel order — config validation at the boundary; patched with a validator and test. Applied in 9a91909 with tests.
   - `[false]` `[reject]` Edge 5: bool/non-int ratings — mypy strict types the callers as int and config ratings are strict ints; not reachable.
-  - `[medium]` `[patch]` VG: no real-pipeline test of the week-5 RAID section — patched: bootstrap week-5 page test.
+  - `[medium]` `[patch]` VG: no real-pipeline test of the week-5 RAID section — patched: bootstrap week-5 page test. Applied in 9a91909 with tests.
 
-## Paused (token budget), 2026-11-30
+## Paused (token budget), 2026-11-30 — resumed and finished the same day
 
 State: implementation committed (`9b05751`); review pass 1 triaged (log above); all six patches applied and committed as WIP. The targeted tests for the patched files pass (186), and ruff passes. The full suite has not been re-run after the patches, and the Auto Run Result is not written yet.
 
@@ -121,6 +121,29 @@ Resume steps (in `/Users/hanna/Coding/adc-wt/story-2-7`, branch `story-2-7-raid`
 3. Run `uv run copilot run --program PRG-ERP --week 5` and check that the RAID section shows the DEP-01 Critical Signal.
 4. In the triage log, record each patch as applied. Write `## Auto Run Result`: patched 4 medium + 3 low (followup_review_recommended: true, because ≥2 medium were patched; the unverified risk is the on-time-Milestone rule change). Set `status: done`, commit (hooks on), no push or merge.
 5. Give Hanna the plain-language walkthrough.
+
+## Auto Run Result
+
+Status: done
+
+**Summary:** Code computes Risk Score and level from the Program's risk matrix (any-5 floor, ranges with "DM to decide"), impact from data anchors, and evidence strength. A Signal-only compute step raises a category 5 Signal for each blocked critical-path Dependency, shown in the new RAID section of the Run Report. Seed 42: DEP-01 gives a Critical Signal (4 × 5 = 20) in weeks 5–10, matching the answer key's SL-5.
+
+**Files:**
+- `src/delivery_copilot/domain/risk.py`: banding, ranges, impact anchors, evidence strength.
+- `src/delivery_copilot/domain/compute_raid.py`: the blocked critical-path Dependency check (order 500).
+- `src/delivery_copilot/domain/report_section_raid.py` and `adapters/templates/run_report/sections/raid.html.j2`: the RAID section.
+- `src/delivery_contracts/program_config.py`: risk matrix defaulted, levels as `RiskLevel` in level order, impact anchors, blocked-Dependency likelihood, unquantified impact.
+- `config/programs/PRG-ERP.toml`: the new settings, with comments.
+- `docs/adding-facts-and-signal-checks.md`: names the RAID step.
+- Tests: `test_risk.py`, `test_compute_raid.py`, `test_report_section_raid.py`, `test_raid_answer_key.py`, a week-5 page test in `test_bootstrap_weekly_run.py`, config tests. `test_finance_answer_key.py` now filters to category 3 (possible merge overlap with 2.5, 2.6 and 2.8).
+
+**Review:** 24 findings. 7 patched (4 medium, 3 low) in 6 changes: the two "missing contract value" findings were one fix, and one pair of changes was shared. 17 rejected, with reasons in the triage log. Nothing deferred.
+
+**Follow-up review recommended:** true (two or more medium findings patched). The unverified risk: an on-time Milestone now counts as "impact not quantifiable", so a blocked Dependency falls back to the configured impact 3 rather than impact 1. This is a rating rule to confirm with the owner when Story 3.5 approves the anchor texts.
+
+**Verification:** ruff format --check, ruff check, mypy, lint-imports: clean. `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest`: 1987 passed, coverage 99.27%. `copilot run --program PRG-ERP --week 5`: the RAID section shows SIG-005-002, Critical, DEP-01 / INT-819 / MS-05.
+
+**Residual risks:** the branch is cut from ca97e155416535eb86bafa9f56db71bd05ad8f0b and not rebased on main, which now has 2.6 and 2.8. The RAID tests filter to category 5, so the new category 7 Signals do not affect them. Expect a merge overlap in `test_finance_answer_key.py` and possibly `program_config.py`. Epic 2 context was not recompiled (see Design Notes).
 
 ## Design Notes
 
