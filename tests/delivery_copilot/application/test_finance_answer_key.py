@@ -20,7 +20,7 @@ from mcp import Client
 from delivery_contracts.answer_key import RiskLevel, SignalCategory
 from delivery_contracts.facts import fact_id
 from delivery_contracts.program_config import ProgramConfig
-from delivery_contracts.signals import FactCitation
+from delivery_contracts.signals import FactCitation, Signal
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, run_compute
@@ -78,6 +78,11 @@ def _scope(scope_id: str) -> tuple[str, ...]:
     return ("program",) if scope_id == "PRG-ERP" else ("workstream", scope_id)
 
 
+def _overspend(result: ComputeResult) -> tuple[Signal, ...]:
+    """The run's category 3 Signals; other compute steps raise other categories."""
+    return tuple(s for s in result.signals if s.category is SignalCategory.SYSTEMIC_OVERSPEND)
+
+
 def _check(result: ComputeResult, identifier: str, expected: str | None) -> None:
     if expected is None:
         assert identifier not in result.registry, identifier
@@ -118,15 +123,14 @@ def test_overspend_signals_match_the_answer_key_burn(
         and Decimal(evm["planned_value"])
         and Decimal(evm["actual_cost"]) / Decimal(evm["planned_value"]) > OVERSPEND
     }
-    signals = computed[week].signals
+    signals = _overspend(computed[week])
     assert {ws for signal in signals for ws in signal.anchors.workstream_ids} == expected
-    assert all(signal.category is SignalCategory.SYSTEMIC_OVERSPEND for signal in signals)
 
 
 def test_week_4_raises_one_overspend_signal_for_integrations(
     computed: dict[int, ComputeResult],
 ) -> None:
-    [signal] = computed[4].signals
+    [signal] = _overspend(computed[4])
     assert signal.signal_id == "SIG-004-001"
     assert signal.level is RiskLevel.HIGH
     assert signal.anchors.workstream_ids == ("WS-INT",)
@@ -143,7 +147,7 @@ def test_week_4_raises_one_overspend_signal_for_integrations(
 def test_week_3_has_no_overspend_signal_and_the_expected_margin_vs_plan(
     computed: dict[int, ComputeResult],
 ) -> None:
-    assert computed[3].signals == ()
+    assert _overspend(computed[3]) == ()
     margin = resolve_fact(computed[3].registry, "margin_vs_plan.program")
     assert margin.text == "EUR -182,234.70"
 

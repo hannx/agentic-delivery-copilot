@@ -1,0 +1,17 @@
+{% if section.data.message is not none %}
+<p class="empty">{{ section.data.message }}</p>
+{% endif %}
+{% if section.data.signals %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Signal</th><th>Level</th><th>Defect</th><th>Work Items</th></tr></thead>
+<tbody>
+{% for signal in section.data.signals %}
+<tr><td>{{ signal.signal_id }}</td><td>{{ signal.level }}</td><td>{{ signal.description }}</td><td>{{ signal.work_item_ids | join(", ") }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% elif section.data.message is none %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}

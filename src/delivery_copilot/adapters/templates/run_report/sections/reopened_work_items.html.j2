@@ -1,0 +1,16 @@
+{% if section.data.message is not none %}
+<p class="empty">{{ section.data.message }}</p>
+{% elif section.data.rows %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Work Item</th><th>Workstream</th><th>Title</th><th>Delivered in week</th><th>Reopened in week</th><th>Status now</th><th>Hours since reopen</th><th>Acceptance criteria</th><th>What changed</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td>{{ row.work_item_id }}</td><td>{{ row.workstream_id }}</td><td>{{ row.title }}</td><td class="num">{{ row.delivered_week }}</td><td class="num">{{ row.reopen_weeks }}</td><td>{{ row.current_status }}</td><td class="num">{{ row.hours_since_reopen }}</td><td>{% if row.acceptance_criteria %}<ul>{% for criterion in row.acceptance_criteria %}<li>{{ criterion }}</li>{% endfor %}</ul>{% else %}-{% endif %}</td><td>{{ "-" if row.description is none else row.description }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}

@@ -24,6 +24,7 @@ from delivery_copilot.domain.errors import (
     UnknownProgramError,
     WeekOutOfRangeError,
 )
+from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot, make_run_id
 from delivery_copilot.ports.artifact import ArtifactPort
@@ -108,6 +109,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         UnknownProgramError: If the source does not serve the configured Program.
         WeekOutOfRangeError: If ``week`` is outside the Program's weeks.
         SourceUnavailableError: If the source cannot be reached.
+        IdCollisionError: If two records of one entity type in the week share an ID.
         RunFolderExistsError: If the run folder already exists.
         ComputeStepError: If a compute step is malformed.
         FactRegistryError: If a compute step produces a fact the registry refuses.
@@ -123,6 +125,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
     tracer = tracer_factory(run_id)
     try:
         snapshot = await source.load_week(program.program_id, week)
+        check_id_collisions(snapshot)  # before any compute or run folder
         record = RunRecord.from_snapshot(
             run_id=run_id,
             snapshot=snapshot,

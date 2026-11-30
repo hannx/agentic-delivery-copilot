@@ -72,6 +72,8 @@ A step that needs another story's facts runs after it (higher `order`) and reads
 
 A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
 
+A Signal-only example: `compute_data_defects` (order 600) raises one category 7 Signal, level Low, per data defect found by the pure rules in `domain/data_defects.py` (Duplicate, Missing Estimate, Due date past at creation, Hours after close), anchored to and citing its Work Items with `WorkItemCitation`.
+
 ## Showing facts
 
 A Run Report section reads `inputs.computed.registry` and shows each figure through `resolve_fact`, linking it to a source list built from the `ResolvedFact` (`anchor`, `sources`, `derived_links`); see `report_section_finance.py` and [Adding a Run Report section](run-report-sections.md).
