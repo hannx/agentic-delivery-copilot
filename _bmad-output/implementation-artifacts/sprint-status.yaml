@@ -52,7 +52,7 @@ development_status:
   2-2-run-report-page-with-data-gap-notices: done
   2-3-signal-model-identity-and-the-link-function-eval-matcher: done
   2-4-fact-registry-with-margin-vs-plan-burn-and-forecast: done
-  2-5-earned-value-and-earned-schedule: in-progress
+  2-5-earned-value-and-earned-schedule: done
   2-6-contingency-drawdown-with-its-causes: done
   2-7-risk-matrix-banding-and-code-detected-raid-signals: done
   2-8-data-defects-and-reopened-work-items-found-by-code: done
