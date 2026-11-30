@@ -6,7 +6,7 @@ import copy
 import tomllib
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -15,6 +15,7 @@ from delivery_contracts.answer_key import RiskLevel
 from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES
 from delivery_contracts.program_config import (
     ACHIEVABLE_RISK_SCORES,
+    CreditingRule,
     ImpactAnchors,
     ProgramConfig,
     RiskMatrix,
@@ -75,6 +76,20 @@ def test_thresholds_default_to_the_prd_values() -> None:
     thresholds = Thresholds()
     assert thresholds.workstream_overspend == Decimal("0.15")
     assert thresholds.alert_burn_ratio == Decimal("1.5")
+    assert thresholds.schedule_slip_weeks == Decimal(1)
+
+
+@pytest.mark.parametrize("value", [True, -1, 0, "nan", "abc"])
+def test_schedule_slip_weeks_is_a_positive_number(value: object) -> None:
+    raw = _raw()
+    raw["thresholds"]["schedule_slip_weeks"] = value
+    assert "thresholds.schedule_slip_weeks" in _error_paths(raw)
+
+
+def test_schedule_slip_weeks_accepts_a_fraction_of_a_week() -> None:
+    assert Thresholds.model_validate({"schedule_slip_weeks": "0.5"}).schedule_slip_weeks == (
+        Decimal("0.5")
+    )
 
 
 @pytest.mark.parametrize("value", [0.15, "0.15", Decimal("0.15")])
@@ -112,6 +127,10 @@ def test_earned_value_rule_is_zero_hundred_by_default_or_fifty_fifty() -> None:
     assert ProgramConfig.model_validate(raw).earned_value.crediting_rule == "50/50"
     raw["earned_value"] = {"crediting_rule": "20/80"}
     assert "earned_value.crediting_rule" in _error_paths(raw)
+
+
+def test_crediting_rule_alias_names_both_rules() -> None:
+    assert get_args(CreditingRule) == ("0/100", "50/50")
 
 
 def test_model_roles_must_name_every_role() -> None:

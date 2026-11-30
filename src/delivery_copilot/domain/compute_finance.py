@@ -1,11 +1,12 @@
 """Compute step ``finance``: Margin vs Plan, burn, forecast and Milestone exposure (FR-13).
 
 Registers, for the Program and each configured Workstream, Planned Value to date, Earned
-Value (0/100 rule), Actual Cost, budget, burn vs plan and EAC; for the Program also the
-contract value, approved Change Requests, contingency reserve, used and remaining, planned
-and forecast margin and Margin vs Plan; and per Milestone the penalty exposure and bonus
-at risk, with their Program totals. A figure that is undefined (EAC without Earned Value,
-burn without Planned Value, a Milestone term the contract does not set) is not registered.
+Value (by the configured crediting rule, 0/100 or 50/50), Actual Cost, budget, burn vs plan
+and EAC; for the Program also the contract value, approved Change Requests, contingency
+reserve, used and remaining, planned and forecast margin and Margin vs Plan; and per
+Milestone the penalty exposure and bonus at risk, with their Program totals. A figure that
+is undefined (EAC without Earned Value, burn without Planned Value, a Milestone term the
+contract does not set) is not registered.
 
 Its Signal check raises one category 3 (systemic overspend) Signal per Workstream whose
 burn vs plan is more than the configured threshold over plan.
@@ -31,6 +32,7 @@ from delivery_contracts.finance import (
     WorkstreamBudget,
 )
 from delivery_contracts.program import Program
+from delivery_contracts.program_config import CreditingRule
 from delivery_contracts.signals import FactCitation, SignalProposal
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain import finance
@@ -39,7 +41,6 @@ from delivery_copilot.domain.errors import FactComputationError
 
 KEY: Final = "finance"
 ORDER: Final = 200
-SUPPORTED_CREDITING_RULE: Final = "0/100"
 PROGRAM_SCOPE: Final = ("program",)
 PERCENT: Final = Decimal(100)
 
@@ -73,6 +74,7 @@ class _Records:
     """The week's finance records, typed, and the run's week."""
 
     week: int
+    rule: CreditingRule
     program: Program
     contract: Contract
     reserve: ContingencyReserve
@@ -88,6 +90,7 @@ class _Records:
     def of(cls, inputs: ComputeInputs) -> _Records:
         return cls(
             week=inputs.week,
+            rule=inputs.config.earned_value.crediting_rule,
             program=inputs.record("program", Program),
             contract=inputs.record("contract", Contract),
             reserve=inputs.record("contingency_reserve", ContingencyReserve),
@@ -190,6 +193,7 @@ def _add_scope(facts: _Facts, records: _Records, workstream_id: str | None) -> N
         budget=amount,
         start=records.program.start_date,
         week=records.week,
+        rule=records.rule,
     )
     work = SourceReference(dataset="work_items", workstream_id=workstream_id)
     plan = SourceReference(dataset="planned_value", workstream_id=workstream_id)
@@ -313,13 +317,9 @@ def _facts(inputs: ComputeInputs, registry: FactRegistry) -> Iterable[Fact]:
     """Return the finance facts of the week.
 
     Raises:
-        FactComputationError: If the crediting rule is not 0/100, a configured Workstream
-            has no budget, or a Work Item's role has no cost rate.
+        FactComputationError: If a configured Workstream has no budget, or a Work Item's
+            role has no cost rate.
     """
-    rule = inputs.config.earned_value.crediting_rule
-    if rule != SUPPORTED_CREDITING_RULE:
-        msg = f"Earned Value crediting rule {rule} is not computed yet; only 0/100 is"
-        raise FactComputationError(msg)
     records = _Records.of(inputs)
     facts = _Facts(currency=records.contract.currency)
     _add_scope(facts, records, None)

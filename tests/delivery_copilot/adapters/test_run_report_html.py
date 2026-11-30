@@ -11,15 +11,18 @@ from pathlib import Path
 import pytest
 from jinja2 import StrictUndefined
 
+from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.boundary import validate_records
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
 from delivery_contracts.program import Program, Workstream
 from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.signals import FactCitation, Signal
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.run_report_html import TEMPLATES_DIR, HtmlRunReportRenderer
 from delivery_copilot.application.run_report import discover_sections
-from delivery_copilot.domain.compute import ComputeResult
+from delivery_copilot.domain.compute import ComputeFailure, ComputeResult
 from delivery_copilot.domain.errors import RunReportTemplateError
+from delivery_copilot.domain.report_section_evm import READING_GUIDE
 from delivery_copilot.domain.run_report import (
     ReportInputs,
     ReportSection,
@@ -318,3 +321,94 @@ def test_finance_section_without_figures_shows_its_message(config: ProgramConfig
     html = _render(_finance_report(config, FactRegistry()))
     assert "Not computed for this run" in html
     assert "<table" not in html[html.index('id="section-finance"') :]
+
+
+def _evm_report(
+    config: ProgramConfig, registry: FactRegistry, computed: ComputeResult | None = None
+) -> RunReport:
+    snapshot = WeekSnapshot(program_id="PRG-ERP", week=3, datasets={}, gaps=())
+    record = RunRecord.from_snapshot(
+        run_id=RUN_ID, snapshot=snapshot, request=None, created_at=NOW, config=config
+    )
+    inputs = ReportInputs(
+        record=record,
+        snapshot=snapshot,
+        config=config,
+        run_cost=NO_COST,
+        computed=ComputeResult(registry=registry) if computed is None else computed,
+    )
+    evm = next(section for section in discover_sections() if section.key == "evm")
+    return build_run_report(inputs, (evm,))
+
+
+def test_evm_figures_link_to_their_source_list(config: ProgramConfig) -> None:
+    registry = FactRegistry()
+    work = SourceReference(dataset="work_items")
+    registry.add(_money_fact("earned_value.program", "2000", work))
+    registry.add(_money_fact("actual_cost.program", "6760", work))
+    registry.add(
+        Fact.model_validate(
+            {
+                "fact_id": "cost_variance.program",
+                "value": Decimal(-4760),
+                "unit": FactUnit.MONEY,
+                "currency": "EUR",
+                "derived_from": ("earned_value.program", "actual_cost.program"),
+            }
+        )
+    )
+    html = _render(_evm_report(config, registry))
+    section = html[html.index('id="section-evm"') :]
+    assert '<a href="#fact-cost_variance.program">EUR -4,760.00</a>' in section
+    entry = section[section.index('<li id="fact-cost_variance.program"') :]
+    entry = entry[: entry.index("</li>")]
+    assert 'href="#fact-earned_value.program"' in entry
+    assert 'id="fact-earned_value.program"' not in section  # listed by the Finance section
+    assert "Not defined yet" in section
+    assert "0/100" in section
+    assert "Phase 2" in section
+
+
+def test_evm_section_without_figures_shows_its_message(config: ProgramConfig) -> None:
+    html = _render(_evm_report(config, FactRegistry()))
+    section = html[html.index('id="section-evm"') :]
+    assert "Not computed for this run" in section
+    assert "<table" not in section
+
+
+def test_evm_section_lists_schedule_signals_and_a_failed_check_note(
+    config: ProgramConfig,
+) -> None:
+    registry = FactRegistry()
+    work = SourceReference(dataset="work_items")
+    registry.add(_money_fact("cost_variance.program", "-4760", work))
+    registry.add(
+        Fact.model_validate(
+            {
+                "fact_id": "schedule_variance_time.workstream.ws_a",
+                "value": Decimal("-1.5"),
+                "unit": FactUnit.WEEKS,
+                "sources": (SourceReference(dataset="planned_value"),),
+            }
+        )
+    )
+    signal = Signal(
+        signal_id="SIG-003-001",
+        category=SignalCategory.RISK_AND_STATUS,
+        anchors=SignalAnchors(workstream_ids=("WS-A",)),
+        citations=(FactCitation(fact_id="schedule_variance_time.workstream.ws_a"),),
+        week=3,
+        level=RiskLevel.HIGH,
+        description="Workstream WS-A is at least 1 week behind schedule by Earned Schedule",
+    )
+    failure = ComputeFailure(key="evm", status="signals_failed", reason="threshold unusable")
+    computed = ComputeResult(registry=registry, signals=(signal,), failures=(failure,))
+    html = _render(_evm_report(config, registry, computed))
+    section = html[html.index('id="section-evm"') :]
+    section = section[: section.index("</section>")]
+    assert "Signal check not run: threshold unusable" in section
+    assert READING_GUIDE in section
+    signals = section[section.index("<h3>Schedule Signals</h3>") :]
+    item = signals[signals.index("<li>") : signals.index("</li>")]
+    assert "<strong>SIG-003-001</strong> (High)" in item
+    assert 'href="#fact-schedule_variance_time.workstream.ws_a"' in item

@@ -118,6 +118,20 @@ def test_program_figures_are_resolved_facts(config: ProgramConfig) -> None:
     assert _program_row(data, "Penalty exposure").fact is not None
 
 
+def test_program_planned_earned_value_and_cost_are_shown_even_without_earned_value(
+    config: ProgramConfig,
+) -> None:
+    raw = _raw()
+    for item in raw["work_items"]:
+        item["status_history"] = item["status_history"][:1]
+    data = _data(_inputs(config, raw))
+    listed = {fact.fact_id for fact in data["sources"]}
+    assert {"planned_value.program", "earned_value.program", "actual_cost.program"} <= listed
+    planned = _program_row(data, "Planned Value to date").fact
+    assert planned is not None
+    assert planned.text == "EUR 6,800.00"
+
+
 def test_workstream_rows_show_burn_and_figures(config: ProgramConfig) -> None:
     data = _data(_inputs(config))
     alpha, beta = data["workstream_rows"]
