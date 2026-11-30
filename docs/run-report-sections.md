@@ -26,6 +26,8 @@ No other file changes. `discover_sections()` imports every `report_section_*` mo
 
 The data-gap notice lists every source operation that was missing (failed, timed out or turned off) or partial (quarantined records). A section whose `datasets` intersect a notice's datasets is shown with "Incomplete: see data-gap notice", and the notice names it. Declare exactly the datasets the section reads.
 
+Before any compute step or section runs, the loaded week is checked for ID collisions (`domain/id_collisions.py`): two records of one entity type with the same ID stop the run with one `IdCollisionError` naming the entity type and ID, and no run folder is created.
+
 ## New run inputs
 
 A story that needs a new input adds a field **with a default** to `ReportInputs` in `domain/run_report.py`. Parallel additions then merge as separate lines.

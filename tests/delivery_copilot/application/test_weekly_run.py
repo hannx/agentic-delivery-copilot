@@ -17,6 +17,7 @@ from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReferen
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
+from delivery_contracts.work_items import WorkItem
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.application.weekly_run import StartedRun, start_weekly_run
 from delivery_copilot.domain.compute import ComputeInputs, ComputeStep
@@ -27,6 +28,7 @@ from delivery_copilot.domain.errors import (
     UnknownProgramError,
     WeekOutOfRangeError,
 )
+from delivery_copilot.domain.id_collisions import IdCollisionError
 from delivery_copilot.domain.run_report import ReportInputs, RunReport, SectionData, SectionSpec
 from delivery_copilot.domain.runs import (
     GapReason,
@@ -358,3 +360,49 @@ def test_discovered_compute_steps_degrade_when_their_data_is_missing(
     assert failure is not None
     assert failure.status == "skipped"
     assert "contract" in failure.missing_datasets
+
+
+def _work_item(work_item_id: str) -> WorkItem:
+    return WorkItem.model_validate(
+        {
+            "work_item_id": work_item_id,
+            "workstream_id": "WS-SCM",
+            "title": "Load vendors",
+            "type": "Story",
+            "owner_role": "Developer",
+            "owner_id": "P-001",
+            "logged_hours": [],
+            "status_history": [{"status": "To Do", "changed_at": "2026-03-02T10:00:00+00:00"}],
+            "created_at": "2026-03-02T10:00:00+00:00",
+            "baseline_start": "2026-03-02",
+            "baseline_due": "2026-03-20",
+            "current_start": "2026-03-02",
+            "current_due": "2026-03-20",
+            "acceptance_criteria": ["Vendors load"],
+            "requirement_links": [],
+            "dependency_ids": [],
+            "on_critical_path": False,
+        }
+    )
+
+
+@dataclass
+class _CollidingSource(_FakeSource):
+    async def load_week(self, program_id: str, week: int) -> WeekSnapshot:
+        self.loaded.append((program_id, week))
+        items = (_work_item("SCM-001"), _work_item("SCM-002"), _work_item("SCM-001"))
+        datasets: Mapping[str, ValidationResult[WorkItem]] = {
+            "work_items": ValidationResult(valid=items, quarantined=())
+        }
+        return WeekSnapshot(program_id=program_id, week=week, datasets=datasets, gaps=())
+
+
+def test_an_id_collision_stops_the_run_before_any_run_folder(config: ProgramConfig) -> None:
+    harness = _Harness(config, source=_CollidingSource())
+    with pytest.raises(IdCollisionError) as raised:
+        harness.start()
+    assert str(raised.value) == "ID collision: 2 work_items records share ID SCM-001"
+    assert harness.store.records == []
+    assert harness.store.reports == []
+    assert harness.renderer.reports == []
+    assert harness.tracers[0].flushes == 1
