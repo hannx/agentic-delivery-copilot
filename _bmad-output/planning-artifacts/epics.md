@@ -640,6 +640,11 @@ So that data problems are flagged reliably and potential Scope Creep is pre-filt
 **Then** delivered Work Items that were reopened are listed with their reopen week and changes, as input for later scope analysis
 **And** the Run Report shows the data-defect section and the reopened Work Items list.
 
+**Given** two records of the same entity type with the same ID in one week's data (an ID collision, not a duplicate Work Item with its own ID)
+**When** the week is loaded
+**Then** the run stops with one clear error naming the entity type and the colliding ID, and no record silently overwrites another
+**And** a test plants a collision and sees the run stop (owner decision 2026-11-30, from the AMO blueprint: a collision is a blocking error, never an overwrite).
+
 ### Story 2.9: Finalise a week and see trends against last week
 
 As a Delivery Manager,
@@ -776,6 +781,11 @@ So that risks hidden in text are surfaced while code keeps the scoring exact (FR
 **Then** each value names the anchor it applied; where Story 2.7 computes impact from data, the analyst's impact is used only if it argues for a higher level, and then both values and the reason are kept
 **And** when evidence is ambiguous it may return a range with the evidence that would settle it, and its schema has no confidence-percentage field.
 
+**Given** the analyst output schema, shared by the Risk, Finance and Scope Analysts (Stories 3.6 and 3.7 reuse it)
+**When** an analyst returns a statement (a Signal reason, a RAID entry reason or an explanation)
+**Then** each statement carries a required basis label: `fact` (stated in a cited source or a code-computed fact), `inference` (the analyst's own conclusion from cited evidence) or `hypothesis` (a possibility the evidence does not yet support)
+**And** a statement labelled `fact` without a Citation fails validation, and the Run Report shows the label next to each statement (owner decision 2026-11-30, from the AMO blueprint: observation is not inference).
+
 **Given** the Run Report
 **When** I read the RAID section
 **Then** each Risk shows its Risk Score (or range and "DM to decide"), the anchors applied and the code-computed evidence strength
@@ -842,6 +852,11 @@ So that one command gives me the whole week's Signals in 5–15 minutes (FR-9, A
 **Given** one analyst fails or times out
 **When** the run continues
 **Then** the other analysts' Signals are kept and the Run Report shows a data-gap notice for the missing analysis (NFR-4).
+
+**Given** a data gap (Story 2.2) or a failed analysis that affects the data a Workstream's or milestone's RAG Status depends on
+**When** RAG Statuses are proposed
+**Then** code sets that RAG Status to "Cannot assess" with the gap named, whatever the analyst proposed, and never defaults it to Green
+**And** a test with a turned-off source shows "Cannot assess" for the affected subjects and normal proposals for the rest (owner decision 2026-11-30, from the AMO blueprint: no Green without confirmed data).
 
 **Given** a run started with `--request "<preset>"` (Story 2.1)
 **When** the analysts run
