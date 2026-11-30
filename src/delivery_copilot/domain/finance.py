@@ -7,7 +7,9 @@ the independent check (G-8):
 - Actual Cost (AC) = logged hours x the hourly cost rate of the Work Item's ``owner_role``
   effective on the Monday of the logged week.
 - Planned Value (PV) to date = the scope's Planned Value for weeks 1..N.
-- Earned Value (EV), 0/100 rule = the full Planned Value of every Work Item that is Done.
+- Earned Value (EV), by the Program's crediting rule: 0/100 = the full Planned Value of every
+  Work Item that is Done; 50/50 = half its Planned Value once it has left To Do, the full
+  Planned Value when Done.
 - EAC = budget x AC / EV (budget over CPI); undefined without EV or AC.
 - Income = contract value + approved Change Requests.
 - Planned margin = income - budgets - contingency reserve.
@@ -30,11 +32,13 @@ from delivery_contracts.finance import (
     PlannedValueEntry,
     RateCardEntry,
 )
+from delivery_contracts.program_config import CreditingRule
 from delivery_contracts.work_items import WorkItem, WorkItemStatus
 from delivery_copilot.domain.errors import FactComputationError
 
 ZERO: Final = Decimal(0)
 ONE: Final = Decimal(1)
+HALF: Final = Decimal("0.5")
 
 
 @dataclass(frozen=True)
@@ -113,10 +117,33 @@ def is_done(item: WorkItem) -> bool:
     return item.status_history[-1].status is WorkItemStatus.DONE
 
 
-def earned_value(plan: Iterable[PlannedValueEntry], items: Iterable[WorkItem]) -> Decimal:
-    """Return the Earned Value of ``items`` under the 0/100 rule: full PV of Done items."""
-    done = {item.work_item_id for item in items if is_done(item)}
-    return sum((entry.planned_value for entry in plan if entry.work_item_id in done), ZERO)
+def has_started(item: WorkItem) -> bool:
+    """Whether the Work Item has left To Do: its latest status is anything else."""
+    return item.status_history[-1].status is not WorkItemStatus.TO_DO
+
+
+def credited_share(item: WorkItem, rule: CreditingRule) -> Decimal:
+    """Return the share of the Work Item's Planned Value it has earned under ``rule``."""
+    if is_done(item):
+        return ONE
+    if rule == "50/50" and has_started(item):
+        return HALF
+    return ZERO
+
+
+def earned_value(
+    plan: Iterable[PlannedValueEntry], items: Iterable[WorkItem], *, rule: CreditingRule
+) -> Decimal:
+    """Return the Earned Value of ``items``: each item's full PV times its credited share."""
+    shares = {item.work_item_id: credited_share(item, rule) for item in items}
+    return sum(
+        (
+            entry.planned_value * shares[entry.work_item_id]
+            for entry in plan
+            if entry.work_item_id in shares
+        ),
+        ZERO,
+    )
 
 
 def scope_totals(  # noqa: PLR0913  # each input is a distinct record set of the scope
@@ -127,6 +154,7 @@ def scope_totals(  # noqa: PLR0913  # each input is a distinct record set of the
     budget: Decimal,
     start: date,
     week: int,
+    rule: CreditingRule,
 ) -> ScopeTotals:
     """Return PV to date, EV, AC and budget of the scope made of ``items``.
 
@@ -136,7 +164,7 @@ def scope_totals(  # noqa: PLR0913  # each input is a distinct record set of the
     ids = {item.work_item_id for item in items}
     return ScopeTotals(
         planned_value=planned_value_to_date(plan, ids, week),
-        earned_value=earned_value(plan, items),
+        earned_value=earned_value(plan, items, rule=rule),
         actual_cost=actual_cost(items, rate_card, start, week),
         budget=budget,
     )

@@ -30,6 +30,7 @@ timeout_seconds = 30
 [thresholds]
 workstream_overspend = "0.15" # 15% over budget
 alert_burn_ratio = "1.5"      # burn at 1.5x plan raises an Alert
+schedule_slip_weeks = "1"     # 1 week behind by Earned Schedule raises a Signal
 
 # Risk Score = likelihood x impact, each 1-5. Every achievable score is in exactly one band.
 [risk_matrix]

@@ -60,10 +60,10 @@ Adding a namespace is a one-line addition to `FACT_NAMESPACES`, with its audienc
 
 | Namespaces | Scope | Owner |
 |---|---|---|
-| `planned_value`, `earned_value` (0/100), `actual_cost`, `budget`, `burn_vs_plan`, `eac` | Program and each Workstream | 2.4 (`compute_finance`) |
+| `planned_value`, `earned_value` (by the crediting rule), `actual_cost`, `budget`, `burn_vs_plan`, `eac` | Program and each Workstream | 2.4 (`compute_finance`) |
 | `contract_value`, `approved_change_requests`, `planned_margin`, `forecast_margin`, `margin_vs_plan`, `contingency_reserve`, `contingency_used`, `contingency_remaining` | Program | 2.4 |
 | `penalty_exposure`, `bonus_at_risk` | Program and each Milestone | 2.4 |
-| `cost_variance`, `schedule_variance`, `cpi`, `spi`, `etc`, `earned_schedule`, `schedule_variance_time`, `spi_time` (and VAC, TCPI, 50/50 when added) | Program and each Workstream | 2.5 |
+| `cost_variance`, `schedule_variance`, `cpi`, `spi`, `etc`, `earned_schedule`, `schedule_variance_time`, `spi_time` (VAC and TCPI in Phase 2) | Program and each Workstream | 2.5 (`compute_evm`, order 300) |
 | `contingency_drawdown`, `contingency_linked`, `contingency_unlinked` | Program | 2.6 |
 
 A step that needs another story's facts runs after it (higher `order`) and reads them from the registry it is given; it never registers them again.
@@ -71,6 +71,12 @@ A step that needs another story's facts runs after it (higher `order`) and reads
 ## A Signal check
 
 A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
+
+Schedule example: `compute_evm` raises one category 5 Signal (forecast slip), level High, per Workstream whose SV(t) is at least `thresholds.schedule_slip_weeks` weeks behind (default 1), anchored to the Workstream and citing its `schedule_variance_time`, `spi_time` and `earned_schedule` facts. A schedule check never cites money `schedule_variance` or `spi`: near completion Planned Value stops growing, so they drift to 0 and 1 even for a late project, while Earned Schedule keeps measuring the slip in weeks. There is no Program-level Signal (a Signal needs an anchor).
+
+## Earned Value crediting rule
+
+`[earned_value] crediting_rule` in the Program config decides how a Work Item earns its Planned Value: `0/100` (default) credits its full Planned Value when it is Done; `50/50` credits half once it has left To Do (its latest status is anything else) and the rest when Done. `compute_finance` applies it to `earned_value`, so every figure derived from EV (EAC, CPI, Earned Schedule, ...) follows it.
 
 ## Showing facts
 

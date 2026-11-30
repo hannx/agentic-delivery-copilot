@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -292,3 +293,40 @@ def test_week_4_page_lists_the_overspend_signal_with_its_cited_facts(
     signals = signals[: signals.index("</ul>")]
     assert "<strong>SIG-004-001</strong> (High)" in signals
     assert 'href="#fact-burn_vs_plan.workstream.ws_int"' in signals
+
+
+def _section(page: str, key: str) -> str:
+    part = page[page.index(f'id="section-{key}"') :]
+    return part[: part.index("</section>")]
+
+
+def test_week_7_page_shows_the_evm_section_for_the_program_and_each_workstream(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=7,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+    )
+    assert started.computed.failure_of("evm") is None
+    page = started.report_path.read_text(encoding="utf-8")
+    ids = re.findall(r'id="([^"]+)"', page)
+    assert len(ids) == len(set(ids))  # each page anchor once
+    assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)  # every link resolves
+    evm = _section(page, "evm")
+    for label in ("Program PRG-ERP", "WS-FIN Finance", "WS-INT", "WS-SCM", "WS-TST"):
+        assert label in evm
+    for metric in ("(CV)", "(SV)", "(CPI)", "(SPI)", "(EAC)", "(ETC)", "(SV(t))", "(SPI(t))"):
+        assert metric in evm
+    assert 'href="#fact-schedule_variance_time.program"' in evm
+    assert 'id="fact-schedule_variance_time.program"' in evm
+    assert 'href="#fact-planned_value.program"' in evm  # its source list is under Finance
+    assert 'id="fact-planned_value.program"' not in evm
+    assert "0/100" in evm
+    for absent in ("VAC", "TCPI"):
+        assert absent not in evm

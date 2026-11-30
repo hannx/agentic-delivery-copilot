@@ -47,6 +47,7 @@ MAX_RISK_SCORE: Final = max(RISK_SCALE) ** 2
 
 DEFAULT_WORKSTREAM_OVERSPEND: Final = Decimal("0.15")
 DEFAULT_ALERT_BURN_RATIO: Final = Decimal("1.5")
+DEFAULT_SCHEDULE_SLIP_WEEKS: Final = Decimal(1)
 DEFAULT_SOURCE_TIMEOUT_SECONDS: Final = 30.0
 MAX_SOURCE_TIMEOUT_SECONDS: Final = 600.0
 
@@ -120,12 +121,14 @@ class SourceConfig(ContractModel):
 
 
 class Thresholds(ContractModel):
-    """Thresholds of the finance Signals (PRD defaults)."""
+    """Thresholds of the finance and schedule Signals (PRD defaults)."""
 
     workstream_overspend: Annotated[ConfigDecimal, Field(le=1)] = DEFAULT_WORKSTREAM_OVERSPEND
     """Share over budget at which a Workstream counts as overspent (0.15 = 15%), at most 1."""
     alert_burn_ratio: Annotated[ConfigDecimal, Field(ge=1)] = DEFAULT_ALERT_BURN_RATIO
     """Burn at or above this multiple of the Work Item's Estimate raises an Alert (FR-29)."""
+    schedule_slip_weeks: ConfigDecimal = DEFAULT_SCHEDULE_SLIP_WEEKS
+    """Weeks behind schedule (SV(t), Earned Schedule) at which a Workstream raises a Signal."""
 
 
 RiskScore = Annotated[int, Field(strict=True, ge=1, le=MAX_RISK_SCORE)]
@@ -182,10 +185,15 @@ class RiskMatrix(ContractModel):
         return self
 
 
+CreditingRule = Literal["0/100", "50/50"]
+"""How Earned Value credits a Work Item: ``0/100`` on completion, or ``50/50`` (half once
+started, the rest when Done)."""
+
+
 class EarnedValue(ContractModel):
     """How Earned Value credits a Work Item: ``0/100`` on completion, or ``50/50``."""
 
-    crediting_rule: Literal["0/100", "50/50"] = "0/100"
+    crediting_rule: CreditingRule = "0/100"
 
 
 class ProgramConfig(ContractModel):

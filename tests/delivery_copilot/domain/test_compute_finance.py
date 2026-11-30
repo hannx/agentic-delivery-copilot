@@ -218,11 +218,14 @@ def test_a_configured_workstream_without_a_budget_fails_the_step(config: Program
     assert "WS-B" in failure.reason
 
 
-def test_the_50_50_rule_is_not_computed_here(config: ProgramConfig) -> None:
+def test_the_50_50_rule_changes_earned_value(config: ProgramConfig) -> None:
     fifty = config.model_copy(update={"earned_value": EarnedValue(crediting_rule="50/50")})
-    failure = _run(fifty).failure_of("finance")
-    assert failure is not None
-    assert "50/50" in failure.reason
+    result = _run(fifty)
+    assert result.failures == ()
+    # Done items earn their full plan, started ones half (worked out by hand).
+    assert _value(result, "earned_value.workstream.ws_a") == Decimal(4000)
+    assert _value(result, "earned_value.workstream.ws_b") == Decimal(1600)
+    assert _value(result, "earned_value.program") == Decimal(5600)
 
 
 def test_missing_finance_datasets_skip_the_step(config: ProgramConfig) -> None:

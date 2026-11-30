@@ -61,8 +61,19 @@ RATES = (
 )
 
 
-def _item(work_item_id: str, role: str, hours: dict[int, str], *, done: bool = False) -> WorkItem:
+def _item(
+    work_item_id: str,
+    role: str,
+    hours: dict[int, str],
+    *,
+    done: bool = False,
+    started: bool = False,
+) -> WorkItem:
     statuses = [{"status": "To Do", "changed_at": datetime(2026, 3, 2, 8, tzinfo=UTC)}]
+    if started:
+        statuses.append(
+            {"status": "In Progress", "changed_at": datetime(2026, 3, 2, 9, tzinfo=UTC)}
+        )
     if done:
         statuses.append({"status": "Done", "changed_at": datetime(2026, 3, 13, 16, tzinfo=UTC)})
     return WorkItem.model_validate(
@@ -148,17 +159,38 @@ def test_planned_value_to_date_sums_the_scope_up_to_the_week() -> None:
 
 
 def test_earned_value_credits_the_full_plan_of_done_items_only() -> None:
-    assert earned_value(PLAN, ITEMS) == Decimal(2000)
+    assert earned_value(PLAN, ITEMS, rule="0/100") == Decimal(2000)
+
+
+def test_fifty_fifty_credits_half_once_started_and_the_rest_when_done() -> None:
+    started = _item("A-2", "Developer", {}, started=True)
+    # A-1 Done: 2000; A-2 started: half of 2400 = 1200; A-3 still To Do: 0.
+    assert earned_value(PLAN, (ITEMS[0], started, ITEMS[2]), rule="50/50") == Decimal(3200)
+
+
+def test_fifty_fifty_credits_nothing_while_every_item_is_to_do() -> None:
+    to_do = (_item("A-2", "Developer", {}), _item("A-3", "Consultant", {}))
+    assert earned_value(PLAN, to_do, rule="50/50") == Decimal(0)
 
 
 def test_scope_totals_bring_the_figures_together() -> None:
-    totals = scope_totals(ITEMS, PLAN, RATES, budget=Decimal(6000), start=START, week=3)
+    totals = scope_totals(
+        ITEMS, PLAN, RATES, budget=Decimal(6000), start=START, week=3, rule="0/100"
+    )
     assert totals == ScopeTotals(
         planned_value=Decimal(5200),
         earned_value=Decimal(2000),
         actual_cost=Decimal(5160),
         budget=Decimal(6000),
     )
+
+
+def test_scope_totals_apply_the_crediting_rule() -> None:
+    started = (ITEMS[0], _item("A-2", "Developer", {}, started=True), ITEMS[2])
+    totals = scope_totals(
+        started, PLAN, RATES, budget=Decimal(6000), start=START, week=3, rule="50/50"
+    )
+    assert totals.earned_value == Decimal(3200)
 
 
 # --- forecast and margins ---
