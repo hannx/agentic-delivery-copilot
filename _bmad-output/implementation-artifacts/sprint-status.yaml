@@ -55,7 +55,7 @@ development_status:
   2-5-earned-value-and-earned-schedule: in-progress
   2-6-contingency-drawdown-with-its-causes: done
   2-7-risk-matrix-banding-and-code-detected-raid-signals: in-progress
-  2-8-data-defects-and-reopened-work-items-found-by-code: in-progress
+  2-8-data-defects-and-reopened-work-items-found-by-code: done
   2-9-finalise-a-week-and-see-trends-against-last-week: backlog
   epic-2-retrospective: optional
 
