@@ -12,7 +12,7 @@ import json
 import tomllib
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -103,10 +103,16 @@ def _shown(result: ComputeResult, identifier: str) -> Decimal:
     return resolve_fact(result.registry, identifier).value
 
 
-def _all_done(raw: dict[str, Any]) -> dict[str, Any]:
+ON_TIME: Final = "2026-03-27T16:00:00Z"
+"""Friday of Program week 4, the plan's last week (the Program starts Monday 2 March)."""
+LATE: Final = "2026-04-08T16:00:00Z"
+"""Wednesday of Program week 6, two weeks after the plan's last week."""
+
+
+def _all_done(raw: dict[str, Any], at: str = ON_TIME) -> dict[str, Any]:
     for item in raw["work_items"]:
         if item["status_history"][-1]["status"] != "Done":
-            item["status_history"].append({"changed_at": "2026-03-27T16:00:00Z", "status": "Done"})
+            item["status_history"].append({"changed_at": at, "status": "Done"})
     return raw
 
 
@@ -224,8 +230,11 @@ def test_earned_value_at_the_total_plan_gives_the_last_planned_week(
 def test_late_at_completion_raises_schedule_signals_citing_earned_schedule_only(
     config: ProgramConfig,
 ) -> None:
-    raw = _all_done(_raw())
-    raw["week"] = 6
+    # The 4-week plan's last items became Done in week 6; the run is week 8. Every scope is
+    # fully earned, so ES = 4 and Actual Time stops at the completion week, 6 (Lipke):
+    # SV(t) = 4 - 6 = -2 (not 4 - 8 = -4); SPI(t) = 4 / 6 = 0.6667. Money SV = 0, SPI = 1.
+    raw = _all_done(_raw(), at=LATE)
+    raw["week"] = 8
     result = _run(config, raw)
     assert _shown(result, "schedule_variance.workstream.ws_a") == 0
     assert _shown(result, "spi.workstream.ws_a") == 1
@@ -238,7 +247,7 @@ def test_late_at_completion_raises_schedule_signals_citing_earned_schedule_only(
     ]
     for signal, slug in zip(signals, ("ws_a", "ws_b"), strict=True):
         assert signal.level is RiskLevel.HIGH
-        assert signal.week == 6
+        assert signal.week == 8
         assert signal.citations == (
             FactCitation(fact_id=f"schedule_variance_time.workstream.{slug}"),
             FactCitation(fact_id=f"spi_time.workstream.{slug}"),
@@ -246,6 +255,29 @@ def test_late_at_completion_raises_schedule_signals_citing_earned_schedule_only(
         )
     assert "WS-A" in signals[0].description
     assert "behind schedule" in signals[0].description
+
+
+@pytest.mark.parametrize("week", [6, 8])
+def test_a_scope_finished_on_time_gets_no_worse_after_its_last_planned_week(
+    config: ProgramConfig, week: int
+) -> None:
+    # Every item Done by week 4 (A-1 in week 2, B-2 in week 3, the rest in week 4), the plan's
+    # last week. ES = 4 and Actual Time stops at completion week 4, so in any later run week
+    # SV(t) = 4 - 4 = 0 and SPI(t) = 4 / 4 = 1: on time, no schedule Signal.
+    raw = _all_done(_raw())
+    raw["week"] = week
+    result = _run(config, raw)
+    for scope in SCOPES.values():
+        assert _shown(result, fact_id("schedule_variance_time", *scope)) == 0
+        assert _shown(result, fact_id("spi_time", *scope)) == 1
+    assert [s for s in result.signals if is_schedule_signal(s)] == []
+
+
+def test_a_frozen_actual_time_cites_the_work_items_it_came_from(config: ProgramConfig) -> None:
+    raw = _all_done(_raw(), at=LATE)
+    raw["week"] = 8
+    fact = _run(config, raw).registry.get("schedule_variance_time.workstream.ws_a")
+    assert SourceReference(dataset="work_items", workstream_id="WS-A") in fact.sources
 
 
 def test_a_slip_at_the_threshold_raises_a_signal_and_less_does_not(

@@ -11,14 +11,7 @@ context:
   - '{project-root}/docs/adding-facts-and-signal-checks.md'
   - '{project-root}/docs/run-report-sections.md'
 warnings: ['oversized']
-deferred:
-  - summary: >-
-      A Workstream that has earned its whole plan keeps getting a worse SV(t) each week after its last planned week, so it raises a schedule Signal every week, even if it finished on time.
-    evidence: |-
-      evm.earned_schedule caps ES at the last planned week n while AT is always the run week (as in the generator oracle, finance_figures.py spi_time = es / week). Lipke takes AT = completion time for a finished scope. Not reached in seed 42 weeks 1-10 (no scope fully earned; ES <= 9.x). The fix (freeze AT at the completion week from Done timestamps, or stop the check once EV reaches the total plan) changes the spec's own "late at completion" matrix row, so it needs the owner's decision together with the schedule Signal's category, level and threshold.
-    location: >-
-      src/delivery_copilot/domain/compute_evm.py (_schedule_slip), src/delivery_copilot/domain/evm.py (earned_schedule)
-    severity: medium
+deferred: []
 ---
 
 <intent-contract>
@@ -44,7 +37,8 @@ deferred:
 | No EV or AC | EV = 0 | CPI and ETC not registered; CV, SV, SPI, ES registered | none |
 | No PV schedule for a scope | no PV entries | SPI and ES, SV(t), SPI(t) not registered | none |
 | EV ≥ total PV | all done | ES = last planned week | none |
-| Late at completion | week 6 of a 4-week plan, every item Done | money SV = 0, SPI = 1; SV(t) = -2, SPI(t) = 0.6667; one category 5 Signal per Workstream citing ES facts only | none |
+| Late at completion | 4-week plan, last items Done in week 6, run week 8 | money SV = 0, SPI = 1; Actual Time stops at completion week 6: SV(t) = -2 (not -4), SPI(t) = 0.6667; one category 5 Signal per Workstream citing ES facts only | none |
+| Finished on time, later run | every item Done by week 4, run week 6 or 8 | SV(t) = 0, SPI(t) = 1 for every scope; no schedule Signal | none |
 | Finance facts missing | finance step failed/skipped | `evm` step recorded failed or skipped with a readable reason; section says why | `FactComputationError` |
 | Seed 42, weeks 1–10 | real MCP source | facts match the answer key (money 0.01, ratio/weeks 0.0001); no schedule Signal (slip < 1 week) | none |
 
@@ -82,6 +76,12 @@ deferred:
 
 ## Spec Change Log
 
+### 2026-11-30 — Owner decision: Actual Time stops at completion
+- Trigger: the deferred review finding (a fully earned Workstream past its last planned week got a worse SV(t) and a new schedule Signal every week); the owner approved fixing it (see Owner review).
+- Amended: the "Late at completion" matrix row (Done in week 6, run week 8, SV(t) = -2) and a new "Finished on time, later run" row; Design Notes (AT rule). The item is removed from `deferred`.
+- Known-bad state avoided: a Workstream that finished on time raising a High schedule Signal every week after its plan ends.
+- KEEP: AT = run week while the scope is not fully earned, so seed 42 still matches the answer key; schedule Signals keep citing only time-based facts.
+
 ## Review Triage Log
 
 ### 2026-11-30 — Review pass
@@ -115,7 +115,7 @@ deferred:
 
 ## Design Notes
 
-Formulas (generator-equal): CV = EV − AC; SV = EV − PV; CPI = EV/AC (undefined if EV or AC is 0); SPI = EV/PV (undefined if PV is 0); ETC = EAC − AC (only when EAC exists). ES (Lipke 2003, "Schedule is Different"): with cumulative PV C(0)=0..C(n) over the scope's whole plan, C = largest week with C(C) ≤ EV; ES = C + (EV − C(C)) / (C(C+1) − C(C)), capped at n. SV(t) = ES − AT, SPI(t) = ES / AT, AT = run week. Departure from the generator: no PV schedule at all → ES undefined (the generator gives 0, which would fake a slip); seed 42 never hits it.
+Formulas (generator-equal): CV = EV − AC; SV = EV − PV; CPI = EV/AC (undefined if EV or AC is 0); SPI = EV/PV (undefined if PV is 0); ETC = EAC − AC (only when EAC exists). ES (Lipke 2003, "Schedule is Different"): with cumulative PV C(0)=0..C(n) over the scope's whole plan, C = largest week with C(C) ≤ EV; ES = C + (EV − C(C)) / (C(C+1) − C(C)), capped at n. SV(t) = ES − AT, SPI(t) = ES / AT; AT = run week, or, once the scope has earned its whole plan, the week its last value-earning Work Item became Done (Lipke; owner decision 2026-11-30). Then SV(t)/SPI(t) also cite the Work Items. Departure from the generator: no PV schedule at all → ES undefined (the generator gives 0, which would fake a slip); seed 42 never hits it.
 
 Schedule Signal: category 5 per the PRD routing matrix ("forecast slip", advisory, DM). Default threshold 1 week behind: seed 42's worst SV(t) is −0.88, matching the answer key, which has no schedule Signals. Owner to confirm category, level and threshold.
 
@@ -155,3 +155,8 @@ Schedule Signal: category 5 per the PRD routing matrix ("forecast slip", advisor
 Approved by the owner, as proposed:
 - Schedule Signal: category 5 (Risk and status, "forecast slip"), level High, anchored to the Workstream, threshold `thresholds.schedule_slip_weeks` = 1 week behind (SV(t) <= -1).
 - Deferred edge case is to be fixed now: once a scope is fully earned, Actual Time stops at its completion week (Lipke), so a finished Workstream past its last planned week no longer gets a worse SV(t) or a new schedule Signal each week. The spec's "late at completion" row changes accordingly.
+
+## Follow-up: completion fix (2026-11-30)
+
+Actual Time now stops at a scope's completion week once it has earned its whole plan (`evm.completion_week`, `evm.actual_time`, used by `compute_evm`), so a finished Workstream keeps its final SV(t) instead of growing one week each week; a scope finished on time shows SV(t) = 0 and raises no schedule Signal. Built test-first (red: SV(t) -4 instead of -2, -2 and -4 instead of 0, no Work Item source). All six checks pass (see the commit). The deferred item is closed.
+

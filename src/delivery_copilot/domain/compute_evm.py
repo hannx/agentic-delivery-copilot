@@ -15,12 +15,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Final
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference, fact_id
 from delivery_contracts.finance import PlannedValueEntry
+from delivery_contracts.program import Program
 from delivery_contracts.signals import FactCitation, Signal, SignalProposal
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain import evm
@@ -144,7 +146,24 @@ def _add_money_figures(
             facts.add("etc", etc, FactUnit.MONEY, derived_from=(eac, cost))
 
 
-def _add_schedule_figures(  # noqa: PLR0913  # the scope's records, its EV fact and the week
+def _completed(
+    plan: Sequence[PlannedValueEntry],
+    items: Sequence[WorkItem],
+    cumulative: tuple[Decimal, ...],
+    earned: Decimal,
+    start: date,
+) -> int | None:
+    """Return the scope's completion week once it has earned its whole plan, else None."""
+    if earned < cumulative[-1]:
+        return None
+    ids = {item.work_item_id for item in items}
+    earning = {
+        entry.work_item_id for entry in plan if entry.work_item_id in ids and entry.planned_value
+    }
+    return evm.completion_week(start, items, earning)
+
+
+def _add_schedule_figures(  # noqa: PLR0913  # the scope's records, its EV fact and the time
     facts: _Facts,
     registry: FactRegistry,
     plan: Sequence[PlannedValueEntry],
@@ -153,33 +172,41 @@ def _add_schedule_figures(  # noqa: PLR0913  # the scope's records, its EV fact 
     *,
     workstream_id: str | None,
     week: int,
+    start: date,
 ) -> None:
-    """Register Earned Schedule, SV(t) and SPI(t) of the scope, when it has a plan."""
-    ids = {
-        item.work_item_id
-        for item in items
-        if workstream_id is None or item.workstream_id == workstream_id
-    }
-    es = evm.earned_schedule(evm.cumulative_planned_value(plan, ids), registry.get(earned).value)
+    """Register Earned Schedule, SV(t) and SPI(t) of the scope, when it has a plan.
+
+    Actual Time is the run week, or the scope's completion week once it is fully earned.
+    """
+    scope_items = [
+        item for item in items if workstream_id is None or item.workstream_id == workstream_id
+    ]
+    cumulative = evm.cumulative_planned_value(plan, {item.work_item_id for item in scope_items})
+    earned_value = registry.get(earned).value
+    es = evm.earned_schedule(cumulative, earned_value)
     if es is None:
         return
+    work = SourceReference(dataset="work_items", workstream_id=workstream_id)
     es_id = facts.add(
         "earned_schedule",
         es,
         FactUnit.WEEKS,
         derived_from=(earned,),
-        sources=(
-            SourceReference(dataset="planned_value", workstream_id=workstream_id),
-            SourceReference(dataset="work_items", workstream_id=workstream_id),
-        ),
+        sources=(SourceReference(dataset="planned_value", workstream_id=workstream_id), work),
     )
+    completed = _completed(plan, scope_items, cumulative, earned_value, start)
+    at = evm.actual_time(week, completed=completed)
+    stopped = () if completed is None else (work,)  # AT came from the Done dates
     facts.add(
         "schedule_variance_time",
-        evm.schedule_variance_time(es, week),
+        evm.schedule_variance_time(es, at),
         FactUnit.WEEKS,
         derived_from=(es_id,),
+        sources=stopped,
     )
-    facts.add("spi_time", evm.spi_time(es, week), FactUnit.RATIO, derived_from=(es_id,))
+    facts.add(
+        "spi_time", evm.spi_time(es, at), FactUnit.RATIO, derived_from=(es_id,), sources=stopped
+    )
 
 
 def _facts(inputs: ComputeInputs, registry: FactRegistry) -> Iterable[Fact]:
@@ -190,6 +217,7 @@ def _facts(inputs: ComputeInputs, registry: FactRegistry) -> Iterable[Fact]:
     """
     plan = inputs.records("planned_value", PlannedValueEntry)
     items = inputs.records("work_items", WorkItem)
+    start = inputs.record("program", Program).start_date
     scopes: list[tuple[str | None, tuple[str, ...]]] = [(None, PROGRAM_SCOPE)]
     scopes += [
         (ws.workstream_id, workstream_scope(ws.workstream_id)) for ws in inputs.config.workstreams
@@ -200,7 +228,14 @@ def _facts(inputs: ComputeInputs, registry: FactRegistry) -> Iterable[Fact]:
         facts = _Facts(currency=registry.currency, scope=scope)
         _add_money_figures(facts, registry, planned, earned, cost)
         _add_schedule_figures(
-            facts, registry, plan, items, earned, workstream_id=workstream_id, week=inputs.week
+            facts,
+            registry,
+            plan,
+            items,
+            earned,
+            workstream_id=workstream_id,
+            week=inputs.week,
+            start=start,
         )
         collected.extend(facts.facts)
     return collected

@@ -7,12 +7,16 @@ worked out by hand (as fractions where a quotient does not terminate); none came
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 
 from delivery_contracts.finance import PlannedValueEntry
+from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain.evm import (
+    actual_time,
+    completion_week,
     cost_performance_index,
     cost_variance,
     cumulative_planned_value,
@@ -23,6 +27,7 @@ from delivery_copilot.domain.evm import (
     schedule_variance,
     schedule_variance_time,
     spi_time,
+    week_of,
 )
 
 RATIO = Decimal("0.0001")
@@ -186,3 +191,78 @@ def test_late_at_completion_shows_in_time_not_in_money() -> None:
 )
 def test_behind_schedule_when_slip_reaches_the_threshold(variance: str, behind: bool) -> None:
     assert is_behind_schedule(Decimal(variance), Decimal(1)) is behind
+
+
+START = date(2026, 3, 2)  # a Monday: Program week 1 runs 2 to 8 March
+
+
+def _at(day: str) -> datetime:
+    return datetime.fromisoformat(f"{day}T16:00:00").replace(tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("day", "week"),
+    [("2026-03-02", 1), ("2026-03-08", 1), ("2026-03-09", 2), ("2026-03-27", 4), ("2026-04-08", 6)],
+)
+def test_week_of_counts_program_weeks_from_the_start_date(day: str, week: int) -> None:
+    assert week_of(START, _at(day)) == week
+
+
+def test_week_of_a_moment_before_the_start_is_week_1() -> None:
+    assert week_of(START, _at("2026-02-27")) == 1
+
+
+def _item(work_item_id: str, *history: tuple[str, str]) -> WorkItem:
+    return WorkItem.model_validate(
+        {
+            "work_item_id": work_item_id,
+            "workstream_id": "WS-A",
+            "title": f"Item {work_item_id}",
+            "type": "Task",
+            "acceptance_criteria": ["Works"],
+            "requirement_links": ["REQ-A-001"],
+            "estimate_hours": "10",
+            "owner_id": "P-001",
+            "owner_role": "Consultant",
+            "created_at": "2026-03-02T08:00:00Z",
+            "baseline_start": "2026-03-02",
+            "baseline_due": "2026-03-27",
+            "current_start": "2026-03-02",
+            "current_due": "2026-03-27",
+            "status_history": [
+                {"status": status, "changed_at": f"{day}T16:00:00Z"} for status, day in history
+            ],
+            "logged_hours": [],
+            "dependency_ids": [],
+            "on_critical_path": False,
+            "severity": None,
+        }
+    )
+
+
+def test_completion_week_is_the_week_the_last_earning_item_became_done() -> None:
+    items = (
+        _item("A-1", ("To Do", "2026-03-02"), ("Done", "2026-03-13")),  # week 2
+        _item("A-2", ("To Do", "2026-03-02"), ("Done", "2026-04-08")),  # week 6
+        _item("A-3", ("To Do", "2026-03-02"), ("Done", "2026-05-01")),  # earns nothing
+    )
+    assert completion_week(START, items, frozenset({"A-1", "A-2"})) == 6
+
+
+def test_completion_week_is_undefined_while_an_earning_item_is_not_done() -> None:
+    items = (
+        _item("A-1", ("To Do", "2026-03-02"), ("Done", "2026-03-13")),
+        _item("A-2", ("To Do", "2026-03-02"), ("In Progress", "2026-03-03")),
+    )
+    assert completion_week(START, items, frozenset({"A-1", "A-2"})) is None
+
+
+def test_completion_week_is_undefined_without_earning_items() -> None:
+    assert completion_week(START, (), frozenset()) is None
+
+
+def test_actual_time_stops_at_the_completion_week() -> None:
+    # Lipke: once the scope is complete, AT is its completion time, not the run week.
+    assert actual_time(8, completed=6) == 6
+    assert actual_time(6, completed=None) == 6
+    assert actual_time(3, completed=4) == 3

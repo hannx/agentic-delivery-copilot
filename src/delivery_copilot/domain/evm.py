@@ -11,7 +11,11 @@ follow the answer key generator, which is the independent check (G-8):
   with the scope's cumulative PV C(0) = 0, C(1), ..., C(n) over its whole plan, let C be the
   last week with C(C) <= EV; ES = C + (EV - C(C)) / (C(C+1) - C(C)), and ES = n once EV
   reaches the total plan.
-- SV(t) = ES - AT and SPI(t) = ES / AT, with the actual time AT = the run's week.
+- SV(t) = ES - AT and SPI(t) = ES / AT, with the actual time AT = the run's week, until the
+  scope is complete (it has earned its whole plan): then AT stops at its completion week,
+  the week its last value-earning Work Item became Done (Lipke). A scope that finished on
+  time stays at SV(t) = 0 however many weeks later the run is; one that finished late keeps
+  its final slip instead of growing one week each week.
 
 Near completion money SV tends to 0 and SPI to 1 even for a late project, because PV stops
 growing; SV(t) and SPI(t) keep measuring the slip in time, so schedule Signals use them.
@@ -24,12 +28,15 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Iterable
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Final
 
 from delivery_contracts.finance import PlannedValueEntry
+from delivery_contracts.work_items import WorkItem, WorkItemStatus
 
 ZERO: Final = Decimal(0)
+DAYS_PER_WEEK: Final = 7
 
 
 def cost_variance(earned: Decimal, cost: Decimal) -> Decimal:
@@ -97,6 +104,44 @@ def earned_schedule(cumulative: tuple[Decimal, ...], earned: Decimal) -> Decimal
         return Decimal(last_week)
     step = cumulative[covered + 1] - cumulative[covered]
     return covered + (earned - cumulative[covered]) / step
+
+
+def week_of(start: date, moment: datetime) -> int:
+    """Return the Program week ``moment`` falls in, counting ``start`` as week 1's first day.
+
+    A moment before the start counts as week 1.
+    """
+    return max(1, (moment.date() - start).days // DAYS_PER_WEEK + 1)
+
+
+def completion_week(
+    start: date, items: Iterable[WorkItem], earning_ids: Collection[str]
+) -> int | None:
+    """Return the week the scope's last value-earning Work Item became Done.
+
+    Args:
+        start: The Program start date (week 1's first day).
+        items: The scope's Work Items.
+        earning_ids: IDs of the Work Items that carry Planned Value in the scope's plan.
+
+    Returns:
+        The completion week, or None while an earning Work Item is not Done, or when the
+        scope has none.
+    """
+    earning = [item for item in items if item.work_item_id in earning_ids]
+    if not earning:
+        return None
+    finished = [item.status_history[-1] for item in earning]
+    if any(change.status is not WorkItemStatus.DONE for change in finished):
+        return None
+    return max(week_of(start, change.changed_at) for change in finished)
+
+
+def actual_time(week: int, *, completed: int | None) -> int:
+    """Return the actual time AT: the run week, stopped at the completion week if any."""
+    if completed is None:
+        return week
+    return min(week, completed)
 
 
 def schedule_variance_time(earned_schedule_weeks: Decimal, week: int) -> Decimal:
