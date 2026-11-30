@@ -68,6 +68,8 @@ Adding a namespace is a one-line addition to `FACT_NAMESPACES`, with its audienc
 
 A step that needs another story's facts runs after it (higher `order`) and reads them from the registry it is given; it never registers them again.
 
+A drawdown fact has the scope `drawdown.<slug>` (for example `contingency_drawdown.drawdown.cd_018`), and a Signal about a drawdown is anchored with `SignalAnchors(drawdown_ids=...)`, a specific anchor (AD-6).
+
 ## A Signal check
 
 A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
@@ -75,3 +77,5 @@ A check returns `SignalProposal`s for the run's week, each citing the facts behi
 ## Showing facts
 
 A Run Report section reads `inputs.computed.registry` and shows each figure through `resolve_fact`, linking it to a source list built from the `ResolvedFact` (`anchor`, `sources`, `derived_links`); see `report_section_finance.py` and [Adding a Run Report section](run-report-sections.md).
+
+A section's source list holds only its own step's facts, since each fact's anchor (`fact-<id>`) may appear once on the page; a figure from another step links to that step's section (as Contingency links reserve, used and remaining to Finance).

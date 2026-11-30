@@ -292,3 +292,29 @@ def test_week_4_page_lists_the_overspend_signal_with_its_cited_facts(
     signals = signals[: signals.index("</ul>")]
     assert "<strong>SIG-004-001</strong> (High)" in signals
     assert 'href="#fact-burn_vs_plan.workstream.ws_int"' in signals
+
+
+def test_week_8_page_shows_cd_018_as_a_data_gap_with_its_signal(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    started = run_weekly(
+        program_id="PRG-ERP",
+        week=8,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        tracer_factory=_TracerSpy(),
+    )
+    page = started.report_path.read_text(encoding="utf-8")
+    section = page[page.index('id="section-contingency"') :]
+    section = section[: section.index("</section>")]
+    assert "<tr><td>CD-018</td>" in section
+    gap = section[section.index('<div class="notice">') :]
+    assert "CD-018" in gap[: gap.index("</div>")]
+    signals = section[section.index("<h3>Data-quality Signals</h3>") :]
+    signals = signals[: signals.index("</ul>")]
+    assert "(Medium)" in signals
+    assert "CD-018" in signals
+    assert 'href="#fact-contingency_drawdown.drawdown.cd_018"' in signals

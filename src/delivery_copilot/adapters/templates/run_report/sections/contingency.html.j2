@@ -1,0 +1,60 @@
+{% macro figure(fact) -%}
+{% if fact is none %}<span class="empty">{{ section.data.not_computed_text }}</span>{% else %}<a href="#{{ fact.anchor }}">{{ fact.text }}</a>{% endif %}
+{%- endmacro %}
+{% if section.data.message is not none %}
+<p class="empty">{{ section.data.message }}</p>
+{% else %}
+{% if section.data.note is not none %}<p class="incomplete-note">{{ section.data.note }}</p>{% endif %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Program figure</th><th>Value</th></tr></thead>
+<tbody>
+{% for row in section.data.summary_rows %}
+<tr><td>{{ row.label }}</td><td class="num">{{ figure(row.fact) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<h3>Drawdowns</h3>
+{% if section.data.drawdown_rows %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Drawdown</th><th>Week</th><th>Amount</th><th>Linked to</th><th>Reason</th></tr></thead>
+<tbody>
+{% for row in section.data.drawdown_rows %}
+<tr><td>{{ row.drawdown_id }}</td><td class="num">{{ row.week }}</td><td class="num">{{ figure(row.amount) }}</td><td>{% for label, record_id in row.links %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% else %}<span class="empty">{{ section.data.not_linked_text }}</span>{% endfor %}</td><td>{{ row.reason }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ section.data.no_drawdowns_text }}</p>
+{% endif %}
+{% if section.data.gap_rows %}
+<div class="notice">
+<strong>Data gap</strong>: these drawdowns are not linked to a Work Item, Risk or Dependency.
+<ul>
+{% for row in section.data.gap_rows %}
+<li>{{ row.drawdown_id }} (week {{ row.week }}): {{ figure(row.amount) }}. Reason given: {{ row.reason }}</li>
+{% endfor %}
+</ul>
+</div>
+{% endif %}
+{% if section.data.signals %}
+<h3>Data-quality Signals</h3>
+<ul>
+{% for signal in section.data.signals %}
+<li><strong>{{ signal.signal_id }}</strong> ({{ signal.level }}): {{ signal.description }} Cites: {% for fact in signal.facts %}<a href="#{{ fact.anchor }}">{{ fact.fact_id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<h3>Sources</h3>
+<ul class="sources">
+{% for fact in section.data.sources %}
+<li id="{{ fact.anchor }}"><code>{{ fact.fact_id }}</code> = {{ fact.text }} ({{ fact.audience.value }}).
+{% for source in fact.sources %}{% if loop.first %}From: {% endif %}{{ source.dataset }}{% if source.record_ids %} [{{ source.record_ids | join(", ") }}]{% endif %}{% if not loop.last %}; {% else %}.{% endif %}{% endfor %}
+{% for name, anchor in fact.derived_links %}{% if loop.first %}Derived from: {% endif %}<a href="#{{ anchor }}">{{ name }}</a>{% if not loop.last %}, {% else %}.{% endif %}{% endfor %}
+</li>
+{% endfor %}
+</ul>
+{% endif %}

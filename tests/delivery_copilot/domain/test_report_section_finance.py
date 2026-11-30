@@ -154,6 +154,8 @@ def test_the_source_list_holds_every_shown_fact_and_what_it_derives_from(
     listed = {fact.fact_id for fact in data["sources"]}
     assert all(isinstance(fact, ResolvedFact) for fact in data["sources"])
     assert {"margin_vs_plan.program", "forecast_margin.program", "planned_margin.program"} <= listed
+    contingency = {f"contingency_{name}.program" for name in ("reserve", "used", "remaining")}
+    assert contingency <= listed  # the Contingency section links to these entries
     for fact in data["sources"]:
         assert set(fact.derived_from) <= listed
     assert len(listed) == len(data["sources"])

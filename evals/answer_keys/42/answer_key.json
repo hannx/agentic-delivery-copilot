@@ -225,6 +225,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -414,6 +415,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -603,6 +605,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -620,6 +623,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -637,6 +641,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -656,6 +661,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -671,6 +677,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -878,6 +885,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -899,6 +907,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -916,6 +925,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -933,6 +943,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -950,6 +961,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -967,6 +979,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -986,6 +999,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -1001,6 +1015,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -1018,6 +1033,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"
@@ -1040,6 +1056,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-05-1-U08"
@@ -1245,6 +1262,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -1265,6 +1283,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1286,6 +1305,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1303,6 +1323,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1320,6 +1341,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1337,6 +1359,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1354,6 +1377,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1371,6 +1395,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1388,6 +1413,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1405,6 +1431,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1422,6 +1449,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1439,6 +1467,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1456,6 +1485,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1473,6 +1503,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1492,6 +1523,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -1509,6 +1541,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -1528,6 +1561,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -1545,6 +1579,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"
@@ -1567,6 +1602,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1583,6 +1619,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -1601,6 +1638,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-05-1-U08"
@@ -1806,6 +1844,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -1826,6 +1865,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1847,6 +1887,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1864,6 +1905,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1881,6 +1923,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1898,6 +1941,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1915,6 +1959,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1932,6 +1977,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1949,6 +1995,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1966,6 +2013,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -1983,6 +2031,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2000,6 +2049,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2017,6 +2067,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2034,6 +2085,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2051,6 +2103,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2068,6 +2121,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2085,6 +2139,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2104,6 +2159,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -2119,6 +2175,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -2140,6 +2197,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -2159,6 +2217,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -2176,6 +2235,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"
@@ -2198,6 +2258,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2214,6 +2275,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -2232,6 +2294,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-2-U06"
@@ -2250,6 +2313,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-05-1-U08"
@@ -2404,6 +2468,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -2481,6 +2546,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -2501,6 +2567,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2522,6 +2589,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2539,6 +2607,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2556,6 +2625,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2573,6 +2643,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2590,6 +2661,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2607,6 +2679,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2624,6 +2697,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2641,6 +2715,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2658,6 +2733,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2675,6 +2751,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2692,6 +2769,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2709,6 +2787,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2726,6 +2805,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2743,6 +2823,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2760,6 +2841,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2777,6 +2859,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2796,6 +2879,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -2811,6 +2895,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -2830,6 +2915,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2852,6 +2938,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -2871,6 +2958,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -2890,6 +2978,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -2907,6 +2996,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"
@@ -2929,6 +3019,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -2945,6 +3036,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -2963,6 +3055,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-2-U06"
@@ -2981,6 +3074,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-05-1-U08"
@@ -3159,6 +3253,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -3236,6 +3331,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -3256,6 +3352,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3277,6 +3374,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3294,6 +3392,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3311,6 +3410,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3328,6 +3428,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3345,6 +3446,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3362,6 +3464,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3379,6 +3482,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3396,6 +3500,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3413,6 +3518,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3430,6 +3536,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3447,6 +3554,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3464,6 +3572,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3481,6 +3590,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3498,6 +3608,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3515,6 +3626,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3532,6 +3644,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3549,6 +3662,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3566,6 +3680,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3583,6 +3698,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3600,6 +3716,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3619,6 +3736,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -3634,6 +3752,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -3653,6 +3772,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3675,6 +3795,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -3694,6 +3815,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -3713,6 +3835,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -3730,6 +3853,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-08-4-U06"
@@ -3747,6 +3871,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"
@@ -3769,6 +3894,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -3785,6 +3911,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -3803,6 +3930,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-2-U06"
@@ -3821,6 +3949,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-05-1-U08"
@@ -3999,6 +4128,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -4076,6 +4206,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -4096,6 +4227,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4117,6 +4249,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4134,6 +4267,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4151,6 +4285,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4168,6 +4303,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4185,6 +4321,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4202,6 +4339,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4219,6 +4357,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4236,6 +4375,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4253,6 +4393,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4270,6 +4411,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4287,6 +4429,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4304,6 +4447,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4321,6 +4465,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4338,6 +4483,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4355,6 +4501,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4372,6 +4519,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4389,6 +4537,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4406,6 +4555,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4423,6 +4573,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4440,6 +4591,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4457,6 +4609,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4474,6 +4627,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4491,6 +4645,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4508,6 +4663,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4525,6 +4681,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4544,6 +4701,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -4559,6 +4717,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -4578,6 +4737,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4600,6 +4760,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -4619,6 +4780,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -4638,6 +4800,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -4655,6 +4818,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-08-4-U06"
@@ -4672,6 +4836,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"
@@ -4694,6 +4859,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -4710,6 +4876,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -4728,6 +4895,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-2-U06"
@@ -4746,6 +4914,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-05-1-U08"
@@ -4924,6 +5093,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -5001,6 +5171,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -5021,6 +5192,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5042,6 +5214,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5059,6 +5232,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5076,6 +5250,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5093,6 +5268,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5110,6 +5286,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5127,6 +5304,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5144,6 +5322,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5161,6 +5340,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5178,6 +5358,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5195,6 +5376,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5212,6 +5394,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5229,6 +5412,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5246,6 +5430,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5263,6 +5448,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5280,6 +5466,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5297,6 +5484,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5314,6 +5502,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5331,6 +5520,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5348,6 +5538,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5365,6 +5556,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5382,6 +5574,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5399,6 +5592,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5416,6 +5610,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5433,6 +5628,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5450,6 +5646,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5467,6 +5664,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5484,6 +5682,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [
@@ -5503,6 +5702,7 @@
               "ASM-01"
             ],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [],
             "work_item_ids": [],
@@ -5518,6 +5718,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-06-2-U06"
@@ -5539,6 +5740,7 @@
             "dependency_ids": [
               "DEP-01"
             ],
+            "drawdown_ids": [],
             "milestone_ids": [
               "MS-05"
             ],
@@ -5558,6 +5760,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-07-3-U06"
@@ -5577,6 +5780,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-01-3-U05"
@@ -5594,6 +5798,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-08-4-U06"
@@ -5611,6 +5816,7 @@
           "anchors": {
             "assumption_ids": [],
             "dependency_ids": [],
+            "drawdown_ids": [],
             "milestone_ids": [],
             "utterance_ids": [
               "TR-04-1-U08"

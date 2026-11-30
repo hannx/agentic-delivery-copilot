@@ -100,7 +100,14 @@ def test_link_is_symmetric(first: SignalProposal, second: SignalProposal, expect
 
 @pytest.mark.parametrize(
     "field",
-    ["work_item_ids", "milestone_ids", "assumption_ids", "dependency_ids", "utterance_ids"],
+    [
+        "work_item_ids",
+        "milestone_ids",
+        "assumption_ids",
+        "dependency_ids",
+        "utterance_ids",
+        "drawdown_ids",
+    ],
 )
 def test_each_specific_anchor_type_links(field: str) -> None:
     first = _proposal_with(5, {field: ["X-1", "X-2"]})

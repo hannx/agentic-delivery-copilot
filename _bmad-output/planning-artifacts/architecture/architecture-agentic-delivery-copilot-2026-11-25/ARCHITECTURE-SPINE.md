@@ -109,9 +109,10 @@ graph TD
 - **Binds:** FR-11, FR-25, FR-50, FR-69, FR-73
 - **Prevents:** a Signal "closing" when its evidence grows; distinct Transcript-only Signals merging; distinct Risks in one Workstream merging; the eval matcher disagreeing with the Run Report.
 - **Rule:**
-  - Every Signal carries anchors: Work Item, Workstream, Milestone, Assumption, Dependency and Transcript utterance IDs from the references the agent supplied. Agents never assign Signal IDs.
-  - Code assigns a stable `signal_id` when a Signal first appears. One domain **link function** decides whether a new Signal continues an open one: same Signal Category and at least one shared specific anchor (Work Item, Milestone, Assumption, Dependency or utterance ID); a shared Workstream anchor links two Signals only when neither has a specific anchor. Linked = ongoing (anchors accumulate); unlinked = new; an open Signal not linked this week = closed.
+  - Every Signal carries anchors: Work Item, Workstream, Milestone, Assumption, Dependency, Transcript utterance and contingency drawdown IDs from the references the agent supplied. Agents never assign Signal IDs.
+  - Code assigns a stable `signal_id` when a Signal first appears. One domain **link function** decides whether a new Signal continues an open one: same Signal Category and at least one shared specific anchor (Work Item, Milestone, Assumption, Dependency, utterance or contingency drawdown ID); a shared Workstream anchor links two Signals only when neither has a specific anchor. Linked = ongoing (anchors accumulate); unlinked = new; an open Signal not linked this week = closed.
   - The same link function merges cross-analyst duplicates within a run and is the eval matcher (FR-69). Detection week is the week of the first Signal in a linked chain.
+  - Drawdown anchors exist because an unlinked-drawdown Signal (category 7, Story 2.6) is about a drawdown and nothing else.
 
 ### AD-7 — Checks: one implementation, enforced at every exit [ADOPTED]
 
