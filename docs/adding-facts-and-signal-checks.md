@@ -72,6 +72,8 @@ A step that needs another story's facts runs after it (higher `order`) and reads
 
 A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
 
+Signal-only example: `compute_raid` (order 500, Story 2.7) raises one category 5 Signal per Blocked Dependency with a Work Item on the critical path; its level comes from `domain/risk.py` and `risk_matrix` in the Program config, and it cites `contract_value.program` when the Milestone's penalty and bonus set the impact.
+
 ## Showing facts
 
 A Run Report section reads `inputs.computed.registry` and shows each figure through `resolve_fact`, linking it to a source list built from the `ResolvedFact` (`anchor`, `sources`, `derived_links`); see `report_section_finance.py` and [Adding a Run Report section](run-report-sections.md).

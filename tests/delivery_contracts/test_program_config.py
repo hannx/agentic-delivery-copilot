@@ -11,9 +11,11 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from delivery_contracts.answer_key import RiskLevel
 from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES
 from delivery_contracts.program_config import (
     ACHIEVABLE_RISK_SCORES,
+    ImpactAnchors,
     ProgramConfig,
     RiskMatrix,
     Thresholds,
@@ -223,6 +225,12 @@ def test_gaps_between_bands_are_allowed_when_no_score_falls_in_them() -> None:
 def test_any_five_level_must_be_a_band_level() -> None:
     with pytest.raises(ValidationError):
         _matrix(BANDS, any_five="Severe")
+    two_bands: list[dict[str, object]] = [
+        {"level": "Low", "min_score": 1, "max_score": 9},
+        {"level": "Critical", "min_score": 10, "max_score": 25},
+    ]
+    with pytest.raises(ValidationError, match="any_five_minimum_level"):
+        _matrix(two_bands, any_five="High")
 
 
 def test_committed_development_config_is_valid(repo_root: Path) -> None:
@@ -264,3 +272,88 @@ def test_disabled_operations_are_unique_week_operations(operations: object) -> N
     raw = _raw()
     raw["sources"][0]["disabled_operations"] = operations
     assert any(path.startswith("sources.0.disabled_operations") for path in _error_paths(raw))
+
+
+def test_a_config_without_risk_matrix_gets_the_prd_matrix() -> None:
+    raw = _raw()
+    del raw["risk_matrix"]
+    matrix = ProgramConfig.model_validate(raw).risk_matrix
+    assert matrix == _matrix(BANDS)
+    assert matrix.any_five_minimum_level is RiskLevel.HIGH
+    assert matrix.impact_anchors == ImpactAnchors()
+
+
+def test_risk_matrix_defaults_are_the_prd_values() -> None:
+    matrix = RiskMatrix()
+    assert [(band.level, band.min_score, band.max_score) for band in matrix.bands] == [
+        (RiskLevel.LOW, 1, 3),
+        (RiskLevel.MEDIUM, 4, 9),
+        (RiskLevel.ELEVATED, 10, 12),
+        (RiskLevel.HIGH, 15, 16),
+        (RiskLevel.CRITICAL, 20, 25),
+    ]
+    assert matrix.any_five_minimum_level is RiskLevel.HIGH
+    assert matrix.blocked_dependency_likelihood == 4
+    assert matrix.unquantified_impact == 3
+
+
+def test_impact_anchor_thresholds_default_to_the_prd_values() -> None:
+    anchors = ImpactAnchors()
+    assert anchors.schedule_delay_days == (Decimal(1), Decimal(5), Decimal(10), Decimal(20))
+    assert anchors.cost_exposure_share == (
+        Decimal("0.01"),
+        Decimal("0.03"),
+        Decimal("0.05"),
+        Decimal("0.10"),
+    )
+    assert anchors.milestone_money_share == (
+        Decimal("0.0025"),
+        Decimal("0.005"),
+        Decimal("0.01"),
+        Decimal("0.025"),
+    )
+
+
+def test_impact_thresholds_accept_toml_ints_floats_and_strings() -> None:
+    anchors = ImpactAnchors.model_validate({"cost_exposure_share": [0.01, "0.03", 0.05, "0.1"]})
+    assert anchors.cost_exposure_share == (
+        Decimal("0.01"),
+        Decimal("0.03"),
+        Decimal("0.05"),
+        Decimal("0.1"),
+    )
+
+
+@pytest.mark.parametrize(
+    "thresholds",
+    [
+        pytest.param([1, 5, 10], id="three-values"),
+        pytest.param([1, 5, 10, 20, 30], id="five-values"),
+        pytest.param([1, 10, 5, 20], id="not-ascending"),
+        pytest.param([1, 5, 5, 20], id="repeated"),
+        pytest.param([0, 5, 10, 20], id="zero"),
+        pytest.param([-1, 5, 10, 20], id="negative"),
+        pytest.param([True, 5, 10, 20], id="bool"),
+    ],
+)
+def test_impact_thresholds_are_four_ascending_positive_values(thresholds: list[object]) -> None:
+    raw = _raw()
+    raw["risk_matrix"]["impact_anchors"] = {"schedule_delay_days": thresholds}
+    assert any(
+        path.startswith("risk_matrix.impact_anchors.schedule_delay_days")
+        for path in _error_paths(raw)
+    )
+
+
+def test_band_levels_must_be_risk_levels() -> None:
+    bands = [*BANDS[:4], {"level": "Severe", "min_score": 20, "max_score": 25}]
+    with pytest.raises(ValidationError):
+        _matrix(bands)
+
+
+@pytest.mark.parametrize("field", ["blocked_dependency_likelihood", "unquantified_impact"])
+@pytest.mark.parametrize("value", [0, 6, True, "4"])
+def test_likelihood_and_impact_settings_are_one_to_five(field: str, value: object) -> None:
+    raw = _raw()
+    raw["risk_matrix"][field] = value
+    assert f"risk_matrix.{field}" in _error_paths(raw)

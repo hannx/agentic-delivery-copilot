@@ -1,0 +1,87 @@
+"""Run Report section: RAID, the Risk and status Signals that code detected (FR-12).
+
+Shows each category 5 Signal raised by the ``raid`` compute step (a blocked Dependency on the
+critical path) with its Signal ID, level, description, anchors and the evidence strength
+computed by code from its Citations. When the step was skipped or failed, the section says
+why; otherwise, without a Signal, it says there is no blocked critical-path Dependency.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final
+
+from delivery_contracts.answer_key import SignalCategory
+from delivery_contracts.signals import Signal
+from delivery_copilot.domain.compute import ComputeFailure
+from delivery_copilot.domain.compute_raid import DATASETS, KEY, ORDER
+from delivery_copilot.domain.risk import EvidenceItem, EvidenceStrength, evidence_strength
+from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
+
+NO_SIGNAL_TEXT: Final = "No blocked critical-path Dependency this week."
+NOT_COMPUTED_PREFIX: Final = "Not computed: "
+SIGNALS_NOT_RUN_PREFIX: Final = "Signal check not run: "
+
+
+@dataclass(frozen=True)
+class RaidSignalRow:
+    """One code-detected RAID Signal as the page shows it.
+
+    Attributes:
+        signal_id: The code-assigned Signal ID.
+        level: The level computed from the risk matrix.
+        description: The Signal's description, with its Risk Score and impact anchor.
+        anchors: (record type, record ID) pairs the Signal is anchored to.
+        evidence: Evidence strength computed from its Citations.
+    """
+
+    signal_id: str
+    level: str
+    description: str
+    anchors: tuple[tuple[str, str], ...]
+    evidence: EvidenceStrength
+
+
+def _anchors(signal: Signal) -> tuple[tuple[str, str], ...]:
+    anchors = signal.anchors
+    groups = (
+        ("Dependency", anchors.dependency_ids),
+        ("Work Item", anchors.work_item_ids),
+        ("Milestone", anchors.milestone_ids),
+        ("Workstream", anchors.workstream_ids),
+        ("Assumption", anchors.assumption_ids),
+        ("Utterance", anchors.utterance_ids),
+    )
+    return tuple((label, record_id) for label, ids in groups for record_id in ids)
+
+
+def _row(signal: Signal) -> RaidSignalRow:
+    return RaidSignalRow(
+        signal_id=signal.signal_id,
+        level=signal.level.value,
+        description=signal.description,
+        anchors=_anchors(signal),
+        evidence=evidence_strength(EvidenceItem(citation) for citation in signal.citations),
+    )
+
+
+def _note(failure: ComputeFailure | None) -> str | None:
+    if failure is None:
+        return None
+    prefix = SIGNALS_NOT_RUN_PREFIX if failure.status == "signals_failed" else NOT_COMPUTED_PREFIX
+    return f"{prefix}{failure.reason}"
+
+
+def _build(inputs: ReportInputs) -> SectionData:
+    computed = inputs.computed
+    note = _note(computed.failure_of(KEY))
+    rows = tuple(
+        _row(signal)
+        for signal in computed.signals
+        if signal.category is SignalCategory.RISK_AND_STATUS
+    )
+    return {"note": note, "signals": rows, "empty_text": NO_SIGNAL_TEXT}
+
+
+SECTION: Final = SectionSpec(key=KEY, title="RAID", order=ORDER, datasets=DATASETS, build=_build)
+"""The RAID section, discovered by its module name."""

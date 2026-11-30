@@ -1,0 +1,15 @@
+{% if section.data.note is not none %}
+<p class="incomplete-note">{{ section.data.note }}</p>
+{% elif not section.data.signals %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}
+{% if section.data.signals %}
+<h3>Risk and status Signals found by code</h3>
+<ul>
+{% for signal in section.data.signals %}
+<li><strong>{{ signal.signal_id }}</strong> ({{ signal.level }}): {{ signal.description }}
+Anchors: {% for label, record_id in signal.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% endfor %}.
+Evidence: {{ signal.evidence.independent_citations }} independent Citations ({{ signal.evidence.source_types | map(attribute="value") | join(", ") }}); {{ signal.evidence.corroborating }} corroborate, {{ signal.evidence.contradicting }} contradict{% if signal.evidence.conflicting %}, conflicting{% endif %}.</li>
+{% endfor %}
+</ul>
+{% endif %}
