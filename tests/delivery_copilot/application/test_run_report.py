@@ -43,6 +43,7 @@ STORY_2_2_KEYS = ("unowned_problems", "client_caused_delays", "loaded_data")
 def test_discovers_the_domain_sections_in_page_order() -> None:
     keys = [section.key for section in discover_sections()]
     assert [key for key in keys if key in STORY_2_2_KEYS] == list(STORY_2_2_KEYS)
+    assert "raid" in keys
     orders = [section.order for section in discover_sections()]
     assert orders == sorted(orders)
 

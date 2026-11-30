@@ -22,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 
+from delivery_contracts.answer_key import RiskLevel
 from delivery_contracts.base import ContractModel, SourceId, Text
 from delivery_contracts.model_roles import ModelRoles
 from delivery_contracts.source import WEEK_OPERATIONS, SourceOperation
@@ -130,11 +131,39 @@ class Thresholds(ContractModel):
 
 RiskScore = Annotated[int, Field(strict=True, ge=1, le=MAX_RISK_SCORE)]
 
+ScaleValue = Annotated[int, Field(strict=True, ge=min(RISK_SCALE), le=max(RISK_SCALE))]
+"""A likelihood or an impact: an integer from 1 to 5."""
+
+IMPACT_THRESHOLD_COUNT: Final = max(RISK_SCALE) - min(RISK_SCALE)
+"""An impact anchor has one minimum for each impact above 1: impacts 2, 3, 4 and 5."""
+
+DEFAULT_BLOCKED_DEPENDENCY_LIKELIHOOD: Final = 4
+DEFAULT_UNQUANTIFIED_IMPACT: Final = 3
+
+
+def _ascending_thresholds(values: tuple[Decimal, ...]) -> tuple[Decimal, ...]:
+    """Refuse an impact anchor that is not four strictly ascending minimums."""
+    if len(values) != IMPACT_THRESHOLD_COUNT:
+        msg = f"must be {IMPACT_THRESHOLD_COUNT} values, the minimums for impact 2, 3, 4 and 5"
+        raise ValueError(msg)
+    if any(later <= earlier for earlier, later in pairwise(values)):
+        msg = "must be in strictly ascending order"
+        raise ValueError(msg)
+    return values
+
+
+ImpactThresholds = Annotated[tuple[ConfigDecimal, ...], AfterValidator(_ascending_thresholds)]
+"""Four ascending positive minimums: a consequence at or above the n-th has impact n + 1."""
+
+
+def _thresholds(*values: str) -> tuple[Decimal, ...]:
+    return tuple(Decimal(value) for value in values)
+
 
 class RiskBand(ContractModel):
     """A named range of Risk Scores, both ends included."""
 
-    level: Text
+    level: RiskLevel
     min_score: RiskScore
     max_score: RiskScore
 
@@ -146,12 +175,45 @@ class RiskBand(ContractModel):
         return self
 
 
-class RiskMatrix(ContractModel):
-    """Risk Score bands, and the lowest level for a Risk with any score of 5."""
+DEFAULT_RISK_BANDS: Final = (
+    RiskBand(level=RiskLevel.LOW, min_score=1, max_score=3),
+    RiskBand(level=RiskLevel.MEDIUM, min_score=4, max_score=9),
+    RiskBand(level=RiskLevel.ELEVATED, min_score=10, max_score=12),
+    RiskBand(level=RiskLevel.HIGH, min_score=15, max_score=16),
+    RiskBand(level=RiskLevel.CRITICAL, min_score=20, max_score=25),
+)
+"""The PRD risk matrix bands (FR-12)."""
 
-    bands: Annotated[tuple[RiskBand, ...], Field(min_length=1)]
-    any_five_minimum_level: Text
+
+class ImpactAnchors(ContractModel):
+    """Thresholds of the impact anchors that code computes from the data (FR-12, PRD defaults).
+
+    Each holds the minimums for impact 2, 3, 4 and 5; a consequence below the first is impact 1.
+    """
+
+    schedule_delay_days: ImpactThresholds = _thresholds("1", "5", "10", "20")
+    """Critical-path delay against a Milestone, in calendar days."""
+    cost_exposure_share: ImpactThresholds = _thresholds("0.01", "0.03", "0.05", "0.10")
+    """Cost exposure as a share of the Workstream budget (0.05 = 5%)."""
+    milestone_money_share: ImpactThresholds = _thresholds("0.0025", "0.005", "0.01", "0.025")
+    """A Milestone's penalty and bonus at stake as a share of the contract value."""
+
+
+class RiskMatrix(ContractModel):
+    """Risk Score bands, the any-5 floor, impact anchors and the code-detected Risk settings.
+
+    Every field defaults to the PRD value. Band order is level order: the first band is the
+    lowest level.
+    """
+
+    bands: Annotated[tuple[RiskBand, ...], Field(min_length=1)] = DEFAULT_RISK_BANDS
+    any_five_minimum_level: RiskLevel = RiskLevel.HIGH
     """A Risk with likelihood or impact 5 is at least this level."""
+    impact_anchors: ImpactAnchors = ImpactAnchors()
+    blocked_dependency_likelihood: ScaleValue = DEFAULT_BLOCKED_DEPENDENCY_LIKELIHOOD
+    """Likelihood of a blocked Dependency on the critical path: already observed."""
+    unquantified_impact: ScaleValue = DEFAULT_UNQUANTIFIED_IMPACT
+    """Impact of a code-detected Risk when no impact anchor is quantifiable from the data."""
 
     @field_validator("bands")
     @classmethod
@@ -159,6 +221,10 @@ class RiskMatrix(ContractModel):
         levels = [band.level for band in bands]
         if len(set(levels)) != len(levels):
             msg = "band levels must be unique"
+            raise ValueError(msg)
+        order = list(RiskLevel)
+        if any(order.index(later) < order.index(earlier) for earlier, later in pairwise(levels)):
+            msg = "band levels must follow the level order Low, Medium, Elevated, High, Critical"
             raise ValueError(msg)
         for previous, band in pairwise(bands):
             if band.min_score <= previous.max_score:
@@ -196,7 +262,7 @@ class ProgramConfig(ContractModel):
     sources: Annotated[tuple[SourceConfig, ...], Field(min_length=1, max_length=1)]
     """Phase 1 reads exactly one source."""
     thresholds: Thresholds = Thresholds()
-    risk_matrix: RiskMatrix
+    risk_matrix: RiskMatrix = RiskMatrix()
     earned_value: EarnedValue = EarnedValue()
     model_roles: ModelRoles
 

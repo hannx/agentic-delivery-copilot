@@ -74,7 +74,10 @@ A drawdown fact has the scope `drawdown.<slug>` (for example `contingency_drawdo
 
 A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
 
-A Signal-only example: `compute_data_defects` (order 600) raises one category 7 Signal, level Low, per data defect found by the pure rules in `domain/data_defects.py` (Duplicate, Missing Estimate, Due date past at creation, Hours after close), anchored to and citing its Work Items with `WorkItemCitation`.
+Signal-only examples:
+
+- `compute_raid` (order 500, Story 2.7) raises one category 5 Signal per Blocked Dependency with a Work Item on the critical path; its level comes from `domain/risk.py` and `risk_matrix` in the Program config, and it cites `contract_value.program` when the Milestone's penalty and bonus set the impact.
+- `compute_data_defects` (order 600) raises one category 7 Signal, level Low, per data defect found by the pure rules in `domain/data_defects.py` (Duplicate, Missing Estimate, Due date past at creation, Hours after close), anchored to and citing its Work Items with `WorkItemCitation`.
 
 ## Showing facts
 
