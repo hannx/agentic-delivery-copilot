@@ -4,20 +4,26 @@ An analyst refers to every quantity as a fact token ``[[fact:<fact ID>]]``; the 
 fact's value in its place (:func:`split_fact_tokens`). Its prose is collected by
 :func:`analyst_prose` from any :class:`AnalystOutput`, so every analyst reuses the two checks:
 
-- :func:`no_literal_numbers`: after fact tokens, text inside double quotes (verbatim quotes),
-  record IDs (``INT-830``, ``TR-04-1-U08``) and the rating anchor IDs ``L1``-``L5`` and
-  ``I1``-``I5`` are removed, no digit may remain.
+- :func:`no_literal_numbers`: after fact tokens and the record IDs of the run (``known_ids``,
+  from :func:`record_ids`; a token only shaped like one, such as ``EUR-1200``, stays) are
+  removed, no digit may remain. Text inside double quotes (verbatim quotes, checked word for
+  word by Story 3.9) and the RAID rating anchor IDs ``L1``-``L5`` and ``I1``-``I5`` are also
+  removed unless the caller turns that off (``allow_quotes``, ``allow_anchor_ids``); the
+  Finance Analyst turns both off.
 - :func:`fact_ids_known`: every fact token is well formed, and every token and
   ``FactCitation`` names a fact in the run's Fact Registry.
 
-Both return a :class:`CheckResult` whose detail is written by code: locations and
-well-formed fact IDs only, never the offending text.
+Both return a :class:`CheckResult` whose detail is written by code: locations and the
+unknown fact IDs of a known namespace only, never the offending text.
+
+Limit: the check sees only decimal digits. Number words ("forty") and other numerals ("½",
+"²") pass it; the prompts forbid them and the support verifier (Story 3.10) is the backstop.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Final
 
@@ -25,9 +31,10 @@ from pydantic import BaseModel
 
 from delivery_contracts.analyst_output import AnalystOutput, Statement, SuspectedInjection
 from delivery_contracts.error_log import ErrorType
-from delivery_contracts.facts import FactRegistry
-from delivery_contracts.signals import FactCitation
+from delivery_contracts.facts import FACT_NAMESPACES, FactRegistry
+from delivery_contracts.signals import FactCitation, Signal
 from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.runs import WeekSnapshot
 
 NO_LITERAL_NUMBERS: Final = "no_literal_numbers"
 FACT_IDS_KNOWN: Final = "fact_ids_known"
@@ -42,7 +49,8 @@ _QUOTED: Final = re.compile(
 )
 """A verbatim quote in straight or curly double quotes; checked word for word elsewhere."""
 _RECORD_ID: Final = re.compile(r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\b")
-"""A record ID: capital letter first, at least one hyphen (``MS-03``, ``SIG-005-002``)."""
+"""Shaped like a record ID: capital letter first, at least one hyphen (``MS-03``)."""
+_ID_FIELD_SUFFIX: Final = "_id"
 _ANCHOR_ID: Final = re.compile(r"\b[LI][1-5]\b")
 """A written likelihood or impact anchor of the RAID rubric."""
 _DIGIT: Final = re.compile(r"\d")
@@ -103,19 +111,73 @@ def analyst_prose(output: AnalystOutput) -> tuple[ProseText, ...]:
     return tuple(_walk(output, ""))
 
 
-def _without_allowed(text: str) -> str:
-    for pattern in (FACT_TOKEN, _QUOTED, _RECORD_ID, _ANCHOR_ID):
-        text = pattern.sub(" ", text)
+def _ids_of(value: object, found: set[str]) -> None:
+    if isinstance(value, BaseModel):
+        for name in type(value).model_fields:
+            item = getattr(value, name)
+            if name.endswith(_ID_FIELD_SUFFIX) and isinstance(item, str):
+                found.add(item)
+            else:
+                _ids_of(item, found)
+    elif isinstance(value, tuple):
+        for item in value:
+            _ids_of(item, found)
+
+
+def record_ids(snapshot: WeekSnapshot, signals: Iterable[Signal]) -> frozenset[str]:
+    """Return every record ID of the loaded week and the run's Signal IDs.
+
+    A record ID is any ``*_id`` value of a valid record, nested records included (e.g. each
+    utterance of a Transcript).
+    """
+    found: set[str] = set()
+    for result in snapshot.datasets.values():
+        for record in result.valid:
+            _ids_of(record, found)
+    found.update(signal.signal_id for signal in signals)
+    return frozenset(found)
+
+
+def _without_allowed(
+    text: str, known_ids: Collection[str], *, allow_quotes: bool, allow_anchor_ids: bool
+) -> str:
+    text = FACT_TOKEN.sub(" ", text)
+    if allow_quotes:
+        text = _QUOTED.sub(" ", text)
+    text = _RECORD_ID.sub(lambda m: " " if m.group(0) in known_ids else m.group(0), text)
+    if allow_anchor_ids:
+        text = _ANCHOR_ID.sub(" ", text)
     return text
 
 
-def no_literal_numbers(texts: Iterable[ProseText]) -> CheckResult:
+def no_literal_numbers(
+    texts: Iterable[ProseText],
+    *,
+    known_ids: Collection[str],
+    allow_quotes: bool = True,
+    allow_anchor_ids: bool = True,
+) -> CheckResult:
     """Check that no prose holds a number the agent wrote itself.
 
+    Args:
+        texts: The agent's prose.
+        known_ids: Record and Signal IDs of the run (:func:`record_ids`); only these are
+            allowed digits as record IDs.
+        allow_quotes: Whether text inside double quotes is exempt (verbatim quotes).
+        allow_anchor_ids: Whether the RAID anchor IDs ``L1``-``L5``, ``I1``-``I5`` are exempt.
+
     Fails with ``number_mismatch``, naming each location that holds a digit outside a fact
-    token, a quote, a record ID or a rating anchor ID.
+    token, a known record ID and, where allowed, a quote or an anchor ID.
     """
-    failing = [t.location for t in texts if _DIGIT.search(_without_allowed(t.text))]
+    failing = [
+        t.location
+        for t in texts
+        if _DIGIT.search(
+            _without_allowed(
+                t.text, known_ids, allow_quotes=allow_quotes, allow_anchor_ids=allow_anchor_ids
+            )
+        )
+    ]
     if not failing:
         return CheckResult.ok(NO_LITERAL_NUMBERS)
     detail = f"literal numbers written by the agent in: {', '.join(dict.fromkeys(failing))}"
@@ -125,8 +187,10 @@ def no_literal_numbers(texts: Iterable[ProseText]) -> CheckResult:
 def fact_ids_known(texts: Iterable[ProseText], registry: FactRegistry) -> CheckResult:
     """Check that every fact token is well formed and every cited fact is registered.
 
-    Fails with ``wrong_citation``, naming each unknown fact ID with its locations and each
-    location holding a malformed token (whose text is never echoed).
+    Fails with ``wrong_citation``, naming each unknown fact ID of a known namespace with its
+    locations, counting the unknown IDs of no known namespace with their locations, and naming
+    each location holding a malformed token. Text that is not a known namespace's ID could
+    be anything (a name, say), so it is never echoed.
     """
     unknown: dict[str, list[str]] = {}
     malformed: list[str] = []
@@ -141,9 +205,14 @@ def fact_ids_known(texts: Iterable[ProseText], registry: FactRegistry) -> CheckR
     if not unknown and not malformed:
         return CheckResult.ok(FACT_IDS_KNOWN)
     problems: list[str] = []
-    if unknown:
-        named = ", ".join(f"{fid} (in {', '.join(where)})" for fid, where in unknown.items())
-        problems.append(f"fact IDs not in the run's Fact Registry: {named}")
+    named = {i: where for i, where in unknown.items() if i.split(".", 1)[0] in FACT_NAMESPACES}
+    if named:
+        listed = ", ".join(f"{fid} (in {', '.join(where)})" for fid, where in named.items())
+        problems.append(f"fact IDs not in the run's Fact Registry: {listed}")
+    others = {i: where for i, where in unknown.items() if i not in named}
+    if others:
+        places = dict.fromkeys(place for where in others.values() for place in where)
+        problems.append(f"{len(others)} fact IDs of no fact namespace in: {', '.join(places)}")
     if malformed:
         problems.append(f"malformed fact tokens in: {', '.join(dict.fromkeys(malformed))}")
     return CheckResult.failed(FACT_IDS_KNOWN, ErrorType.WRONG_CITATION, "; ".join(problems))

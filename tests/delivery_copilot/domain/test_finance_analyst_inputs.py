@@ -78,8 +78,9 @@ def _datasets(work_item: WorkItemFactory) -> dict[str, list[Any]]:
         work_item("B-3", workstream_id="WS-B", logged_hours=[_hours(WEEK, "P-003", "6")]),
         # P-004 booked outside only in an earlier week: not this week's defect.
         work_item("B-4", workstream_id="WS-B", logged_hours=[_hours(WEEK - 1, "P-004", "5")]),
-        # P-005 has no staffing this week: not judged.
+        # P-005 and P-006 have no staffing this week: staffed on no Workstream.
         work_item("B-5", workstream_id="WS-B", logged_hours=[_hours(WEEK, "P-005", "3")]),
+        work_item("B-6", workstream_id="WS-B", logged_hours=[_hours(WEEK, "P-006", "1")]),
     ]
     return {
         "work_items": [item.model_dump(mode="json") for item in items],
@@ -92,6 +93,7 @@ def _datasets(work_item: WorkItemFactory) -> dict[str, list[Any]]:
             _staffing("P-004", "WS-A", "Analyst"),
             _staffing("P-005", "WS-A", "Analyst", week=WEEK - 1),
         ],
+        "people": [{"person_id": "P-005", "display_name": "Sample Member", "role": "Analyst"}],
         "contingency_drawdowns": [
             {"drawdown_id": "CD-1", "week": 3, "amount": "1000", "reason": "Extra tester"},
             {
@@ -205,7 +207,21 @@ def test_only_timesheets_with_hours_on_an_open_work_item_outside_the_staffing(
                 {"work_item_id": "A-1", "workstream_id": "WS-A", "status": "To Do", "hours": "2"},
                 {"work_item_id": "B-1", "workstream_id": "WS-B", "status": "To Do", "hours": "40"},
             ],
-        }
+        },
+        {
+            "role": "Analyst",  # from the people dataset
+            "staffed_workstream_ids": [],
+            "entries": [
+                {"work_item_id": "B-5", "workstream_id": "WS-B", "status": "To Do", "hours": "3"},
+            ],
+        },
+        {
+            "role": "Unstaffed",  # no staffing and no known role
+            "staffed_workstream_ids": [],
+            "entries": [
+                {"work_item_id": "B-6", "workstream_id": "WS-B", "status": "To Do", "hours": "1"},
+            ],
+        },
     ]
     assert selected["missing_datasets"] == []
 
@@ -216,10 +232,16 @@ def test_no_person_id_reaches_the_document(work_item: WorkItemFactory) -> None:
     )
     assert "P-00" not in document
     assert "person" not in document
+    assert "Sample Member" not in document
 
 
 def test_missing_datasets_are_named_and_give_no_records() -> None:
     selected = _selected(WeekSnapshot(program_id="PRG-HC", week=WEEK, datasets={}, gaps=()))
     assert selected["timesheets"] == []
     assert selected["contingency_drawdowns"] == []
-    assert selected["missing_datasets"] == ["work_items", "staffing", "contingency_drawdowns"]
+    assert selected["missing_datasets"] == [
+        "work_items",
+        "staffing",
+        "people",
+        "contingency_drawdowns",
+    ]

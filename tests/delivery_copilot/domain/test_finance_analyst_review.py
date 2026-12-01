@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from delivery_contracts.answer_key import RiskLevel, SignalCategory
 from delivery_contracts.error_log import ErrorType
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
@@ -16,6 +18,7 @@ from delivery_copilot.domain.finance_analyst_review import (
 )
 
 MARGIN = "margin_vs_plan.program"
+KNOWN = frozenset({"FIN-1"})
 
 
 def _output(text: str, fact_id: str = MARGIN) -> FinanceAnalystOutput:
@@ -66,7 +69,9 @@ def test_the_part_is_finance() -> None:
 
 
 def test_a_clean_output_passes_both_checks() -> None:
-    results = check_finance_output(_registry(), _output(f"Margin fell to [[fact:{MARGIN}]]"))
+    results = check_finance_output(
+        _registry(), _output(f"Margin fell to [[fact:{MARGIN}]] on FIN-1"), known_ids=KNOWN
+    )
     assert [(r.check, r.passed) for r in results] == [
         ("no_literal_numbers", True),
         ("fact_ids_known", True),
@@ -75,7 +80,9 @@ def test_a_clean_output_passes_both_checks() -> None:
 
 def test_a_literal_number_and_an_unknown_fact_each_fail_their_check() -> None:
     literal, known = check_finance_output(
-        _registry(), _output("Burn is 112% [[fact:cpi.program]]", fact_id="cpi.program")
+        _registry(),
+        _output("Burn is 112% [[fact:cpi.program]]", fact_id="cpi.program"),
+        known_ids=KNOWN,
     )
     assert literal.error_type is ErrorType.NUMBER_MISMATCH
     assert "explanations[0].statement" in literal.detail
@@ -91,3 +98,11 @@ def test_each_signal_becomes_a_category_7_proposal_at_level_low() -> None:
     assert proposal.anchors.work_item_ids == ("FIN-1",)
     assert proposal.citations == (WorkItemCitation(work_item_id="FIN-1"),)
     assert proposal.description.startswith("A full week was booked on FIN-1")
+
+
+@pytest.mark.parametrize(
+    "text", ['The PM said "burn hit 112%"', "likelihood L4", "FIN-2 is not known"]
+)
+def test_quotes_anchor_ids_and_unknown_ids_may_not_hold_digits(text: str) -> None:
+    literal, _ = check_finance_output(_registry(), _output(text), known_ids=KNOWN)
+    assert literal.error_type is ErrorType.NUMBER_MISMATCH

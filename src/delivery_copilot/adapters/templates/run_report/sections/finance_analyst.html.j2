@@ -11,6 +11,14 @@ Cites: {% for citation in row.citations %}{% if citation.anchor is none %}{{ cit
 {% if section.data.note is not none %}
 <p class="incomplete-note">{{ section.data.note }}</p>
 {% endif %}
+{% if section.data.withheld_injections %}
+<h3>{{ section.data.withheld_injections_title }}</h3>
+<ul>
+{% for label in section.data.withheld_injections %}
+<li>{{ label }}</li>
+{% endfor %}
+</ul>
+{% endif %}
 {% set analyst = section.data.analyst %}
 {% if analyst is not none %}
 <p class="incomplete-note">{{ analyst.not_verified_text }}</p>

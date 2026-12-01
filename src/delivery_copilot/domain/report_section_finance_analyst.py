@@ -6,7 +6,9 @@ label and anchors, every fact token replaced by code with the fact's value from
 ``resolve_fact`` and linked to its source list; then the analyst's category 7 Signal
 proposals (level Low, set by code) and the source text it suspects of being an injection.
 When a check failed, every statement is withheld and the failing checks are named (each is
-also in the Error Log). When the step did not complete, one note names its status.
+also in the Error Log); the sources of suspected injections are still listed by their
+code-written labels, without the analyst's reasons. When the step did not complete, one
+note names its status.
 
 Facts a query tool registered during the call are listed in this section's own source list;
 every other fact links to the section of the step that computed it.
@@ -33,7 +35,7 @@ from delivery_copilot.domain.run_report import ReportInputs, SectionData, Sectio
 
 KEY: Final = "finance_analyst"
 ORDER: Final = 450
-CODE_ONLY_TEXT: Final = "The Finance Analyst did not run: this run is code-only."
+NOT_RUN_TEXT: Final = "The Finance Analyst did not run in this run."
 NOTE_PREFIX: Final = "Finance Analyst: "
 NO_OUTPUT_STATUS: Final = "output missing or not a Finance Analyst output"
 WITHHELD_PREFIX: Final = (
@@ -42,6 +44,9 @@ WITHHELD_PREFIX: Final = (
 WITHHELD_SUFFIX: Final = ". Each failure is in the Error Log."
 NO_EXPLANATION_TEXT: Final = "The Finance Analyst gave no explanation this week."
 NOT_VERIFIED_TEXT: Final = "Not yet verified: the verification gate is not built yet (Story 3.9)."
+WITHHELD_INJECTIONS_TITLE: Final = (
+    "Source text the Finance Analyst suspects of being an injection (reasons withheld)"
+)
 WHOLE_PROGRAM_TEXT: Final = "Whole Program"
 TOPIC_LABELS: Final = {
     FinanceTopic.MARGIN: "Margin",
@@ -82,6 +87,7 @@ class CitationView:
 
     label: str
     anchor: str | None = None
+    fact_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -119,7 +125,11 @@ def _parts(text: str, registry: FactRegistry) -> tuple[ProsePart, ...]:
 
 def _citation(citation: FactCitation | WorkItemCitation | UtteranceCitation) -> CitationView:
     if isinstance(citation, FactCitation):
-        return CitationView(label=citation.fact_id, anchor=fact_anchor(citation.fact_id))
+        return CitationView(
+            label=citation.fact_id,
+            anchor=fact_anchor(citation.fact_id),
+            fact_id=citation.fact_id,
+        )
     if isinstance(citation, WorkItemCitation):
         return CitationView(label=f"Work Item {citation.work_item_id}")
     return CitationView(
@@ -140,7 +150,7 @@ def _row(
 
 
 def _own_sources(registry: FactRegistry, rows: Iterable[StatementRow]) -> tuple[ResolvedFact, ...]:
-    cited = (c.label for row in rows for c in row.citations if c.anchor is not None)
+    cited = (c.fact_id for row in rows for c in row.citations if c.fact_id is not None)
     tokens = (p.fact.fact_id for row in rows for p in row.parts if p.fact is not None)
     own = [i for i in dict.fromkeys((*tokens, *cited)) if i.split(".", 1)[0] in OWN_NAMESPACES]
     return tuple(resolve_fact(registry, identifier) for identifier in sorted(own))
@@ -175,12 +185,18 @@ def _view(output: FinanceAnalystOutput, inputs: ReportInputs) -> FinanceAnalystV
 
 
 def _build(inputs: ReportInputs) -> SectionData:
-    data: dict[str, object] = {"empty_text": None, "note": None, "analyst": None}
+    data: dict[str, object] = {
+        "empty_text": None,
+        "note": None,
+        "analyst": None,
+        "withheld_injections": (),
+        "withheld_injections_title": WITHHELD_INJECTIONS_TITLE,
+    }
     part = None
     if inputs.agents is not None:
         part = next((p for p in inputs.agents.parts if p.part == FINANCE_PART), None)
     if part is None:
-        data["empty_text"] = CODE_ONLY_TEXT
+        data["empty_text"] = NOT_RUN_TEXT
     elif part.status is not AgentPartStatus.COMPLETED:
         data["note"] = f"{NOTE_PREFIX}{part.status_text}."
     elif not isinstance(part.output, FinanceAnalystOutput):
@@ -188,6 +204,10 @@ def _build(inputs: ReportInputs) -> SectionData:
     elif part.failed_checks:
         checks = ", ".join(check.check for check in part.failed_checks)
         data["note"] = f"{WITHHELD_PREFIX}{checks}{WITHHELD_SUFFIX}"
+        # Code-written source labels only; the model's reasons stay withheld.
+        data["withheld_injections"] = tuple(
+            _citation(injection.source).label for injection in part.output.suspected_injections
+        )
     else:
         data["analyst"] = _view(part.output, inputs)
     return data

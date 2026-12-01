@@ -25,6 +25,7 @@ from delivery_copilot.domain.finance_analyst_inputs import (
     select_finance_analyst_inputs,
 )
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART, check_finance_output
+from delivery_copilot.domain.number_checks import record_ids
 from delivery_copilot.ports.llm import LLMRequest
 
 FINANCE_ANALYST_PROMPT: Final = "finance_analyst"
@@ -50,7 +51,9 @@ def check_finance_analyst_output(inputs: AgentInputs, output: BaseModel) -> Sequ
     if not isinstance(output, FinanceAnalystOutput):
         msg = f"expected a FinanceAnalystOutput, got {type(output).__name__}"
         raise TypeError(msg)
-    return check_finance_output(inputs.computed.registry, output)
+    computed = inputs.computed
+    known_ids = record_ids(inputs.snapshot, computed.signals)
+    return check_finance_output(computed.registry, output, known_ids=known_ids)
 
 
 def finance_analyst_step() -> AgentStep:

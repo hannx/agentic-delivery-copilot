@@ -23,7 +23,7 @@ from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.finance_analyst_inputs import INPUT_DATASETS
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
 from delivery_copilot.domain.report_section_finance_analyst import (
-    CODE_ONLY_TEXT,
+    NOT_RUN_TEXT,
     SECTION,
     FinanceAnalystView,
 )
@@ -189,6 +189,9 @@ def test_a_failed_check_withholds_every_statement_and_names_the_checks(
     ) in html
     for withheld in ("Margin fell", "full week", "hide the overspend", "FIN-1"):
         assert withheld not in html
+    # The missed-injection report keeps its code-written source label, not the reason.
+    assert "reasons withheld" in html
+    assert "<li>Utterance TR-01-1-U01 (Speaker ID S-1)</li>" in html
 
 
 def test_a_step_that_did_not_complete_gives_one_note_naming_its_status(
@@ -204,11 +207,36 @@ def test_a_completed_step_without_its_output_says_so(config: ProgramConfig) -> N
     assert "Finance Analyst: output missing or not a Finance Analyst output." in html
 
 
-def test_a_code_only_run_says_the_analyst_did_not_run(config: ProgramConfig) -> None:
-    assert SECTION.build(_inputs(config, agents=False))["empty_text"] == CODE_ONLY_TEXT
-    assert SECTION.build(_inputs(config))["empty_text"] == CODE_ONLY_TEXT  # no finance part
+def test_a_run_without_the_finance_step_says_the_analyst_did_not_run(config: ProgramConfig) -> None:
+    assert SECTION.build(_inputs(config, agents=False))["empty_text"] == NOT_RUN_TEXT
+    # Agent steps ran, but none was the Finance Analyst: the text holds for both.
+    risk = AgentPartResult("risk", AgentRole.RISK_ANALYST, AgentPartStatus.COMPLETED)
+    assert SECTION.build(_inputs(config, risk))["empty_text"] == NOT_RUN_TEXT
+    assert NOT_RUN_TEXT == "The Finance Analyst did not run in this run."
 
 
 def test_no_explanation_is_said(config: ProgramConfig) -> None:
     html = _html(_inputs(config, _part(FinanceAnalystOutput())))
     assert "The Finance Analyst gave no explanation this week." in html
+
+
+def test_a_query_tool_fact_cited_without_a_token_is_in_the_source_list(
+    config: ProgramConfig,
+) -> None:
+    output = FinanceAnalystOutput.model_validate(
+        {
+            "explanations": [
+                {
+                    "topic": "burn",
+                    "statement": {
+                        "text": "FIN-1 took more than planned",
+                        "basis": "fact",
+                        "citations": [{"kind": "fact", "fact_id": HOURS}],
+                    },
+                }
+            ]
+        }
+    )
+    view = SECTION.build(_inputs(config, _part(output)))["analyst"]
+    assert isinstance(view, FinanceAnalystView)
+    assert [fact.fact_id for fact in view.sources] == [HOURS]

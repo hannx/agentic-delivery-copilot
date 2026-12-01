@@ -8,6 +8,7 @@ as code data-defect Signals have; code adds no Signal ID here (Story 3.8 merges 
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Final
 
 from delivery_contracts.answer_key import RiskLevel
@@ -39,8 +40,15 @@ def finance_signal_proposals(output: FinanceAnalystOutput, week: int) -> tuple[S
 
 
 def check_finance_output(
-    registry: FactRegistry, output: FinanceAnalystOutput
+    registry: FactRegistry, output: FinanceAnalystOutput, *, known_ids: Collection[str]
 ) -> tuple[CheckResult, CheckResult]:
-    """Run ``no_literal_numbers`` and ``fact_ids_known`` over the output's prose."""
+    """Run ``no_literal_numbers`` and ``fact_ids_known`` over the output's prose.
+
+    Only the run's record IDs (``known_ids``) may hold digits: the Finance Analyst quotes no
+    figure (quotes are verified only from Story 3.9) and uses no RAID anchor IDs.
+    """
     prose = analyst_prose(output)
-    return no_literal_numbers(prose), fact_ids_known(prose, registry)
+    numbers = no_literal_numbers(
+        prose, known_ids=known_ids, allow_quotes=False, allow_anchor_ids=False
+    )
+    return numbers, fact_ids_known(prose, registry)

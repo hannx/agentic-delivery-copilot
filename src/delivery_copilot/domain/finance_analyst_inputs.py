@@ -3,7 +3,8 @@
 Code, not the model, decides what the analyst reads: the finance, EVM and contingency facts
 (ID, value text, unit), this week's code Signals, the contingency drawdowns (each amount as its
 fact ID) and the week's timesheets of people who logged hours on an open Work Item outside
-the Workstreams they are staffed on this week. A timesheet shows the role, the staffed
+the Workstreams they are staffed on this week (none, when they have no staffing record that
+week). A timesheet shows the role, the staffed
 Workstreams and all that person's entries of the week; never a person ID or name. The whole
 is one JSON document.
 """
@@ -11,14 +12,14 @@ is one JSON document.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
 from delivery_contracts.base import ContractModel
 from delivery_contracts.facts import FactRegistry
 from delivery_contracts.finance import ContingencyDrawdown
-from delivery_contracts.program import StaffingRecord
+from delivery_contracts.program import Person, StaffingRecord
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.signals import Signal
 from delivery_contracts.work_items import WorkItem, WorkItemStatus
@@ -63,8 +64,11 @@ FINANCE_FACT_NAMESPACES: Final = frozenset(
 )
 """Facts the Finance Analyst explains: finance, EVM and contingency figures."""
 
-INPUT_DATASETS: Final = ("work_items", "staffing", "contingency_drawdowns")
+INPUT_DATASETS: Final = ("work_items", "staffing", "people", "contingency_drawdowns")
 """Source datasets the Finance Analyst's records are selected from."""
+
+UNSTAFFED_ROLE: Final = "Unstaffed"
+"""The role shown for a person with no staffing record this week and no known role."""
 
 type Json = dict[str, object]
 """One JSON object of the document."""
@@ -123,9 +127,16 @@ def _is_open(item: WorkItem) -> bool:
 
 
 def _timesheets(
-    staffing: Iterable[StaffingRecord], items: Iterable[WorkItem], week: int
+    staffing: Iterable[StaffingRecord],
+    items: Iterable[WorkItem],
+    roles: Mapping[str, str],
+    week: int,
 ) -> list[Json]:
-    """This week's timesheets of people with hours on an open Work Item outside their staffing."""
+    """This week's timesheets of people with hours on an open Work Item outside their staffing.
+
+    A person with no staffing record this week is staffed on no Workstream; their role comes
+    from ``roles`` (the ``people`` dataset), or is ``Unstaffed`` when unknown.
+    """
     people: dict[str, _Person] = {}
     for record in staffing:
         if record.week == week:
@@ -134,9 +145,12 @@ def _timesheets(
             staffed.workstream_ids.add(record.workstream_id)
     for item in sorted(items, key=lambda item: item.work_item_id):
         for entry in item.logged_hours:
-            person = people.get(entry.person_id)
-            if entry.week != week or person is None:
+            if entry.week != week:
                 continue
+            person = people.get(entry.person_id)
+            if person is None:
+                role = roles.get(entry.person_id, UNSTAFFED_ROLE)
+                person = people[entry.person_id] = _Person(roles={role})
             person.entries.append(
                 {
                     "work_item_id": item.work_item_id,
@@ -147,17 +161,21 @@ def _timesheets(
             )
             if _is_open(item) and item.workstream_id not in person.workstream_ids:
                 person.outside = True
-    sheets: list[Json] = [
+    flagged = sorted(
+        (person for person in people.values() if person.outside),
+        key=lambda person: (
+            [str(entry["work_item_id"]) for entry in person.entries],
+            sorted(person.roles),
+        ),
+    )
+    return [
         {
             "role": " / ".join(sorted(person.roles)),
             "staffed_workstream_ids": sorted(person.workstream_ids),
             "entries": person.entries,
         }
-        for person in people.values()
-        if person.outside
+        for person in flagged
     ]
-    sheets.sort(key=lambda sheet: json.dumps(sheet, sort_keys=True))
-    return sheets
 
 
 def select_finance_analyst_inputs(
@@ -178,6 +196,7 @@ def select_finance_analyst_inputs(
         "timesheets": _timesheets(
             _records(snapshot, "staffing", StaffingRecord),
             _records(snapshot, "work_items", WorkItem),
+            {p.person_id: p.role for p in _records(snapshot, "people", Person)},
             snapshot.week,
         ),
         "missing_datasets": [name for name in INPUT_DATASETS if name not in snapshot.datasets],

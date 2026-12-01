@@ -252,4 +252,4 @@ def test_the_default_run_stays_code_only(config_dir: Path, tmp_path: Path) -> No
         clock=_Clock(),
         tracer_factory=lambda run_id: build_tracer(run_id, env={}),
     )
-    assert "The Finance Analyst did not run: this run is code-only." in _section(started)
+    assert "The Finance Analyst did not run in this run." in _section(started)
