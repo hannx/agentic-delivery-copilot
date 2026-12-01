@@ -20,6 +20,7 @@ from delivery_copilot.domain.data_defects import (
     program_week,
     reopened_work_items,
 )
+from delivery_copilot.domain.untrusted_text import mark_untrusted
 
 START = date(2026, 3, 2)
 WorkItemFactory = Callable[..., WorkItem]
@@ -63,6 +64,24 @@ def test_same_title_and_criteria_in_one_workstream_is_one_duplicate(
 ) -> None:
     first = work_item("A-2", title="Load vendors", acceptance_criteria=["Vendors load"])
     second = work_item("A-1", title="  LOAD   vendors ", acceptance_criteria=["vendors  LOAD"])
+    assert find_data_defects((first, second), START) == (
+        DataDefect(DataDefectType.DUPLICATE, ("A-1", "A-2")),
+    )
+
+
+def test_marked_titles_and_criteria_differing_by_edge_whitespace_are_one_duplicate(
+    work_item: WorkItemFactory,
+) -> None:
+    first = work_item(
+        "A-2",
+        title=mark_untrusted("Load vendors"),
+        acceptance_criteria=[mark_untrusted("Vendors load")],
+    )
+    second = work_item(
+        "A-1",
+        title=mark_untrusted("  LOAD   vendors "),
+        acceptance_criteria=[mark_untrusted(" vendors  LOAD ")],
+    )
     assert find_data_defects((first, second), START) == (
         DataDefect(DataDefectType.DUPLICATE, ("A-1", "A-2")),
     )

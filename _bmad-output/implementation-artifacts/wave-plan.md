@@ -32,6 +32,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | --- | --- | --- |
 | 12 | 3.2 | Error Log model, guard hooks and spend cap; 3.4 writes Error Log entries and every later agent call runs behind the guards |
 | 13 | 3.4, 3.5 | 3.4 marks source text and flags keyword injections by code. 3.5 builds the Risk Analyst and owns the shared analyst output schema, including the field for injections code missed (3.4's AC) and the fact/inference/hypothesis label. **Owner step:** approve the RAID anchor texts and impact thresholds |
+| 13b | 4.1, 6.1 | Added 2026-12-01 at the owner's request for more parallel work: neither needs Story 3.5. 4.1 scores code-raised Signals with the 2.3 matcher and 2.9 finalisation; 6.1 adds query tools that register facts in the 2.4 Fact Registry |
 | 14 | 3.6, 3.7 | Finance and Scope Analysts reuse 3.5's schema; separate prompts, checks and modules. 3.6's `no_literal_numbers` check is reused by 3.9 |
 | 15 | 3.8 | Runs the three analysts in parallel, merges and links Signals, "Cannot assess" RAG rule. **Owner step:** one real run with her API key (5-15 minutes, costs money) |
 | 16 | 3.9 | Verification gate over the merged Signals, with the revise loop |

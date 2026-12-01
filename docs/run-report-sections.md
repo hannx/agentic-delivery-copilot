@@ -40,6 +40,10 @@ An agent step's validated output is in `ReportInputs.agents.parts[*].output`, un
 
 `ReportInputs.computed` already holds the run's Fact Registry, its code Signals and any compute step that was skipped or failed (Story 2.4). A section never computes a figure itself: it shows facts through `resolve_fact` (the only place values are rounded) and links each to its sources. To add facts or a Signal check, see [Adding facts and a Signal check](adding-facts-and-signal-checks.md).
 
+## Source text on the page
+
+Transcript and Work Item free text arrives marked as untrusted data (`<untrusted-data>…</untrusted-data>`, FR-46). A section that shows such text unwraps it with `unmark` from `domain/untrusted_text.py`; the partial escapes it as usual. No Run Report page may show the marker.
+
 ## Reserved order numbers
 
 | Order | Section | Story |
@@ -52,6 +56,7 @@ An agent step's validated output is in `ReportInputs.agents.parts[*].output`, un
 | 500 | RAID | 2.7 |
 | 600 | Data defects | 2.8 |
 | 650 | Reopened Work Items | 2.8 |
+| 700 | Suspected injections (keyword check on source text) | 3.4 |
 | 800 | Unowned problems (Phase 2: not collected yet) | 2.2 |
 | 810 | Client-caused delays (Phase 2: not collected yet) | 2.2 |
 | 900 | Loaded data | 2.2 |

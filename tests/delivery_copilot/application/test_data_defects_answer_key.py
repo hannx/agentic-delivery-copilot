@@ -28,6 +28,7 @@ from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, run_co
 from delivery_copilot.domain.data_defects import ReopenedWorkItem, reopened_work_items
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.runs import WeekSnapshot
+from delivery_copilot.domain.untrusted_text import unmark
 from mcp_delivery_data.server import create_server
 
 WEEKS = range(1, 11)
@@ -72,11 +73,16 @@ def _description_type(description: str) -> DataDefectType:
 
 
 def _defect_signals(result: ComputeResult) -> list[Signal]:
-    """Category 7 Signals from the data-defect checks (Story 2.6 raises unlinked drawdowns too)."""
+    """Category 7 Signals from the data-defect checks.
+
+    Story 2.6 raises unlinked drawdowns and Story 3.4 suspected injections in category 7 too.
+    """
     return [
         s
         for s in result.signals
-        if s.category is SignalCategory.DATA_QUALITY and not s.anchors.drawdown_ids
+        if s.category is SignalCategory.DATA_QUALITY
+        and not s.anchors.drawdown_ids
+        and not s.description.startswith("Suspected prompt injection")
     ]
 
 
@@ -138,4 +144,4 @@ def test_fin_481_in_week_8_was_delivered_in_week_5_and_reopened_in_week_6(
     assert item.current_status.value == "Done"
     assert str(item.hours_since_reopen) == "19.2"
     assert item.description is not None
-    assert item.description.startswith("Reopened by the client")
+    assert unmark(item.description).startswith("Reopened by the client")

@@ -63,7 +63,7 @@ development_status:
   3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: done
   3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: done
   3-3-traces-and-logs-without-personal-data-or-secrets: done
-  3-4-source-text-marked-as-untrusted-with-injection-flags: in-progress
+  3-4-source-text-marked-as-untrusted-with-injection-flags: done
   3-5-risk-analyst-with-the-raid-skill: in-progress
   3-6-finance-analyst-explains-the-numbers-without-writing-any: backlog
   3-7-scope-analyst-proposes-cr-candidates: backlog
@@ -72,8 +72,8 @@ development_status:
   3-10-citation-support-verifier-for-non-quote-claims: backlog
   epic-3-retrospective: optional
 
-  epic-4: backlog
-  4-1-eval-runner-with-isolated-state-and-detection-lead-time: backlog
+  epic-4: in-progress
+  4-1-eval-runner-with-isolated-state-and-detection-lead-time: in-progress
   4-2-code-scored-trap-and-detail-cases: backlog
   4-3-cross-family-judge-calibrated-against-the-author-s-labels: backlog
   4-4-smoke-eval-and-the-one-run-versus-three-run-rule: backlog
@@ -91,8 +91,8 @@ development_status:
   5-8-the-dm-reports-misses-from-the-cli: backlog
   epic-5-retrospective: optional
 
-  epic-6: backlog
-  6-1-deterministic-query-tools-that-register-their-results-as-fac: backlog
+  epic-6: in-progress
+  6-1-deterministic-query-tools-that-register-their-results-as-fac: in-progress
   6-2-follow-up-orchestrator-with-sdk-subagents: backlog
   6-3-follow-up-eval-case: backlog
   epic-6-retrospective: optional
