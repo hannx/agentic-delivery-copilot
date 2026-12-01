@@ -42,6 +42,7 @@ from claude_agent_sdk.types import HookEvent
 from pydantic import BaseModel, ValidationError
 
 from delivery_contracts.model_roles import AgentRole, ModelRoles
+from delivery_copilot.adapters.output_schema import strict_output_schema
 from delivery_copilot.domain.guards import COPILOT_SERVER, check_tool_is_internal, mcp_tool_name
 from delivery_copilot.domain.redaction import JsonLike
 from delivery_copilot.domain.tracing import TraceEvent, TraceKind, Usage
@@ -314,7 +315,7 @@ class ClaudeSdkLLM:
             thinking={"type": "adaptive"},
             output_format={
                 "type": "json_schema",
-                "schema": request.output_schema.model_json_schema(),
+                "schema": strict_output_schema(request.output_schema),
             },
             plugins=[{"type": "local", "path": str(self._runtime_dir)}],
             skills=skills,

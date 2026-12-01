@@ -199,7 +199,8 @@ The real run on the development seed is the owner's. Claude never reads or uses 
    - **Finance Analyst**: explanations with figures filled in by code. If it says "no Weekly Run is open for questions", report it (a known open risk).
    - **Scope Creep and CR Candidates**: CR Candidate IDs matching their Signal IDs.
    - With `--request`: the request in the header and "Yes" in the "Responds to the request" column for the Signals that answer it.
-6. Optional eval with the model: `uv run copilot eval --seed dev --weeks 1-10` now prints a cost estimate and asks for confirmation before any call; answer `n` to stop.
+6. If a real run fails, read the `Error:` lines the command printed before "Command failed": they name the cause (the first real run showed the CLI refusing the output schema, fixed in the follow-up commit). A failed analyst never stops the run; its Run Report section and the data-gap notice say which one failed.
+7. Optional eval with the model: `uv run copilot eval --seed dev --weeks 1-10` now prints a cost estimate and asks for confirmation before any call; answer `n` to stop.
 
 ## Deferrals closed by this story
 
@@ -224,3 +225,7 @@ Status: done
 **Verification:** ruff format/check clean; mypy strict clean (341 files); lint-imports 11 kept; pytest 3310 passed, 99.46% coverage; `GITHUB_ACTIONS=true` pytest 3310 passed.
 
 **Residual risks:** no real model call yet (owner step); 5-15 minute duration unmeasured; the even budget split may stop a costly analyst early while cap remains; the query-session ContextVar through the real SDK is unproven; Citation existence waits for Story 3.9.
+
+### Follow-up fix 2026-12-01: CLI refused the output schema
+
+The owner's first real run of week 5 failed every analyst before any model call (no cost): the Claude Code CLI checks `--json-schema` in strict mode and refused Pydantic's OpenAPI `discriminator` keyword on the Citation union. `adapters/output_schema.py` `strict_output_schema` now drops every keyword outside JSON Schema 2020-12 (property names untouched; the union keeps `oneOf` and each `kind` const), and `ClaudeSdkLLM.build_options` sends it for every role, so the support verifier (Story 3.10) gets it too. Pydantic still validates the returned JSON against the full model. Tests check each analyst's sent schema strictly (no CLI, no model) and were seen failing first with the CLI's exact complaint; the query tools' input schemas are already standard and are now guarded by a test.
