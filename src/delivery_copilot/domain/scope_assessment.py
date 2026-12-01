@@ -34,6 +34,8 @@ SCOPE_PART: Final = "scope"
 """The part of the run the Scope Analyst does (its agent step); the scope section reads it."""
 CR_CANDIDATE_LEVEL: Final = RiskLevel.MEDIUM
 """The level of every CR Candidate's Signal, as in the storyline scripts; set by code."""
+SCOPE_SIGNAL_LEVEL: Final = RiskLevel.MEDIUM
+"""The level of the Scope Analyst's own category 4 Signals (not CR Candidates); set by code."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,8 @@ class ScopeAssessment:
     """Reopened Work Items the analyst judged within their scope: no CR Candidate."""
     ignored: tuple[ReopenedJudgement, ...] = ()
     """Judgements on Work Items that are not on code's reopened list."""
+    unjudged: tuple[str, ...] = ()
+    """Reopened Work Items on code's list the analyst did not judge, sorted by ID."""
     signals: tuple[Signal, ...] = ()
     """The analyst's own category 4 Signals, with code-assigned IDs."""
     suspected_injections: tuple[SuspectedInjection, ...] = ()
@@ -152,7 +156,7 @@ def assess_scope_analyst_output(
                 anchors=signal.anchors,
                 citations=signal.reason.citations,
                 week=week,
-                level=CR_CANDIDATE_LEVEL,
+                level=SCOPE_SIGNAL_LEVEL,
                 description=signal.reason.text,
             ),
             ordinal=ordinal + index,
@@ -167,6 +171,7 @@ def assess_scope_analyst_output(
             if j.work_item_id in reopened_ids and j.verdict is ScopeVerdict.WITHIN
         ),
         ignored=tuple(j for j in judgements if j.work_item_id not in reopened_ids),
+        unjudged=tuple(sorted(reopened_ids - {j.work_item_id for j in judgements})),
         signals=signals,
         suspected_injections=output.suspected_injections,
     )

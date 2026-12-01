@@ -223,13 +223,13 @@ def test_utterances_naming_a_selected_record_come_first_up_to_the_limit(
     assert selected["omitted"]["utterances"] == 1
 
 
-def test_approved_change_requests_are_sent_by_id_and_title_only(
+def test_approved_change_requests_are_sent_by_id_and_marked_title_only(
     work_item: WorkItemFactory,
 ) -> None:
     selected = _selected(_datasets(work_item))
 
     assert selected["approved_change_requests"] == [
-        {"change_request_id": "CR-01", "title": "Extra interface"}
+        {"change_request_id": "CR-01", "title": mark_untrusted("Extra interface")}
     ]
 
 
@@ -260,3 +260,17 @@ def test_rendering_is_deterministic(work_item: WorkItemFactory) -> None:
     snapshot = _snapshot(_datasets(work_item))
     first = render_scope_analyst_inputs(select_scope_analyst_inputs(snapshot, _config()))
     assert first == render_scope_analyst_inputs(select_scope_analyst_inputs(snapshot, _config()))
+
+
+def test_a_title_inside_a_longer_word_does_not_name_the_work_item(
+    work_item: WorkItemFactory,
+) -> None:
+    datasets = _datasets(work_item)
+    datasets["work_items"].append(
+        work_item("T-1", title=mark_untrusted("Test")).model_dump(mode="json")
+    )
+    datasets["transcripts"][1] = _transcript("TR-06-1", 6, ["Retesting starts; testing is late"])
+    assert "T-1" not in {item["work_item_id"] for item in _selected(datasets)["work_items"]}
+
+    datasets["transcripts"][1] = _transcript("TR-06-1", 6, ["The test is late"])
+    assert "T-1" in {item["work_item_id"] for item in _selected(datasets)["work_items"]}

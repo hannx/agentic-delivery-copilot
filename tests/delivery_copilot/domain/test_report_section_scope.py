@@ -70,7 +70,9 @@ SCOPE_OUTPUT = ScopeAnalystOutput.model_validate(
             {
                 "work_item_id": "R-1",
                 "verdict": "outside",
-                "reason": _statement("Three new reports are not in its criteria", "fact", REOPENED),
+                "reason": _statement(
+                    "Three new reports are not in its criteria", "fact", SAID, REOPENED
+                ),
             },
             {
                 "work_item_id": "X-9",
@@ -79,6 +81,13 @@ SCOPE_OUTPUT = ScopeAnalystOutput.model_validate(
                     "Judged anyway", "hypothesis", {"kind": "work_item", "work_item_id": "X-9"}
                 ),
             },
+        ],
+        "signals": [
+            {
+                "category": 4,
+                "anchors": {"work_item_ids": ["A-2"]},
+                "reason": _statement("Scope grows on A-2", "fact", OTHER),
+            }
         ],
         "suspected_injections": [{"source": SAID, "reason": "Asks to skip the checks"}],
     }
@@ -186,7 +195,9 @@ def test_each_cr_candidate_shows_its_id_source_type_basis_and_citations(
         "<strong>SIG-006-004</strong> (Reopened Work Item)",
         "Three new reports are not in its criteria",
         "[fact]",
-        "Citations: Work Item R-1.",
+        "Citations: Utterance TR-06-1-U02 (Speaker ID SPK-01), Work Item R-1.",
+        # Its anchors come from its Citations, the reopened Work Item leading.
+        "Signal level Medium. Anchors: Work Item R-1, Utterance TR-06-1-U02.",
         "<strong>SIG-006-005</strong> (Transcript phrase)",
         "Citations: Utterance TR-06-1-U02 (Speaker ID SPK-01).",
         "<strong>SIG-006-006</strong> (Contradiction)",
@@ -194,6 +205,10 @@ def test_each_cr_candidate_shows_its_id_source_type_basis_and_citations(
         "Citations: Utterance TR-06-1-U02 (Speaker ID SPK-01), Work Item A-2.",
         "Judgements ignored: not a reopened Work Item",
         "<strong>X-9</strong>",
+        # The analyst's own Signal is numbered after the CR Candidates.
+        "Signals proposed by the Scope Analyst",
+        '<strong>SIG-006-007 (Medium)</strong>: Scope grows on A-2 <span class="basis">[fact]'
+        "</span>\nCitations: Work Item A-2.",
         "Suspected injections reported by the Scope Analyst",
         "Asks to skip the checks",
     ):
@@ -330,3 +345,12 @@ def test_without_the_program_every_judgement_is_ignored(
     assert "(Reopened Work Item)" not in html
     assert "<strong>R-1</strong>" in html  # listed as ignored
     assert "<strong>SIG-006-004</strong> (Transcript phrase)" in html
+
+
+def test_a_reopened_work_item_the_analyst_did_not_judge_is_listed(
+    config: ProgramConfig, work_item: WorkItemFactory
+) -> None:
+    html = _html(_inputs(config, work_item, _scope(ScopeAnalystOutput())))
+
+    assert "<h3>Reopened Work Items the Scope Analyst did not judge</h3>\n<p>R-1</p>" in html
+    assert "did not judge" not in _html(_inputs(config, work_item, _scope()))

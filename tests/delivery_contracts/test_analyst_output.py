@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -26,14 +27,14 @@ FORBIDDEN_FIELD_WORDS = (
     "percent",
     "pct",
     "certainty",
-    "change_request",
-    "changerequest",
 )
 ANALYST_SCHEMAS: tuple[type[BaseModel], ...] = (
     AnalystOutput,
     RiskAnalystOutput,
     ScopeAnalystOutput,
 )
+CHANGE_REQUEST = re.compile(r"change[\s_-]?request", re.IGNORECASE)
+"""The phrase "Change Request" in any case, spaced, joined or with ``_`` or ``-``."""
 SCOPE_NUMBER_WORDS = ("effort", "cost", "hours", "level", "score", "value", "amount")
 """The Scope Analyst never gives a number: no field may hold one (G-8)."""
 
@@ -191,10 +192,23 @@ def test_no_analyst_schema_names_anything_a_change_request(schema: type[BaseMode
         *json_schema.get("$defs", {}),
     ]
 
-    offending = [
-        name for name in names if "change" in name.lower().replace("_", " ").replace("-", " ")
-    ]
+    offending = [name for name in names if CHANGE_REQUEST.search(name)]
     assert offending == []
+
+
+@pytest.mark.parametrize(
+    ("name", "flagged"),
+    [
+        ("change_request_id", True),
+        ("ChangeRequest", True),
+        ("Change Request", True),
+        ("change-request", True),
+        ("changed_at", False),
+        ("exchange_rate", False),
+    ],
+)
+def test_the_change_request_check_matches_the_phrase_only(name: str, flagged: bool) -> None:
+    assert bool(CHANGE_REQUEST.search(name)) is flagged
 
 
 def test_the_scope_schema_has_no_field_for_a_number() -> None:
@@ -204,3 +218,24 @@ def test_the_scope_schema_has_no_field_for_a_number() -> None:
         name for name in names if any(word in name.lower() for word in SCOPE_NUMBER_WORDS)
     )
     assert offending == []
+
+
+def _numeric_schemas(schema: object) -> Iterator[object]:
+    """Every subschema of type integer or number that is not an enum."""
+    if isinstance(schema, dict):
+        numeric = schema.get("type") in {"integer", "number"}
+        if numeric and "enum" not in schema and "const" not in schema:
+            yield schema
+        for value in schema.values():
+            yield from _numeric_schemas(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            yield from _numeric_schemas(item)
+
+
+def test_the_scope_schema_has_no_numeric_field_but_enums() -> None:
+    schema = ScopeAnalystOutput.model_json_schema()
+
+    assert "SignalCategory" in schema["$defs"]  # the int enum is there, and allowed
+    assert list(_numeric_schemas(schema)) == []
+    assert list(_numeric_schemas({"properties": {"count": {"type": "integer"}}})) != []

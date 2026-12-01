@@ -12,6 +12,7 @@ from delivery_contracts.signals import UtteranceCitation, WorkItemCitation
 from delivery_copilot.domain.scope_assessment import (
     CR_CANDIDATE_LEVEL,
     SCOPE_PART,
+    SCOPE_SIGNAL_LEVEL,
     assess_scope_analyst_output,
 )
 
@@ -72,6 +73,7 @@ def _assess(output: ScopeAnalystOutput = OUTPUT, first_ordinal: int = 4) -> Any:
 def test_the_part_and_level_are_named_constants() -> None:
     assert SCOPE_PART == "scope"
     assert CR_CANDIDATE_LEVEL is RiskLevel.MEDIUM
+    assert SCOPE_SIGNAL_LEVEL is RiskLevel.MEDIUM
 
 
 def test_cr_candidates_come_reopened_first_with_code_assigned_ids() -> None:
@@ -143,7 +145,7 @@ def test_the_analysts_own_signals_are_numbered_after_the_cr_candidates() -> None
     [signal] = assessment.signals
     assert signal.signal_id == "SIG-006-007"
     assert signal.category is SignalCategory.HIDDEN_SCOPE_CREEP
-    assert signal.level is CR_CANDIDATE_LEVEL
+    assert signal.level is SCOPE_SIGNAL_LEVEL
     assert [s.signal_id for s in assessment.all_signals] == [
         "SIG-006-004",
         "SIG-006-005",
@@ -165,3 +167,11 @@ def test_an_empty_output_gives_an_empty_assessment() -> None:
 def test_an_ordinal_past_999_is_refused() -> None:
     with pytest.raises(ValueError, match="ordinal"):
         _assess(first_ordinal=999)
+
+
+def test_reopened_work_items_without_a_judgement_are_listed_as_unjudged() -> None:
+    assessment = assess_scope_analyst_output(
+        OUTPUT, week=WEEK, reopened_ids=frozenset({"R-3", "R-1", "R-0"}), first_ordinal=1
+    )
+    assert assessment.unjudged == ("R-0", "R-3")
+    assert _assess().unjudged == ()

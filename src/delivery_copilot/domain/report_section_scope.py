@@ -4,10 +4,10 @@ Built from the ``scope`` part of the run's agent steps. When the step completed,
 is turned into CR Candidates by code (:func:`assess_scope_analyst_output`) and shown as
 proposals for the DM: each CR Candidate's ID (its category 4 Signal's ID), source type,
 basis-labelled reason and Citations (an utterance with its Speaker ID, a Work Item), then the
-reopened Work Items judged within scope, the judgements code ignored, the analyst's own
-Signals and the source text it suspects of being an injection. When the step did not
-complete, one note names its status; the Reopened Work Items section still lists the
-reopened Work Items. A code-only run shows nothing here.
+reopened Work Items judged within scope, those it did not judge, the judgements code
+ignored, the analyst's own Signals and the source text it suspects of being an injection.
+When the step did not complete, one note names its status; the Reopened Work Items section
+still lists the reopened Work Items. A code-only run shows nothing here.
 
 CR Candidate IDs continue after this week's code Signals and, when the Risk Analyst's step
 completed, after its Risks and its own Signals (Story 3.8 moves numbering into the merge).
@@ -88,6 +88,7 @@ class ScopeView:
     cr_candidates: tuple[CRCandidateRow, ...]
     within_scope: tuple[ScopeItemRow, ...]
     ignored: tuple[ScopeItemRow, ...]
+    unjudged: tuple[str, ...]
     signals: tuple[ScopeItemRow, ...]
     suspected_injections: tuple[ScopeItemRow, ...]
     dm_decides_text: str = DM_DECIDES_TEXT
@@ -167,6 +168,7 @@ def _view(
         cr_candidates=tuple(_candidate_row(c) for c in assessment.cr_candidates),
         within_scope=tuple(_judgement_row(j) for j in assessment.within_scope),
         ignored=tuple(_judgement_row(j) for j in assessment.ignored),
+        unjudged=assessment.unjudged,
         signals=tuple(
             ScopeItemRow(
                 label=f"{signal.signal_id} ({signal.level.value})",

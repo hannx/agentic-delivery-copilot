@@ -6,8 +6,8 @@ Code, not the model, decides what the analyst reads:
   acceptance criteria, requirement links and description, never their hours;
 - the other Work Items named in this week's utterances, by ID or by title, most named first;
 - this week's utterances with their Speaker ID and role, those naming a selected record first;
-- the approved Change Requests, by ID and title only, so the analyst does not propose work
-  the client already agreed to.
+- the approved Change Requests, by ID and marked title only, so the analyst does not
+  propose work the client already agreed to.
 
 Work Items and utterances are capped by the Program config's analyst input limits, and the
 analyst is told how many were left out and which datasets did not load. Source text keeps
@@ -30,7 +30,7 @@ from delivery_contracts.transcripts import Transcript
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain.data_defects import ReopenedWorkItem, reopened_work_items
 from delivery_copilot.domain.runs import WeekSnapshot
-from delivery_copilot.domain.untrusted_text import unmark
+from delivery_copilot.domain.untrusted_text import mark_untrusted, unmark
 
 INPUT_DATASETS: Final = ("program", "work_items", "transcripts", "change_requests")
 """Source datasets the Scope Analyst's inputs are selected from."""
@@ -54,6 +54,11 @@ def _normalised(text: str) -> str:
     return " ".join(unmark(text).casefold().split())
 
 
+def _says(said: str, phrase: str) -> bool:
+    """Whether ``said`` holds ``phrase`` as whole words, never inside a longer word."""
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", said) is not None
+
+
 def _named(text: str, items: Mapping[str, WorkItem]) -> frozenset[str]:
     """The Work Items the text names, by ID as a whole token or by its whole title."""
     by_id = set(_ID_TOKEN.findall(unmark(text))) & items.keys()
@@ -61,7 +66,7 @@ def _named(text: str, items: Mapping[str, WorkItem]) -> frozenset[str]:
     by_title = {
         work_item_id
         for work_item_id, item in items.items()
-        if (title := _normalised(item.title)) and title in said
+        if (title := _normalised(item.title)) and _says(said, title)
     }
     return frozenset(by_id | by_title)
 
@@ -165,7 +170,7 @@ def select_scope_analyst_inputs(snapshot: WeekSnapshot, config: ProgramConfig) -
         "work_items": [_work_item(item) for item in named],
         "utterances": kept,
         "approved_change_requests": [
-            {"change_request_id": change.change_request_id, "title": change.title}
+            {"change_request_id": change.change_request_id, "title": mark_untrusted(change.title)}
             for change in _records(snapshot, "change_requests", ApprovedChangeRequest)
         ],
         "omitted": {"work_items": omitted_items, "utterances": omitted_utterances},
