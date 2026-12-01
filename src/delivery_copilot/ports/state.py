@@ -1,0 +1,54 @@
+"""StatePort: the append-only memory of a Program's runs across weeks (FR-73, AD-4, AD-14).
+
+It only inserts and queries; nothing recorded is ever changed or deleted. A run's status is
+``final`` when a finalisation is recorded for it, else ``review``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import datetime
+from typing import Protocol
+
+from delivery_contracts.facts import Fact
+from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
+from delivery_copilot.domain.runs import RunRecord
+
+
+class StatePort(Protocol):
+    """Records completed runs and finalisations of a Program, and answers queries on them."""
+
+    def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
+        """Return the previous final week of a run of ``week``, or None if there is none.
+
+        That is the latest final run of the Program with a week before ``week``.
+        """
+        ...
+
+    def record_run(self, record: RunRecord, history: RunHistory, facts: Iterable[Fact]) -> None:
+        """Insert a completed run, its Signals with status and all its facts, in one go.
+
+        Raises:
+            StateError: If the run cannot be recorded, e.g. its ID is already recorded.
+        """
+        ...
+
+    def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
+        """Return the recorded run ``run_id`` of the Program, or None if there is none."""
+        ...
+
+    def final_run_of_week(self, program_id: str, week: int) -> str | None:
+        """Return the ID of the final run of ``week``, or None while the week has none."""
+        ...
+
+    def latest_final_before(self, program_id: str, week: int) -> str | None:
+        """Return the ID of the latest final run with a week before ``week``, or None."""
+        ...
+
+    def record_finalisation(self, record: RunRecord, finalised_at: datetime) -> None:
+        """Record that the run is final.
+
+        Raises:
+            StateError: If the run or its week is already final.
+        """
+        ...

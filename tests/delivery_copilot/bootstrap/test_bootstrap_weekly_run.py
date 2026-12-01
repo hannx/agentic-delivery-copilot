@@ -2,32 +2,45 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mcp import Client
 
+from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.signals import Signal
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.log_redaction import RedactingLogFilter
 from delivery_copilot.adapters.source_mcp import McpSource
+from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.adapters.trace_run import RunTracer
+from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import (
     DEFAULT_CONFIG_DIR,
     DEFAULT_RUNS_DIR,
     build_source,
     configure_logging,
+    finalise_weekly,
     run_weekly,
     with_disabled_operations,
 )
-from delivery_copilot.domain.errors import ProgramConfigError, UnknownProgramError
+from delivery_copilot.domain.errors import (
+    ProgramConfigError,
+    StateError,
+    UnknownProgramError,
+    UnknownRunError,
+    WeekAlreadyFinalError,
+)
 from delivery_copilot.domain.runs import config_fingerprint
 from delivery_copilot.ports.source import SourcePort
 from mcp_delivery_data.server import create_server
@@ -374,3 +387,173 @@ def test_week_7_page_shows_the_evm_section_for_the_program_and_each_workstream(
     assert "0/100" in evm
     for absent in ("VAC", "TCPI"):
         assert absent not in evm
+
+
+class _TickingClock:
+    """A clock one hour later at each reading, so each run has its own run ID."""
+
+    def __init__(self) -> None:
+        self.current = NOW
+
+    def now(self) -> datetime:
+        self.current += timedelta(hours=1)
+        return self.current
+
+
+def _run(config_dir: Path, runs: Path, week: int, clock: _TickingClock) -> StartedRun:
+    return run_weekly(
+        program_id="PRG-ERP",
+        week=week,
+        config_dir=config_dir,
+        runs_dir=runs,
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=clock,
+        tracer_factory=_TracerSpy(),
+    )
+
+
+def test_a_run_is_recorded_in_the_program_state(config_dir: Path, tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    started = _run(config_dir, runs, 3, _TickingClock())
+    stored = SqliteState(runs).stored_run("PRG-ERP", started.record.run_id)
+    assert stored is not None
+    assert stored.status == "review"
+    assert len(stored.figures) == len(started.computed.registry)
+    assert (runs / "PRG-ERP" / "state.sqlite3").is_file()
+
+
+def test_finalising_writes_final_and_the_state_reports_the_run_final(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    runs = tmp_path / "runs"
+    clock = _TickingClock()
+    started = _run(config_dir, runs, 3, clock)
+    finalised = finalise_weekly(run_id=started.record.run_id, runs_dir=runs, clock=clock)
+    final = started.run_folder / "final"
+    assert finalised.final_folder == final
+    assert not (started.run_folder / "review").exists()
+    manifest = json.loads((final / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "final"
+    for name, digest in manifest["files"].items():
+        assert hashlib.sha256((final / name).read_bytes()).hexdigest() == digest
+    stored = SqliteState(runs).stored_run("PRG-ERP", started.record.run_id)
+    assert stored is not None
+    assert stored.status == "final"
+
+
+# Any: parsed JSON of a final file, checked field by field below.
+def _final_json(final: Path, name: str) -> dict[str, Any]:
+    payload: dict[str, Any] = json.loads((final / name).read_text(encoding="utf-8"))
+    return payload
+
+
+def test_a_finalised_week_holds_its_signals_with_status_and_its_full_registry(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    runs = tmp_path / "runs"
+    clock = _TickingClock()
+    week_7 = _run(config_dir, runs, 7, clock)
+    finalise_weekly(run_id=week_7.record.run_id, runs_dir=runs, clock=clock)
+    week_8 = _run(config_dir, runs, 8, clock)
+    final = finalise_weekly(run_id=week_8.record.run_id, runs_dir=runs, clock=clock).final_folder
+    signals = _final_json(final, "signals.json")["signals"]
+    assert [(entry["signal"]["signal_id"], entry["status"]) for entry in signals] == [
+        (tracked.signal.signal_id, tracked.status.value) for tracked in week_8.history.signals
+    ]
+    assert ("SIG-007-001", "closed") in [
+        (entry["signal"]["signal_id"], entry["status"]) for entry in signals
+    ]
+    assert [Signal.model_validate(entry["signal"]) for entry in signals] == [
+        tracked.signal for tracked in week_8.history.signals
+    ]
+    facts = _final_json(final, "fact-registry.json")["facts"]
+    assert [fact["fact_id"] for fact in facts] == [f.fact_id for f in week_8.computed.registry]
+    assert [Fact.model_validate(fact) for fact in facts] == list(week_8.computed.registry)
+
+
+def test_a_week_with_a_final_run_refuses_a_second_one_naming_the_first(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    runs = tmp_path / "runs"
+    clock = _TickingClock()
+    week_3 = _run(config_dir, runs, 3, clock)
+    finalise_weekly(run_id=week_3.record.run_id, runs_dir=runs, clock=clock)
+    first = _run(config_dir, runs, 4, clock)
+    second = _run(config_dir, runs, 4, clock)
+    finalise_weekly(run_id=first.record.run_id, runs_dir=runs, clock=clock)
+    stored = SqliteState(runs).stored_run("PRG-ERP", first.record.run_id)
+    assert stored is not None
+    assert stored.status == "final"
+    with pytest.raises(WeekAlreadyFinalError, match=first.record.run_id):
+        finalise_weekly(run_id=second.record.run_id, runs_dir=runs, clock=clock)
+
+
+@pytest.mark.parametrize("program_id", ["../x", "a/b", ""])
+def test_finalise_with_an_invalid_program_id_is_an_unknown_program(
+    tmp_path: Path, program_id: str
+) -> None:
+    with pytest.raises(UnknownProgramError, match="not a valid Program ID"):
+        finalise_weekly(
+            run_id="03-20261127T090507Z", program_id=program_id, runs_dir=tmp_path / "runs"
+        )
+    assert not (tmp_path / "runs").exists()
+
+
+def test_week_4_after_final_week_3_labels_signals_and_shows_trends(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    runs = tmp_path / "runs"
+    clock = _TickingClock()
+    week_3 = _run(config_dir, runs, 3, clock)
+    finalise_weekly(run_id=week_3.record.run_id, program_id="PRG-ERP", runs_dir=runs, clock=clock)
+    week_4 = _run(config_dir, runs, 4, clock)
+    assert week_4.history.previous is not None
+    assert week_4.history.previous.run_id == week_3.record.run_id
+    page = week_4.report_path.read_text(encoding="utf-8")
+    status = _section(page, "signal_status")
+    assert f"Compared with final week 3 (run {week_3.record.run_id})." in status
+    assert '<td><strong>SIG-004-001</strong></td><td class="status-new">new</td>' in status
+    trends = _section(page, "trends")
+    assert f"Week 4 against final week 3 (run {week_3.record.run_id})." in trends
+    assert '<tr><td>Margin vs Plan</td><td class="num">EUR -182,234.70</td>' in trends
+    assert "Burn vs plan, WS-INT Integrations" in trends
+    assert re.search(r'<td class="num">EUR [+-][0-9,.]+</td>', trends)
+
+
+def test_week_8_after_final_week_7_shows_new_ongoing_and_closed_signals(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    runs = tmp_path / "runs"
+    clock = _TickingClock()
+    week_7 = _run(config_dir, runs, 7, clock)
+    finalise_weekly(run_id=week_7.record.run_id, runs_dir=runs, clock=clock)
+    week_8 = _run(config_dir, runs, 8, clock)
+    statuses = {t.signal.signal_id: t.status.value for t in week_8.history.signals}
+    assert statuses == {
+        "SIG-007-001": "closed",  # WS-INT overspend no longer raised
+        "SIG-007-002": "ongoing",  # DEP-01 / INT-819
+        "SIG-007-003": "ongoing",
+        "SIG-007-004": "ongoing",
+        "SIG-007-005": "ongoing",  # TST-269
+        "SIG-008-001": "new",  # CD-018
+        "SIG-008-002": "new",  # TST-302
+    }
+    page = week_8.report_path.read_text(encoding="utf-8")
+    contingency = _section(page, "contingency")
+    assert "SIG-008-001" in contingency
+    raid = _section(page, "raid")
+    assert "SIG-007-002" in raid
+    ids = re.findall(r'id="([^"]+)"', page)
+    assert len(ids) == len(set(ids))
+
+
+def test_finalise_without_a_program_finds_none_or_several(config_dir: Path, tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    with pytest.raises(UnknownRunError, match="09-20261127T090507Z"):
+        finalise_weekly(run_id="09-20261127T090507Z", runs_dir=runs)
+    started = _run(config_dir, runs, 3, _TickingClock())
+    other = started.record.model_copy(update={"program_id": "PRG-TWO"})
+    SqliteState(runs).record_run(other, started.history, ())
+    with pytest.raises(StateError, match="PRG-ERP, PRG-TWO"):
+        finalise_weekly(run_id=started.record.run_id, runs_dir=runs)

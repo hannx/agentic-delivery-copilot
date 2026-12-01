@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from delivery_contracts.facts import Fact
+from delivery_copilot.domain.history import TrackedSignal
 from delivery_copilot.domain.runs import RunRecord
 
 
@@ -27,5 +31,27 @@ class RunStorePort(Protocol):
 
         Returns:
             The written page.
+        """
+        ...
+
+    def finalise_run(
+        self,
+        record: RunRecord,
+        *,
+        signals: Sequence[TrackedSignal],
+        facts: Sequence[Fact],
+        finalised_at: datetime,
+    ) -> Path:
+        """Write the run's immutable ``final/`` folder and remove its ``review/`` folder.
+
+        ``final/`` holds the Run Report page from review, the run's Fact Registry (every fact
+        in full), the Signals and a manifest with the SHA-256 of each file; its files are read-only.
+
+        Returns:
+            The ``final/`` folder.
+
+        Raises:
+            RunFolderExistsError: If ``final/`` already exists; it is never overwritten.
+            RunNotInReviewError: If the run has no Run Report page in review.
         """
         ...

@@ -16,24 +16,48 @@ from typer.testing import CliRunner
 
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.source import DATASET_MODELS, WEEK_OPERATIONS, SourceOperation
+from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.cli.main import WeekOperation, create_app
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
     ProgramConfigError,
+    RunAlreadyFinalError,
     SourceUnavailableError,
+    StaleComparisonError,
+    StateError,
     UnknownProgramError,
+    UnknownRunError,
+    WeekAlreadyFinalError,
     WeekOutOfRangeError,
 )
+from delivery_copilot.domain.history import PreviousWeek, RunHistory
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 RUN_ID = "03-20261127T090507Z"
 
 
+def _record() -> RunRecord:
+    return RunRecord(
+        run_id=RUN_ID,
+        program_id="PRG-ERP",
+        week=3,
+        request=None,
+        created_at=NOW,
+        datasets=(),
+        gaps=(),
+        source=SourceConfig(module="mcp_delivery_data.server"),
+        config_sha256="0" * 64,
+    )
+
+
 class _RunnerSpy:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(
+        self, error: Exception | None = None, previous: PreviousWeek | None = None
+    ) -> None:
         self.error = error
+        self.previous = previous
         self.calls: list[dict[str, object]] = []
 
     def __call__(self, **kwargs: object) -> StartedRun:
@@ -41,23 +65,29 @@ class _RunnerSpy:
         if self.error is not None:
             raise self.error
         snapshot = WeekSnapshot(program_id="PRG-ERP", week=3, datasets={}, gaps=())
-        record = RunRecord(
-            run_id=RUN_ID,
-            program_id="PRG-ERP",
-            week=3,
-            request=None,
-            created_at=NOW,
-            datasets=(),
-            gaps=(),
-            source=SourceConfig(module="mcp_delivery_data.server"),
-            config_sha256="0" * 64,
-        )
         folder = Path("runs/PRG-ERP") / RUN_ID
         return StartedRun(
-            record=record,
+            record=_record(),
             run_folder=folder,
             snapshot=snapshot,
             report_path=folder / "review" / "run-report.html",
+            history=RunHistory(previous=self.previous),
+        )
+
+
+class _FinaliserSpy:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[dict[str, object]] = []
+
+    def __call__(self, **kwargs: object) -> FinalisedRun:
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return FinalisedRun(
+            record=_record(),
+            final_folder=Path("runs/PRG-ERP") / RUN_ID / "final",
+            finalised_at=NOW,
         )
 
 
@@ -69,8 +99,15 @@ class _LoggingSpy:
         self.envs.append(env)
 
 
-def _invoke(runner: _RunnerSpy, *args: str) -> tuple[int, str, str]:
-    app = create_app(runner=runner, env={}, configure=_LoggingSpy())
+def _invoke(
+    runner: _RunnerSpy, *args: str, finaliser: _FinaliserSpy | None = None
+) -> tuple[int, str, str]:
+    app = create_app(
+        runner=runner,
+        finaliser=finaliser or _FinaliserSpy(),
+        env={},
+        configure=_LoggingSpy(),
+    )
     result = CliRunner().invoke(app, list(args))
     # Typer forces coloured output on CI (GITHUB_ACTIONS); compare plain text only.
     return result.exit_code, _plain(result.stdout), _plain(result.stderr)
@@ -92,6 +129,61 @@ def test_run_passes_program_week_and_request_and_names_the_folder() -> None:
     assert spy.calls == [{"program_id": "PRG-ERP", "week": 3, "request": "Weekly cut", "env": {}}]
     assert str(Path("runs/PRG-ERP") / RUN_ID) in out
     assert f"Run Report: {Path('runs/PRG-ERP') / RUN_ID / 'review' / 'run-report.html'}" in out
+
+
+def test_run_says_there_is_no_previous_final_week() -> None:
+    code, out, _ = _invoke(_RunnerSpy(), "run", "--program", "PRG-ERP", "--week", "3")
+    assert code == 0
+    assert "No previous final week: no trends yet." in out
+
+
+def test_run_names_the_final_week_it_compared_with() -> None:
+    previous = PreviousWeek(run_id="02-20261120T090507Z", week=2, signals=(), figures=())
+    code, out, _ = _invoke(
+        _RunnerSpy(previous=previous), "run", "--program", "PRG-ERP", "--week", "3"
+    )
+    assert code == 0
+    assert "Compared with final week 2 (run 02-20261120T090507Z)." in out
+
+
+def test_finalise_passes_the_run_and_names_the_final_folder(tmp_path: Path) -> None:
+    finaliser = _FinaliserSpy()
+    code, out, _ = _invoke(_RunnerSpy(), "finalise", "--run", RUN_ID, finaliser=finaliser)
+    assert code == 0
+    assert finaliser.calls == [{"run_id": RUN_ID}]
+    assert f"Run {RUN_ID} finalised: {Path('runs/PRG-ERP') / RUN_ID / 'final'}" in out
+    code, _, _ = _invoke(
+        _RunnerSpy(),
+        "finalise",
+        "--run",
+        RUN_ID,
+        "--program",
+        "PRG-ERP",
+        "--runs-dir",
+        str(tmp_path),
+        finaliser=finaliser,
+    )
+    assert code == 0
+    assert finaliser.calls[1] == {"run_id": RUN_ID, "program_id": "PRG-ERP", "runs_dir": tmp_path}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        UnknownRunError("run 03-x is not recorded"),
+        RunAlreadyFinalError("run 03-x is already final"),
+        WeekAlreadyFinalError("week 3 of Program PRG-ERP already has a final run: 03-y"),
+        StaleComparisonError("start a new run of week 4"),
+        StateError("run 03-x is recorded for several Programs: A, B; give --program"),
+    ],
+)
+def test_finalise_refusals_exit_1_with_the_message(error: Exception) -> None:
+    code, out, err = _invoke(
+        _RunnerSpy(), "finalise", "--run", RUN_ID, finaliser=_FinaliserSpy(error)
+    )
+    assert code == 1
+    assert str(error) in err
+    assert "Traceback" not in out + err
 
 
 def test_disable_source_offers_exactly_the_week_operations() -> None:
@@ -154,7 +246,7 @@ def test_request_defaults_to_none_and_dirs_are_passed_when_given(tmp_path: Path)
 
 def test_logging_is_configured_with_the_env() -> None:
     logging_spy = _LoggingSpy()
-    app = create_app(runner=_RunnerSpy(), env={}, configure=logging_spy)
+    app = create_app(runner=_RunnerSpy(), finaliser=_FinaliserSpy(), env={}, configure=logging_spy)
     CliRunner().invoke(app, ["run", "--program", "PRG-ERP", "--week", "3"])
     assert logging_spy.envs == [{}]
 
@@ -228,7 +320,7 @@ def test_end_to_end_run_against_the_real_stdio_source(repo_root: Path, tmp_path:
         str(runs),
     )
     assert result.returncode == 0, result.stderr
-    [folder] = (runs / "PRG-ERP").iterdir()
+    [folder] = (runs / "PRG-ERP").glob("??-*")
     assert folder.name.startswith("03-")
     assert str(folder.resolve()) in result.stdout
     assert (folder / "review").is_dir()
@@ -271,7 +363,7 @@ def test_end_to_end_run_with_a_source_disabled(repo_root: Path, tmp_path: Path) 
         str(runs),
     )
     assert result.returncode == 0, result.stderr
-    [folder] = (runs / "PRG-ERP").iterdir()
+    [folder] = (runs / "PRG-ERP").glob("??-*")
     record = json.loads((folder / "run.json").read_text())
     assert [gap["operation"] for gap in record["gaps"]] == ["get_transcripts"]
     assert record["source"]["disabled_operations"] == ["get_transcripts"]
@@ -325,3 +417,30 @@ def test_end_to_end_refusals_create_no_run_folder(
     assert expected in result.stderr
     assert "Traceback" not in result.stderr
     assert not runs.exists() or not any(runs.rglob("*"))
+
+
+def test_end_to_end_finalise_then_run_the_next_week(repo_root: Path, tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    first = _copilot(
+        repo_root, "run", "--program", "PRG-ERP", "--week", "3", "--runs-dir", str(runs)
+    )
+    assert first.returncode == 0, first.stderr
+    assert "No previous final week: no trends yet." in first.stdout
+    [folder] = (runs / "PRG-ERP").glob("03-*")
+    done = _copilot(repo_root, "finalise", "--run", folder.name, "--runs-dir", str(runs))
+    assert done.returncode == 0, done.stderr
+    assert f"Run {folder.name} finalised" in done.stdout
+    assert sorted(path.name for path in (folder / "final").iterdir()) == [
+        "fact-registry.json",
+        "manifest.json",
+        "run-report.html",
+        "signals.json",
+    ]
+    again = _copilot(repo_root, "finalise", "--run", folder.name, "--runs-dir", str(runs))
+    assert again.returncode == 1
+    assert "already final" in again.stderr
+    second = _copilot(
+        repo_root, "run", "--program", "PRG-ERP", "--week", "4", "--runs-dir", str(runs)
+    )
+    assert second.returncode == 0, second.stderr
+    assert f"Compared with final week 3 (run {folder.name})." in second.stdout

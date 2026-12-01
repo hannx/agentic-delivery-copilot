@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -12,10 +12,12 @@ from pathlib import Path
 import anyio
 import pytest
 
+from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.boundary import QuarantinedRecord, ValidationResult
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.signals import Signal, SignalProposal, WorkItemCitation
 from delivery_contracts.source import SourceOperation
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
@@ -27,6 +29,14 @@ from delivery_copilot.domain.errors import (
     RunReportTemplateError,
     UnknownProgramError,
     WeekOutOfRangeError,
+)
+from delivery_copilot.domain.history import (
+    KeyFigure,
+    PreviousWeek,
+    RunHistory,
+    SignalStatus,
+    StoredRun,
+    TrackedSignal,
 )
 from delivery_copilot.domain.id_collisions import IdCollisionError
 from delivery_copilot.domain.run_report import ReportInputs, RunReport, SectionData, SectionSpec
@@ -88,6 +98,16 @@ class _FakeRunStore:
         self.reports.append((record, html))
         return Path("runs") / record.program_id / record.run_id / "review" / "run-report.html"
 
+    def finalise_run(
+        self,
+        record: RunRecord,
+        *,
+        signals: Sequence[TrackedSignal],
+        facts: Sequence[Fact],
+        finalised_at: datetime,
+    ) -> Path:
+        raise NotImplementedError  # pragma: no cover  # a Weekly Run never finalises
+
 
 @dataclass
 class _FakeRenderer:
@@ -127,10 +147,39 @@ class _FakeTracer:
 
 
 @dataclass
+class _MemoryState:
+    """An in-memory StatePort: a previous final week to give, and the runs recorded."""
+
+    previous: PreviousWeek | None = None
+    asked: list[tuple[str, int]] = field(default_factory=list)
+    recorded: list[tuple[RunRecord, RunHistory, tuple[str, ...]]] = field(default_factory=list)
+
+    def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
+        self.asked.append((program_id, week))
+        return self.previous
+
+    def record_run(self, record: RunRecord, history: RunHistory, facts: Iterable[Fact]) -> None:
+        self.recorded.append((record, history, tuple(fact.fact_id for fact in facts)))
+
+    def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
+        raise NotImplementedError  # pragma: no cover  # a Weekly Run never reads a stored run
+
+    def final_run_of_week(self, program_id: str, week: int) -> str | None:
+        raise NotImplementedError  # pragma: no cover
+
+    def latest_final_before(self, program_id: str, week: int) -> str | None:
+        raise NotImplementedError  # pragma: no cover
+
+    def record_finalisation(self, record: RunRecord, finalised_at: datetime) -> None:
+        raise NotImplementedError  # pragma: no cover
+
+
+@dataclass
 class _Harness:
     config: ProgramConfig
     source: _FakeSource = field(default_factory=_FakeSource)
     store: _FakeRunStore = field(default_factory=_FakeRunStore)
+    state: _MemoryState = field(default_factory=_MemoryState)
     renderer: _FakeRenderer = field(default_factory=_FakeRenderer)
     sections: tuple[SectionSpec, ...] | None = None
     compute_steps: tuple[ComputeStep, ...] | None = None
@@ -149,6 +198,7 @@ class _Harness:
                 request=request,
                 source=self.source,
                 run_store=self.store,
+                state=self.state,
                 clock=_FixedClock(),
                 tracer_factory=self.tracer,
                 renderer=self.renderer,
@@ -406,3 +456,98 @@ def test_an_id_collision_stops_the_run_before_any_run_folder(config: ProgramConf
     assert harness.store.reports == []
     assert harness.renderer.reports == []
     assert harness.tracers[0].flushes == 1
+    assert harness.state.recorded == []
+
+
+def _defect(week: int, item: str) -> SignalProposal:
+    return SignalProposal(
+        category=SignalCategory.DATA_QUALITY,
+        anchors=SignalAnchors(work_item_ids=(item,)),
+        citations=(WorkItemCitation(work_item_id=item),),
+        week=week,
+        level=RiskLevel.LOW,
+        description=f"Defect on {item}",
+    )
+
+
+def _defects(inputs: ComputeInputs, registry: FactRegistry) -> tuple[SignalProposal, ...]:
+    return (_defect(inputs.week, "WI-1"), _defect(inputs.week, "WI-2"))
+
+
+def _old_signal(item: str, ordinal: int) -> Signal:
+    proposal = _defect(2, item)
+    return Signal(**proposal.model_dump(), signal_id=f"SIG-002-{ordinal:03d}")
+
+
+def _signal_ids(inputs: ReportInputs) -> SectionData:
+    return {"ids": tuple(signal.signal_id for signal in inputs.computed.signals)}
+
+
+def test_signals_continue_from_the_previous_final_week(config: ProgramConfig) -> None:
+    previous = PreviousWeek(
+        run_id="02-20261120T090507Z",
+        week=2,
+        signals=(
+            TrackedSignal(_old_signal("WI-2", 1), SignalStatus.NEW),
+            TrackedSignal(_old_signal("WI-7", 2), SignalStatus.ONGOING),
+        ),
+        figures=(),
+    )
+    step = ComputeStep(key="budget", order=1, datasets=(), facts=_program_budget, signals=_defects)
+    harness = _Harness(
+        config,
+        state=_MemoryState(previous=previous),
+        compute_steps=(step,),
+        sections=(SectionSpec("ids", "IDs", 1, (), _signal_ids),),
+    )
+    started = harness.start()
+    assert harness.state.asked == [("PRG-ERP", 3)]
+    assert [signal.signal_id for signal in started.computed.signals] == [
+        "SIG-003-001",
+        "SIG-002-001",
+    ]
+    assert started.history.previous == previous
+    assert [(t.signal.signal_id, t.status) for t in started.history.signals] == [
+        ("SIG-003-001", SignalStatus.NEW),
+        ("SIG-002-001", SignalStatus.ONGOING),
+        ("SIG-002-002", SignalStatus.CLOSED),
+    ]
+    [report] = harness.renderer.reports
+    assert report.sections[0].data == {"ids": ("SIG-003-001", "SIG-002-001")}
+
+
+def test_the_completed_run_is_recorded_with_its_history_and_facts(config: ProgramConfig) -> None:
+    step = ComputeStep(key="budget", order=1, datasets=(), facts=_program_budget)
+    harness = _Harness(config, compute_steps=(step,))
+    started = harness.start()
+    assert harness.state.recorded == [(started.record, started.history, ("budget.program",))]
+    assert started.history.previous is None
+
+
+def test_the_report_inputs_carry_the_history(config: ProgramConfig) -> None:
+    previous = PreviousWeek(
+        run_id="02-20261120T090507Z",
+        week=2,
+        signals=(),
+        figures=(KeyFigure("budget.program", Decimal(9), FactUnit.MONEY, "EUR"),),
+    )
+    seen: list[RunHistory] = []
+
+    def remember(inputs: ReportInputs) -> SectionData:
+        seen.append(inputs.history)
+        return {}
+
+    harness = _Harness(
+        config,
+        state=_MemoryState(previous=previous),
+        sections=(SectionSpec("seen", "Seen", 1, (), remember),),
+    )
+    harness.start()
+    assert [history.previous for history in seen] == [previous]
+
+
+def test_nothing_is_recorded_when_the_run_folder_exists(config: ProgramConfig) -> None:
+    harness = _Harness(config, store=_FakeRunStore(exists=True))
+    with pytest.raises(RunFolderExistsError):
+        harness.start()
+    assert harness.state.recorded == []

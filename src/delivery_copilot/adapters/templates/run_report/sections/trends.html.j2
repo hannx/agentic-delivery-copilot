@@ -1,0 +1,15 @@
+{% if section.data.message is not none %}
+<p class="empty">{{ section.data.message }}</p>
+{% else %}
+<p>{{ section.data.comparison }}</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Figure</th><th>Previous final week</th><th>This week</th><th>Change</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td>{{ row.label }}</td><td class="num">{{ row.previous }}</td><td class="num">{{ row.current }}</td><td class="num">{% if row.change is not none %}{{ row.change }}{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}

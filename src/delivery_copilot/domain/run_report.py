@@ -28,6 +28,7 @@ from delivery_contracts.source import (
 )
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import RunReportSectionError
+from delivery_copilot.domain.history import RunHistory
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost
 
@@ -69,6 +70,8 @@ class ReportInputs:
     run_cost: RunCost
     computed: ComputeResult = field(default_factory=ComputeResult.empty)
     """The run's Fact Registry, code Signals and compute failures."""
+    history: RunHistory = field(default_factory=RunHistory)
+    """The previous final week and this run's Signals with status (new, ongoing, closed)."""
 
 
 @dataclass(frozen=True)
