@@ -25,6 +25,7 @@ from delivery_copilot.domain.history import (
 from delivery_copilot.domain.report_section_signal_status import SECTION as STATUS
 from delivery_copilot.domain.report_section_trends import SECTION as TRENDS
 from delivery_copilot.domain.run_report import ReportInputs, build_run_report
+from delivery_copilot.domain.run_signals import RunSignals
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost, Usage
 
@@ -45,7 +46,12 @@ def _page(config: ProgramConfig, history: RunHistory) -> str:
         run_id="04-20261127T090507Z", snapshot=snapshot, request=None, created_at=NOW, config=config
     )
     inputs = ReportInputs(
-        record=record, snapshot=snapshot, config=config, run_cost=NO_COST, history=history
+        record=record,
+        snapshot=snapshot,
+        config=config,
+        run_cost=NO_COST,
+        history=history,
+        run_signals=RunSignals(history=history, merged=(), code_signals=()),
     )
     report = build_run_report(inputs, (STATUS, TRENDS))
     return HtmlRunReportRenderer().render_run_report(report)

@@ -43,11 +43,15 @@ Citations = Annotated[tuple[Citation, ...], AfterValidator(_unique)]
 
 
 class Statement(ContractModel):
-    """One thing an analyst says, with its basis label and the evidence behind it."""
+    """One thing an analyst says, with its basis label and the evidence behind it.
+
+    ``answers_request`` is True when the statement responds to the DM's request of the run.
+    """
 
     text: Text
     basis: Basis
     citations: Citations = ()
+    answers_request: bool = False
 
     @model_validator(mode="after")
     def _fact_needs_a_citation(self) -> Self:

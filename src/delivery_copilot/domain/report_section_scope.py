@@ -9,8 +9,8 @@ ignored, the analyst's own Signals and the source text it suspects of being an i
 When the step did not complete, one note names its status; the Reopened Work Items section
 still lists the reopened Work Items. A code-only run shows nothing here.
 
-CR Candidate IDs continue after this week's code Signals and, when the Risk Analyst's step
-completed, after its Risks and its own Signals (Story 3.8 moves numbering into the merge).
+CR Candidate IDs are the IDs of their Signals after the run's merge (:func:`run_signals_of`):
+a CR Candidate that links a code Signal or last week's final Signal carries that ID.
 """
 
 from __future__ import annotations
@@ -20,23 +20,14 @@ from dataclasses import dataclass
 from typing import Final
 
 from delivery_contracts.analyst_output import Statement
-from delivery_contracts.program import Program
-from delivery_contracts.raid import RaidType, RiskAnalystOutput
 from delivery_contracts.scope import ReopenedJudgement, ScopeAnalystOutput
 from delivery_contracts.signals import Citation, FactCitation, UtteranceCitation
-from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
-from delivery_copilot.domain.compute import ComputeInputs
-from delivery_copilot.domain.data_defects import reopened_work_items
 from delivery_copilot.domain.raid_analyst_view import StatementView, anchor_pairs
-from delivery_copilot.domain.raid_assessment import RISK_PART, first_free_ordinal
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
+from delivery_copilot.domain.run_signals import run_signals_of
 from delivery_copilot.domain.scope_analyst_inputs import INPUT_DATASETS
-from delivery_copilot.domain.scope_assessment import (
-    SCOPE_PART,
-    CRCandidate,
-    assess_scope_analyst_output,
-)
+from delivery_copilot.domain.scope_assessment import SCOPE_PART, CRCandidate
 
 KEY: Final = "scope"
 ORDER: Final = 660
@@ -136,34 +127,11 @@ def _part(parts: Sequence[AgentPartResult], name: str) -> AgentPartResult | None
     return next((part for part in parts if part.part == name), None)
 
 
-def _risk_analyst_signal_count(parts: Sequence[AgentPartResult]) -> int:
-    """How many Signals the Risk Analyst's completed step numbered: its Risks and its own."""
-    risk = _part(parts, RISK_PART)
-    if risk is None or risk.status is not AgentPartStatus.COMPLETED:
-        return 0
-    if not isinstance(risk.output, RiskAnalystOutput):
-        return 0
-    risks = [e for e in risk.output.raid_entries if e.raid_type is RaidType.RISK]
-    return len(risks) + len(risk.output.signals)
-
-
-def _reopened_ids(inputs: ReportInputs) -> frozenset[str]:
-    week = ComputeInputs(snapshot=inputs.snapshot, config=inputs.config)
-    if week.missing(("program", "work_items")):
-        return frozenset()
-    program = week.record("program", Program)
-    found = reopened_work_items(week.records("work_items", WorkItem), program.start_date)
-    return frozenset(item.work_item_id for item in found)
-
-
-def _view(
-    output: ScopeAnalystOutput, inputs: ReportInputs, parts: Sequence[AgentPartResult]
-) -> ScopeView:
-    week = inputs.record.week
-    first = first_free_ordinal(inputs.computed.signals, week) + _risk_analyst_signal_count(parts)
-    assessment = assess_scope_analyst_output(
-        output, week=week, reopened_ids=_reopened_ids(inputs), first_ordinal=first
-    )
+def _view(output: ScopeAnalystOutput, inputs: ReportInputs) -> ScopeView:
+    assessment = run_signals_of(inputs).scope
+    if assessment is None:  # pragma: no cover - the run's merge assessed this completed output
+        msg = "the run's Signals hold no Scope Analyst assessment"
+        raise ValueError(msg)
     return ScopeView(
         cr_candidates=tuple(_candidate_row(c) for c in assessment.cr_candidates),
         within_scope=tuple(_judgement_row(j) for j in assessment.within_scope),
@@ -200,7 +168,7 @@ def scope_view(inputs: ReportInputs) -> tuple[ScopeView | None, str | None]:
         return None, f"{NOTE_PREFIX}{part.status_text}{NOTE_SUFFIX}"
     if not isinstance(part.output, ScopeAnalystOutput):
         return None, f"{NOTE_PREFIX}{NO_OUTPUT_STATUS}{NOTE_SUFFIX}"
-    return _view(part.output, inputs, parts), None
+    return _view(part.output, inputs), None
 
 
 def _build(inputs: ReportInputs) -> SectionData:

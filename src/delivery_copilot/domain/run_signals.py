@@ -1,0 +1,330 @@
+"""The run's Signals after the analysts: merged, continued and numbered once (FR-11, AD-6).
+
+Once every agent step has ended, code turns each analyst's validated output into Signals
+(the Risk Analyst's Risks and own Signals scored by ``raid_assessment``, the Scope Analyst's
+CR Candidates and own Signals by ``scope_assessment``, the Finance Analyst's Signals by
+``finance_analyst_review``, unless its output failed its checks), merges them with code's
+Signals (``merge_signals``) and continues the merged list from the previous final week
+(``continue_signals``). That continuation assigns every ``signal_id`` of the run: code
+Signals keep their ordinals ahead of the analysts', each Risk ID and CR Candidate ID is its
+Signal's ID, and an analyst Signal that links last week's final Signal keeps its ID. The
+assessments are re-IDed with the final IDs, so every section and the eval read one numbering.
+
+Building is pure and idempotent on code Signals already continued, so a section given
+``ReportInputs`` without a stored :class:`RunSignals` builds the same one.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel
+
+from delivery_contracts.analyst_output import Statement
+from delivery_contracts.base import ContractModel
+from delivery_contracts.context import Dependency, Milestone
+from delivery_contracts.finance_analyst import FinanceAnalystOutput
+from delivery_contracts.program import Program
+from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.raid import RaidEntryProposal, RaidType, RiskAnalystOutput
+from delivery_contracts.scope import ScopeAnalystOutput
+from delivery_contracts.signals import Signal
+from delivery_contracts.work_items import WorkItem
+from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.compute import ComputeInputs, ComputeResult
+from delivery_copilot.domain.data_defects import reopened_work_items
+from delivery_copilot.domain.finance_analyst_review import FINANCE_PART, finance_signal_proposals
+from delivery_copilot.domain.history import PreviousWeek, RunHistory, continue_signals
+from delivery_copilot.domain.raid_assessment import (
+    RISK_PART,
+    RiskAssessment,
+    assess_risk_analyst_output,
+)
+from delivery_copilot.domain.runs import WeekSnapshot
+from delivery_copilot.domain.scope_assessment import (
+    SCOPE_PART,
+    ScopeAssessment,
+    assess_scope_analyst_output,
+)
+from delivery_copilot.domain.signal_merge import MergedSignal, SignalSource, merge_signals
+from delivery_copilot.domain.signals import assign_signal_id
+
+if TYPE_CHECKING:
+    from delivery_copilot.domain.run_report import ReportInputs
+
+_Key = tuple[SignalSource, str]
+"""A Signal as its source raised it: the source and its provisional ``signal_id``."""
+
+
+@dataclass(frozen=True)
+class RunSignals:
+    """Every Signal of the run with its final ID, and the analysts' work re-IDed.
+
+    Attributes:
+        history: The merged Signals continued from the previous final week, with status.
+        merged: The merged Signals with their final IDs, and who raised each.
+        code_signals: The merged Signals that code leads, with their final IDs (merged
+            level, anchors and Citations), in code's order.
+        risk: The Risk Analyst's scored output; None unless its step completed.
+        scope: The Scope Analyst's CR Candidates; None unless its step completed.
+        finance_signals: The Finance Analyst's Signals; empty unless it completed and its
+            output passed its checks.
+        responding_signal_ids: The Signals an analyst said respond to the DM's request;
+            empty when the run has no request.
+    """
+
+    history: RunHistory
+    merged: tuple[MergedSignal, ...]
+    code_signals: tuple[Signal, ...]
+    risk: RiskAssessment | None = None
+    scope: ScopeAssessment | None = None
+    finance_signals: tuple[Signal, ...] = ()
+    responding_signal_ids: tuple[str, ...] = ()
+
+    @property
+    def signals(self) -> tuple[Signal, ...]:
+        """This run's Signals with their final IDs, in order."""
+        return self.history.current_signals
+
+
+def completed_part(agents: AgentRunSummary | None, name: str) -> AgentPartResult | None:
+    """The step ``name`` of the run if it completed; None otherwise."""
+    if agents is None:
+        return None
+    part = next((p for p in agents.parts if p.part == name), None)
+    if part is None or part.status is not AgentPartStatus.COMPLETED:
+        return None
+    return part
+
+
+def _records[M: ContractModel](snapshot: WeekSnapshot, name: str, model: type[M]) -> list[M]:
+    result = snapshot.datasets.get(name)
+    if result is None:
+        return []
+    return [record for record in result.valid if isinstance(record, model)]
+
+
+def reopened_ids(snapshot: WeekSnapshot, config: ProgramConfig) -> frozenset[str]:
+    """The Work Items code finds reopened this week; none without the Program or Work Items."""
+    week = ComputeInputs(snapshot=snapshot, config=config)
+    if week.missing(("program", "work_items")):
+        return frozenset()
+    program = week.record("program", Program)
+    found = reopened_work_items(week.records("work_items", WorkItem), program.start_date)
+    return frozenset(item.work_item_id for item in found)
+
+
+def analyst_output[M: BaseModel](
+    agents: AgentRunSummary | None, name: str, model: type[M]
+) -> M | None:
+    """The validated output of step ``name`` if it completed with a ``model``; else None."""
+    part = completed_part(agents, name)
+    if part is None or not isinstance(part.output, model):
+        return None
+    return part.output
+
+
+@dataclass(frozen=True)
+class _Outputs:
+    risk: RiskAnalystOutput | None
+    finance: FinanceAnalystOutput | None
+    scope: ScopeAnalystOutput | None
+
+    @classmethod
+    def of(cls, agents: AgentRunSummary | None) -> _Outputs:
+        finance_part = completed_part(agents, FINANCE_PART)
+        checked = finance_part is not None and not finance_part.failed_checks
+        return cls(
+            risk=analyst_output(agents, RISK_PART, RiskAnalystOutput),
+            finance=analyst_output(agents, FINANCE_PART, FinanceAnalystOutput) if checked else None,
+            scope=analyst_output(agents, SCOPE_PART, ScopeAnalystOutput),
+        )
+
+
+def _risk(
+    output: RiskAnalystOutput,
+    snapshot: WeekSnapshot,
+    config: ProgramConfig,
+    computed: ComputeResult,
+) -> RiskAssessment:
+    return assess_risk_analyst_output(
+        output,
+        week=snapshot.week,
+        matrix=config.risk_matrix,
+        milestones={m.milestone_id: m for m in _records(snapshot, "milestones", Milestone)},
+        registry=computed.registry,
+        code_signals=computed.signals,
+        dependencies={d.dependency_id: d for d in _records(snapshot, "dependencies", Dependency)},
+    )
+
+
+def _finance(output: FinanceAnalystOutput | None, week: int) -> tuple[Signal, ...]:
+    if output is None:
+        return ()
+    proposals = finance_signal_proposals(output, week)
+    return tuple(
+        assign_signal_id(proposal, ordinal=index)
+        for index, proposal in enumerate(proposals, start=1)
+    )
+
+
+def _answers(*statements: Statement) -> bool:
+    return any(statement.answers_request for statement in statements)
+
+
+def _risk_entry_answers(entry: RaidEntryProposal) -> bool:
+    ratings = (entry.likelihood, entry.impact)
+    return _answers(entry.description, *(r.reason for r in ratings if r is not None))
+
+
+def _flagged(
+    source: SignalSource, signals: Iterable[Signal], statements: Iterable[bool]
+) -> list[_Key]:
+    return [
+        (source, signal.signal_id)
+        for signal, answers in zip(signals, statements, strict=True)
+        if answers
+    ]
+
+
+def _responding(
+    outputs: _Outputs,
+    risk: RiskAssessment | None,
+    scope: ScopeAssessment | None,
+    finance: Sequence[Signal],
+) -> list[_Key]:
+    """Every Signal whose statement an analyst marked as answering the DM's request."""
+    keys: list[_Key] = []
+    if risk is not None and outputs.risk is not None:
+        entries = [e for e in outputs.risk.raid_entries if e.raid_type is RaidType.RISK]
+        keys += _flagged(
+            SignalSource.RISK, (r.signal for r in risk.risks), map(_risk_entry_answers, entries)
+        )
+        keys += _flagged(
+            SignalSource.RISK, risk.signals, (_answers(s.reason) for s in outputs.risk.signals)
+        )
+    if outputs.finance is not None:
+        keys += _flagged(
+            SignalSource.FINANCE, finance, (_answers(s.reason) for s in outputs.finance.signals)
+        )
+    if scope is not None and outputs.scope is not None:
+        keys += _flagged(
+            SignalSource.SCOPE,
+            (c.signal for c in scope.cr_candidates),
+            (_answers(c.reason) for c in scope.cr_candidates),
+        )
+        keys += _flagged(
+            SignalSource.SCOPE, scope.signals, (_answers(s.reason) for s in outputs.scope.signals)
+        )
+    return keys
+
+
+def _final_ids(merged: Sequence[MergedSignal], current: Sequence[Signal]) -> dict[_Key, str]:
+    return {
+        (member.source, member.signal.signal_id): final.signal_id
+        for entry, final in zip(merged, current, strict=True)
+        for member in entry.members
+    }
+
+
+def _re_id(
+    signals: Iterable[Signal], source: SignalSource, ids: Mapping[_Key, str]
+) -> tuple[Signal, ...]:
+    return tuple(
+        signal.model_copy(update={"signal_id": ids[(source, signal.signal_id)]})
+        for signal in signals
+    )
+
+
+def _re_id_risk(risk: RiskAssessment, ids: Mapping[_Key, str]) -> RiskAssessment:
+    risks = []
+    for assessed in risk.risks:
+        final = ids[(SignalSource.RISK, assessed.signal.signal_id)]
+        signal = assessed.signal.model_copy(update={"signal_id": final})
+        risks.append(replace(assessed, risk_id=final, signal=signal))
+    signals = _re_id(risk.signals, SignalSource.RISK, ids)
+    return replace(risk, risks=tuple(risks), signals=signals)
+
+
+def _re_id_scope(scope: ScopeAssessment, ids: Mapping[_Key, str]) -> ScopeAssessment:
+    candidates = []
+    for candidate in scope.cr_candidates:
+        final = ids[(SignalSource.SCOPE, candidate.signal.signal_id)]
+        signal = candidate.signal.model_copy(update={"signal_id": final})
+        candidates.append(replace(candidate, cr_candidate_id=final, signal=signal))
+    signals = _re_id(scope.signals, SignalSource.SCOPE, ids)
+    return replace(scope, cr_candidates=tuple(candidates), signals=signals)
+
+
+def build_run_signals(  # noqa: PLR0913  # the run's inputs, each a keyword
+    *,
+    snapshot: WeekSnapshot,
+    config: ProgramConfig,
+    computed: ComputeResult,
+    agents: AgentRunSummary | None,
+    previous: PreviousWeek | None,
+    request: str | None,
+) -> RunSignals:
+    """Merge the run's code and analyst Signals and give every one its final ID.
+
+    Code-led merged Signals claim open Signals of the previous final week first. Responding
+    Signals are listed only when the run carries a DM ``request``.
+
+    Raises:
+        ValueError: If a Signal ID would need an ordinal above 999.
+    """
+    outputs = _Outputs.of(agents)
+    risk = None if outputs.risk is None else _risk(outputs.risk, snapshot, config, computed)
+    scope = (
+        None
+        if outputs.scope is None
+        else assess_scope_analyst_output(
+            outputs.scope,
+            week=snapshot.week,
+            reopened_ids=reopened_ids(snapshot, config),
+            first_ordinal=1,
+        )
+    )
+    finance = _finance(outputs.finance, snapshot.week)
+    merged = merge_signals(
+        {
+            SignalSource.CODE: computed.signals,
+            SignalSource.RISK: () if risk is None else risk.all_signals,
+            SignalSource.FINANCE: finance,
+            SignalSource.SCOPE: () if scope is None else scope.all_signals,
+        }
+    )
+    code_led = sum(entry.sources[0] is SignalSource.CODE for entry in merged)
+    history = continue_signals([entry.signal for entry in merged], previous, first_claim=code_led)
+    current = history.current_signals
+    ids = _final_ids(merged, current)
+    flagged = _responding(outputs, risk, scope, finance) if request is not None else []
+    responding = (ids[key] for key in flagged)
+    final = tuple(
+        replace(entry, signal=signal) for entry, signal in zip(merged, current, strict=True)
+    )
+    return RunSignals(
+        history=history,
+        merged=final,
+        code_signals=tuple(e.signal for e in final if e.sources[0] is SignalSource.CODE),
+        risk=None if risk is None else _re_id_risk(risk, ids),
+        scope=None if scope is None else _re_id_scope(scope, ids),
+        finance_signals=_re_id(finance, SignalSource.FINANCE, ids),
+        responding_signal_ids=tuple(dict.fromkeys(responding)),
+    )
+
+
+def run_signals_of(inputs: ReportInputs) -> RunSignals:
+    """The run's Signals: those stored with the inputs, or built from them."""
+    if inputs.run_signals is not None:
+        return inputs.run_signals
+    return build_run_signals(
+        snapshot=inputs.snapshot,
+        config=inputs.config,
+        computed=inputs.computed,
+        agents=inputs.agents,
+        previous=inputs.history.previous,
+        request=inputs.record.request,
+    )

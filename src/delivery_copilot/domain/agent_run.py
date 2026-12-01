@@ -30,14 +30,16 @@ class AgentPartStatus(StrEnum):
     NOT_RUN = "not_run"
     STOPPED_AT_CAP = "stopped_at_cap"
     TURN_LIMIT = "turn_limit"
+    TIMED_OUT = "timed_out"
     FAILED = "failed"
 
 
 STATUS_TEXTS: Final[Mapping[AgentPartStatus, str]] = {
     AgentPartStatus.COMPLETED: "Completed",
     AgentPartStatus.NOT_RUN: "Not run: the run's spend cap was reached",
-    AgentPartStatus.STOPPED_AT_CAP: "Stopped: the run's spend cap was reached during the call",
+    AgentPartStatus.STOPPED_AT_CAP: "Stopped: the call reached its share of the run's spend cap",
     AgentPartStatus.TURN_LIMIT: "Stopped: the call reached its turn limit",
+    AgentPartStatus.TIMED_OUT: "Stopped: the call timed out",
     AgentPartStatus.FAILED: "Failed: the agent call did not complete",
 }
 """What the Run Report says of each status; fixed, dry texts."""

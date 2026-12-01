@@ -22,7 +22,7 @@ import pytest
 from mcp import Client
 from pydantic import BaseModel
 
-from delivery_contracts.answer_key import AnswerKey, DataDefectType
+from delivery_contracts.answer_key import AnswerKey, DataDefectType, SignalCategory
 from delivery_contracts.error_log import ErrorType
 from delivery_contracts.facts import fact_id
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
@@ -190,13 +190,19 @@ def test_week_8_shows_the_explanations_and_the_wrong_work_item_proposal(
     assert HOURS in llm.answers[0]  # the tool registered the fact during the call
     margin = resolve_fact(started.computed.registry, MARGIN)
     hours = resolve_fact(started.computed.registry, HOURS)
+    # The analyst's Signal is numbered in the run's merge, like every other Signal.
+    [signal_id] = [
+        s.signal_id
+        for s in started.signals
+        if s.category is SignalCategory.DATA_QUALITY and s.anchors.work_item_ids == (WRONG,)
+    ]
     for needle in (
         f'<strong>Margin</strong>: Margin vs plan is <a href="#{margin.anchor}">{margin.text}</a>',
         f'<strong>Burn</strong>: {WRONG} took <a href="#{hours.anchor}">{hours.text}</a>',
         "[fact]",
         "[inference]",
         f"About: Workstream {FINANCE_WORKSTREAM}.",
-        "<strong>Category 7 (Low)</strong>: A full week was booked on",
+        f"<strong>{signal_id} (category 7, Low)</strong>: A full week was booked on",
         f"Anchors: Work Item {WRONG}.",
         f'id="{hours.anchor}"',
     ):
@@ -241,8 +247,9 @@ def test_a_failing_output_is_withheld_and_each_failed_check_is_logged(
     assert all("112" not in e.detail for e in errors)
 
 
-def test_the_default_run_stays_code_only(config_dir: Path, tmp_path: Path) -> None:
+def test_an_explicit_code_only_run_calls_no_analyst(config_dir: Path, tmp_path: Path) -> None:
     started = run_weekly(
+        agent_steps=(),
         program_id="PRG-ERP",
         week=WEEK,
         config_dir=config_dir,

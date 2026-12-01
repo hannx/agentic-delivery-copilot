@@ -26,6 +26,9 @@ from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
+from delivery_copilot.application.finance_analyst import finance_analyst_step
+from delivery_copilot.application.risk_analyst import risk_analyst_step
+from delivery_copilot.application.scope_analyst import scope_analyst_step
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer, install_log_redaction
@@ -59,13 +62,14 @@ def build_source(config: SourceConfig) -> SourcePort:
 
 
 def weekly_agent_steps(config: ProgramConfig) -> tuple[AgentStep, ...]:
-    """Return the agent steps of the Weekly Run of ``config``'s Program.
+    """Return the agent steps of the Weekly Run of ``config``'s Program: the three analysts.
 
     The Weekly Run and the eval read this one list, so the eval knows whether a run makes
-    model calls. It is empty until the analysts are wired in (Story 3.8).
+    model calls. The steps run in parallel, in this order for their results: risk, finance,
+    scope (Story 3.8).
     """
-    del config  # the analysts will be built from the Program config
-    return ()
+    del config  # every Program runs the same analysts; their roles come from its config
+    return (risk_analyst_step(), finance_analyst_step(), scope_analyst_step())
 
 
 def with_disabled_operations(
@@ -120,16 +124,16 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     tracer_factory: TracerFactory | None = None,
     disabled_operations: Sequence[SourceOperation] = (),
     llm_mode: LLMMode = "live",
-    agent_steps: Sequence[AgentStep] = (),
+    agent_steps: Sequence[AgentStep] | None = None,
     llm_factory: LLMFactory | None = None,
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
 
     ``disabled_operations`` are turned off for this run on top of the configured ones; the
-    run record holds the effective source config and its fingerprint. The run is code-only
-    unless ``agent_steps`` are given; they call the model through a port guarded by the
-    run's hooks (``llm_mode``), or through ``llm_factory`` when one is given (tests pass a
-    fake model here).
+    run record holds the effective source config and its fingerprint. With ``agent_steps``
+    None the run makes the Weekly Run's analyst calls (:func:`weekly_agent_steps`); ``()``
+    makes it code-only. The calls go through a port guarded by the run's hooks
+    (``llm_mode``), or through ``llm_factory`` when one is given (tests pass a fake model).
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -170,7 +174,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             clock=run_clock,
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
-            agent_steps=tuple(agent_steps) or weekly_agent_steps(config),
+            agent_steps=weekly_agent_steps(config) if agent_steps is None else tuple(agent_steps),
             llm_factory=run_llm_factory,
         )
 

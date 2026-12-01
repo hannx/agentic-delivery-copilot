@@ -41,7 +41,7 @@ from mcp import Client
 
 from delivery_contracts.program_config import SourceConfig
 from delivery_copilot.adapters.source_mcp import McpSource
-from delivery_copilot.bootstrap.eval_run import EvalWeekRunner, weekly_agent_parts
+from delivery_copilot.bootstrap.eval_run import EvalWeekRunner
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import DEFAULT_RUNS_DIR
 from delivery_copilot.ports.source import SourcePort
@@ -96,8 +96,9 @@ def test_dev_seed_weeks_1_to_10(config_dir: Path, tmp_path: Path) -> None:
             source_factory=_in_process_source,
             clock=_TickingClock(),
             tracer_factory=_tracer,
+            agent_steps=(),
         ),
-        agent_parts=lambda program_id: weekly_agent_parts(program_id, config_dir),
+        agent_parts=lambda program_id: (),
         head_is_tagged=lambda: False,
         now=lambda: START,
         eval_root=tmp_path / "eval_runs",

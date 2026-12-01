@@ -11,11 +11,13 @@ from typing import Any
 import pytest
 from mcp import Client
 
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import SourceConfig
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.bootstrap import eval_run
 from delivery_copilot.bootstrap import weekly_run as bootstrap_weekly_run
 from delivery_copilot.bootstrap.eval_run import (
     DEFAULT_EVAL_ROOT,
@@ -72,6 +74,7 @@ def test_runs_and_finalises_weeks_in_the_given_runs_root(config_dir: Path, tmp_p
         source_factory=_in_process_source,
         clock=_TickingClock(),
         tracer_factory=_tracer,
+        agent_steps=(),
     )
 
     first = runner.run_week(program_id="PRG-ERP", week=1, runs_dir=scope)
@@ -88,11 +91,39 @@ def test_runs_and_finalises_weeks_in_the_given_runs_root(config_dir: Path, tmp_p
     assert stored.status == "final"
 
 
-def test_the_weekly_run_has_no_agent_steps_yet(config_dir: Path) -> None:
+def test_the_weekly_run_runs_the_three_analysts(config_dir: Path) -> None:
     config = load_program_config(config_dir, "PRG-ERP")
 
-    assert weekly_agent_steps(config) == ()
-    assert weekly_agent_parts("PRG-ERP", config_dir) == ()
+    steps = weekly_agent_steps(config)
+    assert [(step.part, step.role) for step in steps] == [
+        ("risk", AgentRole.RISK_ANALYST),
+        ("finance", AgentRole.FINANCE_ANALYST),
+        ("scope", AgentRole.SCOPE_ANALYST),
+    ]
+    assert weekly_agent_parts("PRG-ERP", config_dir) == ("risk", "finance", "scope")
+
+
+def test_the_eval_runner_passes_its_agent_steps_and_model(
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passed: dict[str, Any] = {}
+
+    def fake_run_weekly(**kwargs: Any) -> StartedRun:
+        passed.update(kwargs)
+        raise UnknownProgramError("stop here")
+
+    monkeypatch.setattr(eval_run, "run_weekly", fake_run_weekly)
+    factory = object()
+    runner = EvalWeekRunner(config_dir=config_dir, agent_steps=(), llm_factory=factory)  # type: ignore[arg-type]  # a marker, never called
+    with pytest.raises(UnknownProgramError):
+        runner.run_week(program_id="PRG-ERP", week=1, runs_dir=tmp_path)
+    assert passed["agent_steps"] == ()
+    assert passed["llm_factory"] is factory
+    with pytest.raises(UnknownProgramError):
+        EvalWeekRunner(config_dir=config_dir).run_week(
+            program_id="PRG-ERP", week=1, runs_dir=tmp_path
+        )
+    assert passed["agent_steps"] is None
 
 
 def test_the_weekly_run_and_the_eval_read_one_agent_step_list(

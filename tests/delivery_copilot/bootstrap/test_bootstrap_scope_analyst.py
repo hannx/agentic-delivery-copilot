@@ -216,8 +216,9 @@ def test_a_failed_call_leaves_one_note_and_the_reopened_list(
     assert "FIN-481" in _section(started, "reopened_work_items")
 
 
-def test_the_default_run_stays_code_only(config_dir: Path, tmp_path: Path) -> None:
+def test_an_explicit_code_only_run_calls_no_analyst(config_dir: Path, tmp_path: Path) -> None:
     started = run_weekly(
+        agent_steps=(),
         program_id="PRG-ERP",
         week=6,
         config_dir=config_dir,

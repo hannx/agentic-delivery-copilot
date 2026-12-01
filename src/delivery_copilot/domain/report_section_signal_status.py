@@ -3,7 +3,9 @@
 One row per Signal: this run's Signals (``new`` or ``ongoing``, with the ID they were first
 given) and the Signals of the previous final week that were not raised again (``closed``).
 The week in a Signal ID is the week it was first detected. The sections that explain each
-Signal (Finance, EVM, Contingency, RAID, Data defects) list it under the same ID.
+Signal (Finance, EVM, Contingency, RAID, Data defects) list it under the same ID. The
+Signals are the run's merged ones (code and analysts, Story 3.8); a note says when a compute
+step or an analyst did not complete, so a Signal shown as closed may only lack its data.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from typing import Final
 
 from delivery_copilot.domain.history import SignalStatus, TrackedSignal, detection_week
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
+from delivery_copilot.domain.run_signals import run_signals_of
 
 ORDER: Final = 100
 NO_PREVIOUS_TEXT: Final = "No previous final week: every Signal is new."
@@ -20,6 +23,10 @@ EMPTY_TEXT: Final = "No Signals: none raised this week and none open from the pr
 FAILURE_NOTE: Final = (
     "Some compute steps did not run this week (see their sections): a Signal shown as closed "
     "may only be missing its data."
+)
+ANALYST_NOTE: Final = (
+    "Some analysts did not complete this week (see the missing-analysis notice): a Signal only "
+    "they would raise is missing, and one shown as closed may only be missing its analysis."
 )
 
 
@@ -48,8 +55,17 @@ def _row(tracked: TrackedSignal) -> SignalStatusRow:
     )
 
 
+def _notes(inputs: ReportInputs) -> tuple[str, ...]:
+    notes = []
+    if inputs.computed.failures:
+        notes.append(FAILURE_NOTE)
+    if inputs.agents is not None and inputs.agents.incomplete_parts:
+        notes.append(ANALYST_NOTE)
+    return tuple(notes)
+
+
 def _build(inputs: ReportInputs) -> SectionData:
-    history = inputs.history
+    history = run_signals_of(inputs).history
     previous = history.previous
     comparison = (
         NO_PREVIOUS_TEXT
@@ -61,7 +77,7 @@ def _build(inputs: ReportInputs) -> SectionData:
         "comparison": comparison,
         "rows": tuple(_row(tracked) for tracked in history.signals),
         "counts": tuple((status.value, statuses.count(status)) for status in SignalStatus),
-        "note": FAILURE_NOTE if inputs.computed.failures else None,
+        "notes": _notes(inputs),
         "empty_text": EMPTY_TEXT,
     }
 

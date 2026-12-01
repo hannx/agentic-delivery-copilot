@@ -1,8 +1,9 @@
 """The Run Report view: what the DM's page shows, built by code from the run (FR-17, NFR-4).
 
-The view is pure data: a header (Program, week, run ID, created time, request, labels), one
-data-gap notice per source operation that had a gap or quarantined records, the report
-sections in order, and the run cost. A renderer turns it into a page; it never computes.
+The view is pure data: a header (Program, week, run ID, created time, duration, request,
+labels), one data-gap notice per source operation that had a gap or quarantined records, one
+missing-analysis notice per agent step that did not complete, the report sections in order,
+and the run cost. A renderer turns it into a page; it never computes.
 
 Sections are discovered, not listed: each is a domain module ``report_section_<key>.py``
 exposing ``SECTION`` (a :class:`SectionSpec`), with a template partial named after the key.
@@ -14,9 +15,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC
+from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Final, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.program import Program
@@ -34,6 +35,9 @@ from delivery_copilot.domain.history import RunHistory
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost
 
+if TYPE_CHECKING:
+    from delivery_copilot.domain.run_signals import RunSignals
+
 SECTION_KEY_PATTERN: Final = r"^[a-z][a-z0-9_]*$"
 """A section key: lowercase code name, also the module suffix and the partial's file name."""
 _SECTION_KEY: Final = re.compile(SECTION_KEY_PATTERN)
@@ -44,8 +48,9 @@ NO_GAPS_TEXT: Final = "No data gaps: every source loaded in full."
 NO_SECTION_TEXT: Final = "No report section uses this data yet"
 INCOMPLETE_TEXT: Final = "Incomplete: see data-gap notice"
 PHASE_2_TEXT: Final = "Phase 2: not collected yet"
-AGENT_NOTICES_TITLE: Final = "Incomplete agent work"
+AGENT_NOTICES_TITLE: Final = "Data-gap notice: missing analysis"
 CREATED_AT_FORMAT: Final = "%Y-%m-%d %H:%M:%S UTC"
+SECONDS_PER_MINUTE: Final = 60
 COST_QUANTUM: Final = Decimal("0.0001")
 """Run cost is shown in US dollars to four decimal places."""
 
@@ -79,6 +84,9 @@ class ReportInputs:
     """The run's agent steps, spend cap and cost; None when the run had no agent steps."""
     error_log: tuple[ErrorLogEntry, ...] = ()
     """The Error Log entries written during this run, in order."""
+    run_signals: RunSignals | None = None
+    """The run's merged Signals with their final IDs (Story 3.8); built from the other
+    inputs when None (see ``run_signals_of``)."""
 
 
 @dataclass(frozen=True)
@@ -151,11 +159,29 @@ class DataGapNotice:
 
 @dataclass(frozen=True)
 class AgentNotice:
-    """An agent step that did not complete: its part, role and a fixed status text."""
+    """An agent step that did not complete: its part, role and a fixed status text.
+
+    ``label`` names the missing analysis, e.g. ``Finance analysis``.
+    """
 
     part: str
     role: str
     status: str
+    label: str = ""
+
+
+def analysis_label(part: str) -> str:
+    """The page name of the analysis an agent step does: ``Finance analysis``."""
+    return f"{part[:1].upper()}{part[1:]} analysis"
+
+
+def format_duration(created_at: datetime, finished_at: datetime | None) -> str | None:
+    """The run's duration in whole seconds (``2 min 5 s``); None while it has not finished."""
+    if finished_at is None:
+        return None
+    seconds = max(int((finished_at - created_at).total_seconds()), 0)
+    minutes, rest = divmod(seconds, SECONDS_PER_MINUTE)
+    return f"{minutes} min {rest} s" if minutes else f"{rest} s"
 
 
 @dataclass(frozen=True)
@@ -180,6 +206,8 @@ class RunReport:
     budget_line: str | None = None
     """Spend cap, cost and tokens of the agent steps; None when the run had none."""
     agent_notices_title: str = AGENT_NOTICES_TITLE
+    duration: str | None = None
+    """How long the run took, from its start to its merged Signals; None if unknown."""
 
 
 def format_run_cost(cost: RunCost) -> str:
@@ -253,7 +281,12 @@ def _agent_notices(agents: AgentRunSummary | None) -> tuple[AgentNotice, ...]:
     if agents is None:
         return ()
     return tuple(
-        AgentNotice(part=part.part, role=part.role.value, status=part.status_text)
+        AgentNotice(
+            part=part.part,
+            role=part.role.value,
+            status=part.status_text,
+            label=analysis_label(part.part),
+        )
         for part in agents.incomplete_parts
     )
 
@@ -290,4 +323,5 @@ def build_run_report(inputs: ReportInputs, sections: Sequence[SectionSpec]) -> R
         run_cost=format_run_cost(inputs.run_cost),
         agent_notices=_agent_notices(inputs.agents),
         budget_line=None if inputs.agents is None else format_budget_line(inputs.agents),
+        duration=format_duration(record.created_at, record.finished_at),
     )

@@ -302,9 +302,30 @@ def test_installed_copilot_script_offers_the_run_command(venv_bin: Path) -> None
     assert "run" in result.stdout.split()
 
 
+CODE_ONLY_COPILOT = """
+import runpy
+import sys
+
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
+from delivery_copilot.bootstrap import weekly_run
+
+
+def refuse_query(**kwargs):
+    raise SystemExit("a test subprocess reached the real Claude Agent SDK query")
+
+
+ClaudeSdkLLM.__init__.__kwdefaults__["query"] = refuse_query
+weekly_run.weekly_agent_steps = lambda config: ()
+sys.argv = ["copilot", *sys.argv[1:]]
+runpy.run_module("delivery_copilot.cli", run_name="__main__")
+"""
+"""Runs ``python -m delivery_copilot.cli`` code-only: the session's model-call guard does not
+reach a subprocess, so the analysts are turned off and the SDK's ``query`` refuses."""
+
+
 def _copilot(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "delivery_copilot.cli", *args],
+        [sys.executable, "-c", CODE_ONLY_COPILOT, *args],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -562,11 +583,13 @@ def test_default_evaluator_runs_a_week_into_the_given_eval_root(
     def in_process_runner(**kwargs: Any) -> EvalWeekRunner:
         return EvalWeekRunner(
             **kwargs,
+            agent_steps=(),
             source_factory=in_process_source,
             tracer_factory=lambda run_id: build_tracer(run_id, env={}),
         )
 
     monkeypatch.setattr(cli_main, "EvalWeekRunner", in_process_runner)
+    monkeypatch.setattr(cli_main, "weekly_agent_parts", lambda program_id: ())
     app = create_app(env={}, configure=_LoggingSpy())
 
     result = CliRunner().invoke(
@@ -578,3 +601,32 @@ def test_default_evaluator_runs_a_week_into_the_given_eval_root(
     assert eval_dir.name.startswith("eval-")
     assert (eval_dir / "result.json").is_file()
     assert (eval_dir / "dev-r1").is_dir()
+
+
+def test_eval_on_the_repository_config_shows_an_estimate_and_asks_before_any_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs: list[int] = []
+
+    class _NoRunner:
+        def __init__(self, **kwargs: Any) -> None:
+            pass
+
+        def run_week(self, **kwargs: Any) -> StartedRun:
+            runs.append(1)  # pragma: no cover - the eval must ask first
+            raise AssertionError("a week ran before the eval was confirmed")  # pragma: no cover
+
+    monkeypatch.setattr(cli_main, "EvalWeekRunner", _NoRunner)
+    app = create_app(env={}, configure=_LoggingSpy())
+
+    result = CliRunner().invoke(
+        app,
+        ["eval", "--seed", "dev", "--weeks", "1-1", "--eval-root", str(tmp_path)],
+        input="n\n",
+    )
+
+    out = _plain(result.stdout)
+    assert "The Weekly Run has agent steps (risk, finance, scope)" in out
+    assert "Estimated cost:" in out
+    assert "Run the eval (1 week runs)?" in out
+    assert runs == []

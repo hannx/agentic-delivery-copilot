@@ -7,9 +7,9 @@ and listed as ignored. The analyst's own Transcript phrase and Contradiction pro
 
 Each CR Candidate becomes a category 4 Signal whose code-assigned Signal ID is its CR
 Candidate ID, at the named level :data:`CR_CANDIDATE_LEVEL`, anchored to the Work Items and
-utterances it cites. IDs start at ``first_ordinal`` (after this week's code Signals and the
-Risk Analyst's, until Story 3.8 moves numbering into the merge): Reopened Work Item CR
-Candidates first, then the analyst's proposals, then the analyst's own Signals.
+utterances it cites. Provisional IDs start at ``first_ordinal``: Reopened Work Item CR
+Candidates first, then the analyst's proposals, then the analyst's own Signals. The run's
+merge (``run_signals``) gives each its final ID.
 """
 
 from __future__ import annotations

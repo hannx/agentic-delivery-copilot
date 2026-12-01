@@ -239,3 +239,9 @@ def test_the_scope_schema_has_no_numeric_field_but_enums() -> None:
     assert "SignalCategory" in schema["$defs"]  # the int enum is there, and allowed
     assert list(_numeric_schemas(schema)) == []
     assert list(_numeric_schemas({"properties": {"count": {"type": "integer"}}})) != []
+
+
+def test_a_statement_does_not_answer_the_request_unless_it_says_so() -> None:
+    assert Statement.model_validate(_statement()).answers_request is False
+    flagged = Statement.model_validate({**_statement(), "answers_request": True})
+    assert flagged.answers_request is True

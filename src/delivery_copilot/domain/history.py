@@ -161,15 +161,21 @@ def _specific(signal: Signal) -> set[tuple[str, str]]:
     }
 
 
+def link_preference(current: Signal, other: Signal) -> tuple[bool, int]:
+    """Lower is better: identical anchors first, then the most shared specific anchors."""
+    shared = len(_specific(current) & _specific(other))
+    return (current.anchors != other.anchors, -shared)
+
+
 def _match_key(current: Signal, old: Signal) -> tuple[bool, int, str]:
     """Lower is better: identical anchors, then most shared specific anchors, then lowest ID."""
-    shared = len(_specific(current) & _specific(old))
-    return (current.anchors != old.anchors, -shared, old.signal_id)
+    return (*link_preference(current, old), old.signal_id)
 
 
-def _merged_anchors(old: SignalAnchors, current: SignalAnchors) -> SignalAnchors:
+def merged_anchors(first: SignalAnchors, second: SignalAnchors) -> SignalAnchors:
+    """The union of two anchor sets, each ID once, ``first``'s IDs first."""
     fields = {
-        name: tuple(dict.fromkeys((*getattr(old, name), *getattr(current, name))))
+        name: tuple(dict.fromkeys((*getattr(first, name), *getattr(second, name))))
         for name in SignalAnchors.model_fields
     }
     return SignalAnchors(**fields)
@@ -178,32 +184,42 @@ def _merged_anchors(old: SignalAnchors, current: SignalAnchors) -> SignalAnchors
 def _continued(current: Signal, old: Signal) -> Signal:
     fields = {name: getattr(current, name) for name in Signal.model_fields}
     fields["signal_id"] = old.signal_id
-    fields["anchors"] = _merged_anchors(old.anchors, current.anchors)
+    fields["anchors"] = merged_anchors(old.anchors, current.anchors)
     return Signal(**fields)
 
 
-def _links(current: Sequence[Signal], open_signals: Sequence[Signal]) -> dict[int, Signal]:
-    """Pair current Signals (by position) with open ones, best match first, each at most once."""
+def _links(
+    current: Sequence[Signal], open_signals: Sequence[Signal], *, first_claim: int = 0
+) -> dict[int, Signal]:
+    """Pair current Signals (by position) with open ones, best match first, each at most once.
+
+    Positions below ``first_claim`` are paired before the rest.
+    """
     pairs = sorted(
         (
-            (_match_key(signal, old), position, old)
+            (position >= first_claim, _match_key(signal, old), position, old)
             for position, signal in enumerate(current)
             for old in open_signals
             if signals_link(signal, old)
         ),
-        key=lambda pair: (pair[0], pair[1]),
+        key=lambda pair: (pair[0], pair[1], pair[2]),
     )
     links: dict[int, Signal] = {}
     claimed: set[str] = set()
-    for _, position, old in pairs:
+    for _, _, position, old in pairs:
         if position not in links and old.signal_id not in claimed:
             links[position] = old
             claimed.add(old.signal_id)
     return links
 
 
-def continue_signals(signals: Sequence[Signal], previous: PreviousWeek | None) -> RunHistory:
+def continue_signals(
+    signals: Sequence[Signal], previous: PreviousWeek | None, *, first_claim: int = 0
+) -> RunHistory:
     """Continue this run's Signals from the previous final week.
+
+    The first ``first_claim`` Signals (code-led ones, after the run's merge) are paired with
+    open Signals before the rest, so a code Signal keeps the ID the analysts saw.
 
     Each current Signal links to at most one open Signal and each open Signal to at most one
     current Signal; the best match is taken first (identical anchors, then most shared
@@ -212,7 +228,7 @@ def continue_signals(signals: Sequence[Signal], previous: PreviousWeek | None) -
     Citations, level and week are this week's. Signals within one run are never merged.
     """
     open_signals = previous.open_signals() if previous is not None else ()
-    links = _links(signals, open_signals)
+    links = _links(signals, open_signals, first_claim=first_claim)
     tracked: list[TrackedSignal] = []
     new_count = 0
     for position, signal in enumerate(signals):

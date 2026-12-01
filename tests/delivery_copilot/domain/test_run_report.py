@@ -339,7 +339,7 @@ def test_a_run_without_agents_has_no_budget_line_or_agent_notices(config: Progra
     report = build_run_report(_inputs(config, _snapshot()), ())
     assert report.budget_line is None
     assert report.agent_notices == ()
-    assert report.agent_notices_title == "Incomplete agent work"
+    assert report.agent_notices_title == "Data-gap notice: missing analysis"
 
 
 def test_incomplete_agent_parts_become_notices_and_the_budget_line_is_shown(
@@ -349,10 +349,28 @@ def test_incomplete_agent_parts_become_notices_and_the_budget_line_is_shown(
     report = build_run_report(inputs, ())
     assert report.agent_notices == (
         AgentNotice(
-            part="finance", role="finance_analyst", status="Failed: the agent call did not complete"
+            part="finance",
+            role="finance_analyst",
+            status="Failed: the agent call did not complete",
+            label="Finance analysis",
         ),
         AgentNotice(
-            part="scope", role="scope_analyst", status="Not run: the run's spend cap was reached"
+            part="scope",
+            role="scope_analyst",
+            status="Not run: the run's spend cap was reached",
+            label="Scope analysis",
         ),
     )
     assert report.budget_line == format_budget_line(_summary())
+
+
+def test_the_header_shows_the_runs_duration_once_it_finished(config: ProgramConfig) -> None:
+    inputs = _inputs(config, _snapshot())
+    assert build_run_report(inputs, ()).duration is None
+    finished = inputs.record.created_at + timedelta(minutes=2, seconds=5, milliseconds=400)
+    record = inputs.record.model_copy(update={"finished_at": finished})
+    assert build_run_report(replace(inputs, record=record), ()).duration == "2 min 5 s"
+    record = inputs.record.model_copy(
+        update={"finished_at": inputs.record.created_at + timedelta(seconds=7)}
+    )
+    assert build_run_report(replace(inputs, record=record), ()).duration == "7 s"

@@ -11,13 +11,14 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from delivery_copilot.adapters.clock import SystemClock
 from delivery_copilot.adapters.config_toml import load_program_config
+from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory
 from delivery_copilot.bootstrap.llm import LLMMode
@@ -41,7 +42,11 @@ GIT_TIMEOUT_SECONDS: Final = 10
 
 @dataclass(frozen=True)
 class EvalWeekRunner:
-    """Runs and finalises one Program week with a given runs root (the eval's state scope)."""
+    """Runs and finalises one Program week with a given runs root (the eval's state scope).
+
+    ``agent_steps`` None runs the Weekly Run's analysts (as the product does); ``()`` runs
+    code-only. ``llm_factory`` replaces the guarded model (tests pass a fake).
+    """
 
     config_dir: Path = DEFAULT_CONFIG_DIR
     env: Mapping[str, str] | None = None
@@ -49,6 +54,8 @@ class EvalWeekRunner:
     clock: Clock | None = None
     tracer_factory: TracerFactory | None = None
     llm_mode: LLMMode = "live"
+    agent_steps: Sequence[AgentStep] | None = None
+    llm_factory: LLMFactory | None = None
 
     def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
         """Start the Weekly Run of ``week`` with ``runs_dir`` as its runs root."""
@@ -62,6 +69,8 @@ class EvalWeekRunner:
             clock=self.clock,
             tracer_factory=self.tracer_factory,
             llm_mode=self.llm_mode,
+            agent_steps=self.agent_steps,
+            llm_factory=self.llm_factory,
         )
 
     def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:

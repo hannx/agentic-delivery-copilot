@@ -52,7 +52,10 @@ class WeekRunner(Protocol):
 
 
 class EvalRun(ContractModel):
-    """One run the eval made: its week, ID, agent cost and produced Signals."""
+    """One run the eval made: its week, ID, agent cost and produced Signals.
+
+    The Signals are the run's merged ones (code and analysts) with their final IDs.
+    """
 
     repeat: int
     week: int
@@ -193,7 +196,7 @@ def _run_one(runner: WeekRunner, *, program_id: str, plan: PlannedRun, scope: Pa
         run_id=started.record.run_id,
         cost_usd=cost,
         agent_calls=calls,
-        signals=started.computed.signals,
+        signals=started.signals,
     )
 
 

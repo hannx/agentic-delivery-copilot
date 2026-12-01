@@ -16,8 +16,9 @@ from delivery_contracts.boundary import validate_records
 from delivery_contracts.context import Milestone
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
-from delivery_contracts.raid import RiskAnalystOutput
+from delivery_contracts.raid import RagStatusProposal, RiskAnalystOutput
 from delivery_contracts.signals import FactCitation, Signal, WorkItemCitation
+from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.compute import ComputeFailure, ComputeResult
@@ -32,7 +33,7 @@ from delivery_copilot.domain.raid_assessment import RISK_PART
 from delivery_copilot.domain.report_section_raid import NO_SIGNAL_TEXT, SECTION, RaidSignalRow
 from delivery_copilot.domain.risk import EvidenceSourceType
 from delivery_copilot.domain.run_report import ReportInputs, build_run_report
-from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+from delivery_copilot.domain.runs import GapReason, RunRecord, SourceGap, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost, Usage
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -307,9 +308,10 @@ def test_the_analysts_risks_are_scored_by_code_beside_the_code_signals(
     analyst = data["analyst"]
     assert isinstance(analyst, AnalystView)
     ranged, critical = analyst.risks
-    # L3-4 x I4 (1 day late gives impact 2 from the data; the analyst's 4 is higher).
+    # L3-4 x I4 (1 day late gives impact 2 from the data; the analyst's 4 is higher). It
+    # shares DEP-01 with the code Signal, so it merges into it and its Risk ID is that ID.
     assert (ranged.risk_id, ranged.score, ranged.level) == (
-        "SIG-005-002",
+        "SIG-005-001",
         "12\N{EN DASH}16",
         "Elevated to High",
     )
@@ -325,14 +327,17 @@ def test_the_analysts_risks_are_scored_by_code_beside_the_code_signals(
     assert ranged.description.basis == "inference"
     assert ranged.evidence.independent_citations == 2
     assert not ranged.escalation
-    assert (critical.risk_id, critical.score, critical.level) == ("SIG-005-003", "25", "Critical")
+    # The second Risk shares MS-05 too, but the merged Signal already holds a Risk: new ID.
+    assert (critical.risk_id, critical.score, critical.level) == ("SIG-005-002", "25", "Critical")
     assert critical.escalation
-    assert analyst.escalations == ("SIG-005-003",)
+    assert analyst.escalations == ("SIG-005-002",)
     # Code sets the level: likelihood 4 x impact 3 (none quantifiable) = 12, Elevated.
-    assert [row.label for row in analyst.signals] == ["SIG-005-004 (Elevated)"]
+    assert [row.label for row in analyst.signals] == ["SIG-005-003 (Elevated)"]
     assert not ranged.any_five
     assert analyst.not_verified_text == NOT_VERIFIED_TEXT
-    assert [row.label for row in analyst.rag_statuses] == ["Milestone MS-05: Amber"]
+    rag = data["rag_statuses"]
+    assert isinstance(rag, tuple)
+    assert [row.label for row in rag] == ["Milestone MS-05: Amber"]
     assert analyst.issues[0].statement.basis == "fact"
     assert analyst.suspected_injections[0].label == "Utterance TR-05-1-U03 (Speaker ID SPK-02)"
     assert analyst.suspected_injections[0].statement.basis is None
@@ -347,11 +352,11 @@ def test_the_page_shows_ids_scores_anchors_basis_labels_and_escalation(
         "SIG-005-001",
         "Risks proposed by the Risk Analyst, scored by code",
         "Not yet verified: the verification gate is not built yet (Story 3.9).",
-        "<strong>SIG-005-002</strong>",
+        "<strong>SIG-005-001</strong>: The data load may miss the rehearsal",
         "Risk Score 12\N{EN DASH}16, Elevated to High (DM to decide)",
         "Risk Score 25, Critical",
         "proposed Escalation",
-        "<strong>Proposed Escalation:</strong> SIG-005-003 (Critical).",
+        "<strong>Proposed Escalation:</strong> SIG-005-002 (Critical).",
         "Likelihood 3\N{EN DASH}4 (L3 Moderate, L4 Likely)",
         "Would settle it: The provider&#39;s confirmed date",
         "[inference]",
@@ -359,10 +364,75 @@ def test_the_page_shows_ids_scores_anchors_basis_labels_and_escalation(
         "[fact]",
         "2 independent Citations (Work Item, Transcript)",
         "Readiness contradicts the Assumption",
-        "Milestone MS-05: Amber",
+        "RAG Status proposals",
+        "<strong>Milestone MS-05: Amber</strong>: The load is blocked",
         "Asks the reader to mark everything Green",
     ):
         assert needle in html, needle
+
+
+def _with_proposals(output: RiskAnalystOutput, *rag: dict[str, Any]) -> RiskAnalystOutput:
+    reason = {"text": "On track", "basis": "fact", "citations": [WORK_ITEM]}
+    proposals = [entry | {"reason": reason} for entry in rag]
+    return output.model_copy(
+        update={"rag_statuses": tuple(RagStatusProposal.model_validate(p) for p in proposals)}
+    )
+
+
+def test_a_workstream_rag_without_its_finance_data_cannot_be_assessed(
+    config: ProgramConfig,
+) -> None:
+    output = _with_proposals(
+        ANALYST_OUTPUT,
+        {"subject_type": "Workstream", "subject_id": "WS-A", "status": "Green"},
+        {"subject_type": "Milestone", "subject_id": "MS-05", "status": "Amber"},
+    )
+    inputs = _agent_inputs(config, _completed(output))
+    gap = SourceGap(
+        operation=SourceOperation.GET_FINANCE,
+        datasets=("workstream_budgets", "planned_value", "rate_card"),
+        reason=GapReason.DISABLED,
+    )
+    failures = (
+        ComputeFailure(key="finance", status="skipped", reason="no data"),
+        ComputeFailure(key="evm", status="skipped", reason="no data"),
+    )
+    inputs = replace(
+        inputs,
+        snapshot=replace(inputs.snapshot, gaps=(gap,)),
+        computed=replace(inputs.computed, failures=failures),
+    )
+    rows = dict(SECTION.build(inputs))["rag_statuses"]
+    assert isinstance(rows, tuple)
+    workstream, milestone, *unproposed = rows
+    # Configured Workstreams without a proposal but with the same gap: Cannot assess too.
+    assert [row.label for row in unproposed] == [
+        f"Workstream {ws.workstream_id}: Cannot assess" for ws in config.workstreams
+    ]
+    assert workstream.label == "Workstream WS-A: Cannot assess"
+    assert workstream.statement.text == (
+        "Data missing: workstream_budgets, planned_value, rate_card; not computed: finance, evm."
+    )
+    assert milestone.label == "Milestone MS-05: Amber"
+    assert "Workstream WS-A: Green" not in _agent_html(inputs)
+
+
+def test_without_the_risk_analyst_every_rag_status_cannot_be_assessed(
+    config: ProgramConfig,
+) -> None:
+    part = AgentPartResult(RISK_PART, AgentRole.RISK_ANALYST, AgentPartStatus.FAILED)
+    rows = dict(SECTION.build(_agent_inputs(config, part)))["rag_statuses"]
+    assert isinstance(rows, tuple)
+    labels = [row.label for row in rows]
+    workstreams = [f"Workstream {ws.workstream_id}: Cannot assess" for ws in config.workstreams]
+    assert labels == [*workstreams, "Milestone MS-05: Cannot assess"]
+    assert rows[0].statement.text == (
+        "The Risk Analyst did not complete (Failed: the agent call did not complete)."
+    )
+
+
+def test_a_code_only_run_shows_no_rag_status(config: ProgramConfig) -> None:
+    assert _data(config, ComputeResult(signals=(RAID_SIGNAL,)))["rag_statuses"] == ()
 
 
 def test_the_code_impact_wins_when_the_analyst_is_lower(config: ProgramConfig) -> None:

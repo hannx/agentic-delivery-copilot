@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import tomllib
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.signals import FactCitation, Signal
+from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.compute import ComputeFailure, ComputeResult
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, SignalStatus, TrackedSignal
 from delivery_copilot.domain.report_section_signal_status import (
+    ANALYST_NOTE,
     EMPTY_TEXT,
     FAILURE_NOTE,
     NO_PREVIOUS_TEXT,
@@ -20,6 +24,7 @@ from delivery_copilot.domain.report_section_signal_status import (
     SignalStatusRow,
 )
 from delivery_copilot.domain.run_report import ReportInputs
+from delivery_copilot.domain.run_signals import RunSignals
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost, Usage
 
@@ -45,6 +50,7 @@ def _inputs(
         run_cost=cost,
         computed=computed or ComputeResult.empty(),
         history=history,
+        run_signals=RunSignals(history=history, merged=(), code_signals=()),
     )
 
 
@@ -101,7 +107,7 @@ def test_each_signal_is_listed_with_its_status_and_first_detection_week(repo_roo
     )
     assert data["counts"] == (("new", 1), ("ongoing", 1), ("closed", 1))
     assert data["comparison"] == "Compared with final week 3 (run 03-20261120T090507Z)."
-    assert data["note"] is None
+    assert data["notes"] == ()
 
 
 def test_without_a_previous_final_week_every_signal_is_new(repo_root: Path) -> None:
@@ -116,4 +122,22 @@ def test_compute_failures_warn_that_a_closed_signal_may_only_lack_data(repo_root
         failures=(ComputeFailure(key="raid", status="skipped", reason="missing datasets: raid"),)
     )
     data = SECTION.build(_inputs(repo_root, HISTORY, computed))
-    assert data["note"] == FAILURE_NOTE
+    assert data["notes"] == (FAILURE_NOTE,)
+
+
+def test_an_incomplete_analyst_warns_that_its_signals_may_be_missing(repo_root: Path) -> None:
+    failed = AgentPartResult("finance", AgentRole.FINANCE_ANALYST, AgentPartStatus.FAILED)
+    agents = AgentRunSummary(
+        max_budget_usd=Decimal(5),
+        cost=RunCost(calls=0, calls_without_cost=0, usage=Usage(), cost_usd=Decimal(0)),
+        parts=(failed,),
+    )
+    data = SECTION.build(replace(_inputs(repo_root, HISTORY), agents=agents))
+    assert data["notes"] == (ANALYST_NOTE,)
+
+
+def test_without_stored_signals_the_history_is_built_from_the_run(repo_root: Path) -> None:
+    # The hand-made history is ignored: the section reads the run's Signals, built by code.
+    inputs = replace(_inputs(repo_root, HISTORY), run_signals=None)
+    data = SECTION.build(inputs)
+    assert data["rows"] == ()

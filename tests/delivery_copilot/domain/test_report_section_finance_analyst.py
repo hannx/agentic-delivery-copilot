@@ -164,7 +164,8 @@ def test_explanations_show_topic_basis_and_values_resolved_by_code(config: Progr
         "[inference]",
         "About: Workstream WS-FIN.",
         "Cites: Work Item FIN-1.",
-        "<strong>Category 7 (Low)</strong>: A full week was booked on FIN-1",
+        # No code Signal this week: the analyst's Signal is the run's first.
+        "<strong>SIG-008-001 (category 7, Low)</strong>: A full week was booked on FIN-1",
         "Anchors: Work Item FIN-1.",
         "Utterance TR-01-1-U01 (Speaker ID S-1)",
         'id="fact-work_item_logged_hours.work_item.fin_1"',

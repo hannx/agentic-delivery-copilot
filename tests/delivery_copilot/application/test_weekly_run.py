@@ -62,7 +62,7 @@ from delivery_copilot.domain.runs import (
     WeekSnapshot,
     config_fingerprint,
 )
-from delivery_copilot.domain.tracing import RunCost, TraceEvent, Usage, summarize_cost
+from delivery_copilot.domain.tracing import RunCost, TraceEvent, TraceKind, Usage, summarize_cost
 from delivery_copilot.domain.untrusted_text import mark_untrusted
 from delivery_copilot.ports.llm import LLMPort, LLMRequest
 
@@ -632,10 +632,10 @@ def _fake_llm_factory(contexts: list[AgentRunContext]) -> LLMFactory:
     return factory
 
 
-def test_a_run_with_three_fake_agents_stops_at_the_cap_and_reports_it(
+def test_a_run_with_three_fake_agents_runs_them_and_reports_the_budget(
     config: ProgramConfig,
 ) -> None:
-    capped = config.model_copy(update={"run_budget": RunBudget(max_budget_usd=Decimal("1.00"))})
+    capped = config.model_copy(update={"run_budget": RunBudget(max_budget_usd=Decimal("2.00"))})
     harness = _Harness(capped)
     tracers: list[_CostingTracer] = []
 
@@ -667,33 +667,70 @@ def test_a_run_with_three_fake_agents_stops_at_the_cap_and_reports_it(
     [context] = contexts
     assert context.run_folder == Path("runs/PRG-ERP") / RUN_ID
     [report] = harness.renderer.reports
-    assert [(notice.part, notice.status) for notice in report.agent_notices] == [
-        ("scope", "Not run: the run's spend cap was reached")
-    ]
+    assert report.agent_notices == ()
     assert report.budget_line == (
-        "Spend cap USD 1.0000; spent USD 1.2000 in 2 agent calls;"
-        " tokens: 200 input, 100 output, 300 total"
+        "Spend cap USD 2.0000; spent USD 1.8000 in 3 agent calls;"
+        " tokens: 300 input, 150 output, 450 total"
     )
-    assert report.run_cost == "USD 1.2000, 2 agent calls, 300 tokens"
+    assert report.run_cost == "USD 1.8000, 3 agent calls, 450 tokens"
+    assert report.duration == "0 s"
     budget = AgentBudgetRecord(
-        max_budget_usd=Decimal("1.00"),
-        cost_usd=Decimal("1.20"),
-        calls=2,
+        max_budget_usd=Decimal("2.00"),
+        cost_usd=Decimal("1.80"),
+        calls=3,
         calls_without_cost=0,
-        input_tokens=200,
-        output_tokens=100,
-        total_tokens=300,
-        incomplete_parts=("scope",),
+        input_tokens=300,
+        output_tokens=150,
+        total_tokens=450,
+        incomplete_parts=(),
     )
     assert started.record.agent_budget == budget
+    assert started.record.finished_at == started.record.created_at
     assert harness.store.records[0].agent_budget == budget
     assert harness.state.recorded[0][0].agent_budget == budget
+    assert harness.state.errors == []
+    assert tracers[0].flushes == 1
+
+
+def test_a_run_at_the_cap_runs_no_agent_and_reports_it(config: ProgramConfig) -> None:
+    capped = config.model_copy(update={"run_budget": RunBudget(max_budget_usd=Decimal("1.00"))})
+    harness = _Harness(capped)
+
+    def spent_tracer(run_id: str) -> _CostingTracer:
+        made = _CostingTracer(run_id)
+        made.events.append(
+            TraceEvent(kind=TraceKind.AGENT_CALL, name="x", cost_usd=Decimal("1.00"))
+        )
+        return made
+
+    async def run() -> StartedRun:
+        return await start_weekly_run(
+            config=capped,
+            week=3,
+            request=None,
+            source=harness.source,
+            run_store=harness.store,
+            state=harness.state,
+            clock=_FixedClock(),
+            tracer_factory=spent_tracer,
+            renderer=harness.renderer,
+            agent_steps=AGENT_STEPS,
+            llm_factory=_fake_llm_factory([]),
+        )
+
+    anyio.run(run)
+
+    [report] = harness.renderer.reports
+    assert [(notice.label, notice.status) for notice in report.agent_notices] == [
+        ("Risk analysis", "Not run: the run's spend cap was reached"),
+        ("Finance analysis", "Not run: the run's spend cap was reached"),
+        ("Scope analysis", "Not run: the run's spend cap was reached"),
+    ]
     [entry] = harness.state.errors
     assert entry.error_type is ErrorType.BUDGET_EXHAUSTED
     assert entry.run_id == RUN_ID
     error_section = next(section for section in report.sections if section.key == "error_log")
     assert [row.error_type for row in error_section.data["rows"]] == ["budget_exhausted"]  # type: ignore[attr-defined]  # rows of ErrorLogRow
-    assert tracers[0].flushes == 1
 
 
 def test_a_run_without_agent_steps_has_no_agent_budget(config: ProgramConfig) -> None:
