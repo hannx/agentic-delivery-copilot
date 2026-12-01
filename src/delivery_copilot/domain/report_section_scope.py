@@ -6,6 +6,7 @@ proposals for the DM: each CR Candidate's ID (its category 4 Signal's ID), sourc
 basis-labelled reason and Citations (an utterance with its Speaker ID, a Work Item), then the
 reopened Work Items judged within scope, those it did not judge, the judgements code
 ignored, the analyst's own Signals and the source text it suspects of being an injection.
+A statement the verification gate left unverified carries its reason (Story 3.9).
 When the step did not complete, one note names its status; the Reopened Work Items section
 still lists the reopened Work Items. A code-only run shows nothing here.
 
@@ -23,7 +24,8 @@ from delivery_contracts.analyst_output import Statement
 from delivery_contracts.scope import ReopenedJudgement, ScopeAnalystOutput
 from delivery_contracts.signals import Citation, FactCitation, UtteranceCitation
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
-from delivery_copilot.domain.raid_analyst_view import StatementView, anchor_pairs
+from delivery_copilot.domain.claims import ClaimIndex, unverified_index
+from delivery_copilot.domain.raid_analyst_view import StatementView, anchor_pairs, statement_view
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
 from delivery_copilot.domain.run_signals import run_signals_of
 from delivery_copilot.domain.scope_analyst_inputs import INPUT_DATASETS
@@ -34,7 +36,6 @@ ORDER: Final = 660
 DM_DECIDES_TEXT: Final = (
     "These CR Candidates are proposals for the DM, who decides which become Change Requests."
 )
-NOT_VERIFIED_TEXT: Final = "Not yet verified: the verification gate is not built yet (Story 3.9)."
 NO_CANDIDATE_TEXT: Final = "The Scope Analyst proposed no CR Candidate this week."
 NOTE_PREFIX: Final = "Scope Analyst: "
 NOTE_SUFFIX: Final = ". No CR Candidate is proposed."
@@ -83,7 +84,6 @@ class ScopeView:
     signals: tuple[ScopeItemRow, ...]
     suspected_injections: tuple[ScopeItemRow, ...]
     dm_decides_text: str = DM_DECIDES_TEXT
-    not_verified_text: str = NOT_VERIFIED_TEXT
     no_candidate_text: str = NO_CANDIDATE_TEXT
 
 
@@ -96,29 +96,25 @@ def citation_label(citation: Citation) -> str:
     return f"Work Item {citation.work_item_id}"
 
 
-def _statement(statement: Statement) -> StatementView:
-    return StatementView(text=statement.text, basis=statement.basis.value)
-
-
 def _citations(statement: Statement) -> tuple[str, ...]:
     return tuple(citation_label(citation) for citation in statement.citations)
 
 
-def _candidate_row(candidate: CRCandidate) -> CRCandidateRow:
+def _candidate_row(candidate: CRCandidate, index: ClaimIndex) -> CRCandidateRow:
     return CRCandidateRow(
         cr_candidate_id=candidate.cr_candidate_id,
         source_type=candidate.source_type.value,
         level=candidate.signal.level.value,
-        reason=_statement(candidate.reason),
+        reason=statement_view(candidate.reason, index),
         citations=_citations(candidate.reason),
         anchors=anchor_pairs(candidate.signal.anchors),
     )
 
 
-def _judgement_row(judgement: ReopenedJudgement) -> ScopeItemRow:
+def _judgement_row(judgement: ReopenedJudgement, index: ClaimIndex) -> ScopeItemRow:
     return ScopeItemRow(
         label=judgement.work_item_id,
-        statement=_statement(judgement.reason),
+        statement=statement_view(judgement.reason, index),
         citations=_citations(judgement.reason),
     )
 
@@ -127,20 +123,20 @@ def _part(parts: Sequence[AgentPartResult], name: str) -> AgentPartResult | None
     return next((part for part in parts if part.part == name), None)
 
 
-def _view(output: ScopeAnalystOutput, inputs: ReportInputs) -> ScopeView:
+def _view(output: ScopeAnalystOutput, inputs: ReportInputs, index: ClaimIndex) -> ScopeView:
     assessment = run_signals_of(inputs).scope
     if assessment is None:  # pragma: no cover - the run's merge assessed this completed output
         msg = "the run's Signals hold no Scope Analyst assessment"
         raise ValueError(msg)
     return ScopeView(
-        cr_candidates=tuple(_candidate_row(c) for c in assessment.cr_candidates),
-        within_scope=tuple(_judgement_row(j) for j in assessment.within_scope),
-        ignored=tuple(_judgement_row(j) for j in assessment.ignored),
+        cr_candidates=tuple(_candidate_row(c, index) for c in assessment.cr_candidates),
+        within_scope=tuple(_judgement_row(j, index) for j in assessment.within_scope),
+        ignored=tuple(_judgement_row(j, index) for j in assessment.ignored),
         unjudged=assessment.unjudged,
         signals=tuple(
             ScopeItemRow(
                 label=f"{signal.signal_id} ({signal.level.value})",
-                statement=_statement(proposed.reason),
+                statement=statement_view(proposed.reason, index),
                 citations=_citations(proposed.reason),
             )
             for signal, proposed in zip(assessment.signals, output.signals, strict=True)
@@ -148,7 +144,9 @@ def _view(output: ScopeAnalystOutput, inputs: ReportInputs) -> ScopeView:
         suspected_injections=tuple(
             ScopeItemRow(
                 label=citation_label(injection.source),
-                statement=StatementView(text=injection.reason, basis=None),
+                statement=StatementView(
+                    text=injection.reason, basis=None, unverified=index.injection(injection)
+                ),
             )
             for injection in assessment.suspected_injections
         ),
@@ -168,7 +166,7 @@ def scope_view(inputs: ReportInputs) -> tuple[ScopeView | None, str | None]:
         return None, f"{NOTE_PREFIX}{part.status_text}{NOTE_SUFFIX}"
     if not isinstance(part.output, ScopeAnalystOutput):
         return None, f"{NOTE_PREFIX}{NO_OUTPUT_STATUS}{NOTE_SUFFIX}"
-    return _view(part.output, inputs), None
+    return _view(part.output, inputs, unverified_index(part)), None
 
 
 def _build(inputs: ReportInputs) -> SectionData:

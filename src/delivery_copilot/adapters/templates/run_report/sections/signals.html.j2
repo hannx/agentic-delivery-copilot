@@ -8,7 +8,7 @@
 <thead><tr><th>Signal</th><th>Status</th><th>Level</th><th>Raised by</th><th>Description</th><th>Citations</th>{% if section.data.has_request %}<th>Responds to the request</th>{% endif %}</tr></thead>
 <tbody>
 {% for row in group.rows %}
-<tr><td><strong>{{ row.signal_id }}</strong></td><td class="status-{{ row.status }}">{{ row.status }}</td><td>{{ row.level }}</td><td>{{ row.raised_by }}</td><td>{{ row.description }}</td><td>{{ row.citations | join("; ") }}</td>{% if section.data.has_request %}<td>{% if row.responds %}Yes{% endif %}</td>{% endif %}</tr>
+<tr><td><strong>{{ row.signal_id }}</strong></td><td class="status-{{ row.status }}">{{ row.status }}</td><td>{{ row.level }}</td><td>{{ row.raised_by }}</td><td>{{ row.description }}{% if row.unverified is not none %} <span class="unverified">Unverified: {{ row.unverified }}</span>{% endif %}</td><td>{{ row.citations | join("; ") }}</td>{% if section.data.has_request %}<td>{% if row.responds %}Yes{% endif %}</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table>

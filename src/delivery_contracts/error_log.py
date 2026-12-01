@@ -16,7 +16,11 @@ from delivery_contracts.program_config import SimpleName
 
 
 class ErrorType(StrEnum):
-    """What went wrong: the AD-17 types, the agent guard types (Story 3.2) and a failed call."""
+    """What went wrong: AD-17's types, guard types, failed calls and person checks.
+
+    The AD-17 types, the agent guard types (Story 3.2), a failed agent call (Story 3.8) and
+    the verification gate's checks that a Claim names or evaluates no person (Story 3.9, G-1).
+    """
 
     WRONG_CITATION = "wrong_citation"
     WRONG_SPEAKER = "wrong_speaker"
@@ -31,6 +35,8 @@ class ErrorType(StrEnum):
     TURN_LIMIT_REACHED = "turn_limit_reached"
     BUDGET_EXHAUSTED = "budget_exhausted"
     AGENT_CALL_FAILED = "agent_call_failed"
+    PERSON_NAMED = "person_named"
+    PERSON_EVALUATED = "person_evaluated"
 
 
 class CaughtBy(StrEnum):

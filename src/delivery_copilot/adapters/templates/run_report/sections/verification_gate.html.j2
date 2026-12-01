@@ -1,0 +1,22 @@
+{% if section.data.rows %}
+<p class="notice">{{ section.data.support_text }}</p>
+{% for row in section.data.rows %}
+<h3>{{ row.label }}</h3>
+{% if row.note is not none %}
+<p class="incomplete-note">{{ row.note }}</p>
+{% else %}
+<p>Claims checked: {{ row.claims_checked }}. Revisions made: {{ row.revisions }}. Unverified Claims: {{ row.unverified | length }}.</p>
+{% if row.unverified %}
+<ul>
+{% for claim in row.unverified %}
+<li><code>{{ claim.location }}</code>: {{ claim.text }} <span class="unverified">Unverified: {{ claim.reason }}</span></li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="empty">{{ section.data.all_verified_text }}</p>
+{% endif %}
+{% endif %}
+{% endfor %}
+{% else %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}

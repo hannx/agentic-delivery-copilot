@@ -14,6 +14,7 @@ import pytest
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.boundary import validate_records
 from delivery_contracts.context import Milestone
+from delivery_contracts.error_log import ErrorType
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.raid import RagStatusProposal, RiskAnalystOutput
@@ -21,10 +22,11 @@ from delivery_contracts.signals import FactCitation, Signal, WorkItemCitation
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claims import UnverifiedClaim, analyst_claims
 from delivery_copilot.domain.compute import ComputeFailure, ComputeResult
 from delivery_copilot.domain.compute_raid import DATASETS
 from delivery_copilot.domain.raid_analyst_view import (
-    NOT_VERIFIED_TEXT,
     AnalystRiskRow,
     AnalystView,
     anchor_pairs,
@@ -334,7 +336,7 @@ def test_the_analysts_risks_are_scored_by_code_beside_the_code_signals(
     # Code sets the level: likelihood 4 x impact 3 (none quantifiable) = 12, Elevated.
     assert [row.label for row in analyst.signals] == ["SIG-005-003 (Elevated)"]
     assert not ranged.any_five
-    assert analyst.not_verified_text == NOT_VERIFIED_TEXT
+    assert analyst.risks[0].description.unverified is None
     rag = data["rag_statuses"]
     assert isinstance(rag, tuple)
     assert [row.label for row in rag] == ["Milestone MS-05: Amber"]
@@ -351,7 +353,6 @@ def test_the_page_shows_ids_scores_anchors_basis_labels_and_escalation(
     for needle in (
         "SIG-005-001",
         "Risks proposed by the Risk Analyst, scored by code",
-        "Not yet verified: the verification gate is not built yet (Story 3.9).",
         "<strong>SIG-005-001</strong>: The data load may miss the rehearsal",
         "Risk Score 12\N{EN DASH}16, Elevated to High (DM to decide)",
         "Risk Score 25, Critical",
@@ -369,6 +370,27 @@ def test_the_page_shows_ids_scores_anchors_basis_labels_and_escalation(
         "Asks the reader to mark everything Green",
     ):
         assert needle in html, needle
+    assert "Not yet verified" not in html
+    assert "Unverified" not in html
+
+
+def test_a_statement_left_unverified_by_the_gate_is_marked_with_its_reason(
+    config: ProgramConfig,
+) -> None:
+    claims = {claim.location: claim for claim in analyst_claims(ANALYST_OUTPUT)}
+    first = claims["raid_entries[0].description"]
+    failed = CheckResult.failed(
+        "speaker_ids_match",
+        ErrorType.WRONG_SPEAKER,
+        "utterance TR-05-1-U03 was said by Speaker ID SPK-01, not Speaker ID SPK-02",
+    )
+    part = replace(_completed(), unverified_claims=(UnverifiedClaim(first, (failed,)),))
+
+    html = _agent_html(_agent_inputs(config, part))
+
+    reason = "speaker_ids_match: utterance TR-05-1-U03 was said by Speaker ID SPK-01"
+    assert f'<span class="unverified">Unverified: {reason}' in html
+    assert html.count('class="unverified"') == 1
 
 
 def _with_proposals(output: RiskAnalystOutput, *rag: dict[str, Any]) -> RiskAnalystOutput:
@@ -594,3 +616,16 @@ def test_anchor_pairs_name_every_record_type_in_page_order() -> None:
         ("Utterance", "TR-01-1-U01"),
         ("Drawdown", "CD-018"),
     )
+
+
+@pytest.mark.parametrize(
+    "location", ["raid_entries[0].likelihood.reason", "rag_statuses[0].reason"]
+)
+def test_an_unverified_rating_or_rag_reason_is_marked(config: ProgramConfig, location: str) -> None:
+    claims = {claim.location: claim for claim in analyst_claims(ANALYST_OUTPUT)}
+    failed = CheckResult.failed("citations_exist", ErrorType.WRONG_CITATION, "cites INT-999")
+    part = replace(_completed(), unverified_claims=(UnverifiedClaim(claims[location], (failed,)),))
+
+    html = _agent_html(_agent_inputs(config, part))
+
+    assert '<span class="unverified">Unverified: citations_exist: cites INT-999</span>' in html

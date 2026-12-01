@@ -30,8 +30,10 @@ from delivery_copilot.domain.number_checks import (
     analyst_prose,
     fact_ids_known,
     no_literal_numbers,
+    quoted_spans,
     record_ids,
     split_fact_tokens,
+    without_quotes,
 )
 from delivery_copilot.domain.runs import WeekSnapshot
 
@@ -314,3 +316,16 @@ def test_split_fact_tokens_gives_text_and_fact_parts_in_order() -> None:
     )
     assert split_fact_tokens("plain") == ("plain",)
     assert FACT_TOKEN.findall(f"[[fact:{MARGIN}]]") == [MARGIN]
+
+
+def test_quoted_spans_are_the_text_inside_straight_or_curly_double_quotes() -> None:
+    text = (
+        'He said "we are stuck" and \N{LEFT DOUBLE QUOTATION MARK}on Wednesday'
+        '\N{RIGHT DOUBLE QUOTATION MARK}; "" is empty'
+    )
+    assert quoted_spans(text) == ("we are stuck", "on Wednesday", "")
+    assert quoted_spans("no quote here") == ()
+
+
+def test_without_quotes_removes_each_quoted_span_where_it_is() -> None:
+    assert without_quotes('a "b c" b c "" d') == "a   b c   d"

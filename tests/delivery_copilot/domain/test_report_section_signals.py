@@ -173,3 +173,20 @@ def test_a_run_without_signals_says_so(config: ProgramConfig) -> None:
     data = SECTION.build(inputs)
     assert data["groups"] == ()
     assert data["empty_text"] == EMPTY_TEXT
+
+
+def test_a_signal_resting_on_an_unverified_statement_is_marked_with_the_reason(
+    config: ProgramConfig,
+) -> None:
+    reason = "speaker_ids_match: utterance TR-05-1-U02 was said by Speaker ID SPK-02"
+    signals = replace(RUN_SIGNALS, unverified_signal_ids={"SIG-005-001": reason})
+    inputs = replace(_inputs(config), run_signals=signals)
+
+    groups = SECTION.build(inputs)["groups"]
+    assert isinstance(groups, tuple)
+    assert [row.unverified for group in groups for row in group.rows] == [reason, None]
+    html = HtmlRunReportRenderer().render_run_report(build_run_report(inputs, (SECTION,)))
+    assert (
+        f'<td>A quick extra screen <span class="unverified">Unverified: {reason}</span></td>'
+    ) in html
+    assert html.count('class="unverified"') == 1

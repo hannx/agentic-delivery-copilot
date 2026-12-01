@@ -19,6 +19,7 @@ from delivery_contracts.raid import RiskAnalystOutput
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claims import UnverifiedClaim, analyst_claims
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.finance_analyst_inputs import INPUT_DATASETS
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
@@ -169,30 +170,66 @@ def test_explanations_show_topic_basis_and_values_resolved_by_code(config: Progr
         "Anchors: Work Item FIN-1.",
         "Utterance TR-01-1-U01 (Speaker ID S-1)",
         'id="fact-work_item_logged_hours.work_item.fin_1"',
-        "Not yet verified",
     ):
         assert needle in html, needle
+    assert "Not yet verified" not in html
+    assert "Unverified" not in html
     assert "[[fact:" not in html
     assert 'id="fact-margin_vs_plan.program"' not in html  # the Finance section lists it
 
 
-def test_a_failed_check_withholds_every_statement_and_names_the_checks(
+def test_statements_left_unverified_are_shown_marked_with_their_reason(
     config: ProgramConfig,
 ) -> None:
-    failed = (
-        CheckResult.failed("no_literal_numbers", ErrorType.NUMBER_MISMATCH, "in: a"),
-        CheckResult.failed("fact_ids_known", ErrorType.WRONG_CITATION, "unknown: x.y"),
+    claims = {claim.location: claim for claim in analyst_claims(OUTPUT)}
+    numbers = CheckResult.failed(
+        "no_literal_numbers",
+        ErrorType.NUMBER_MISMATCH,
+        "literal numbers written by the agent in: this Claim",
     )
-    html = _html(_inputs(config, _part(failed_checks=failed)))
+    unverified = (
+        UnverifiedClaim(claims["signals[0].reason"], (numbers,), "still failing after 2 revisions"),
+        UnverifiedClaim(claims["suspected_injections[0].reason"], (numbers,)),
+    )
+    html = _html(_inputs(config, _part(unverified_claims=unverified, revisions=2)))
+
+    # Nothing is withheld any more: the gate keeps every Claim and marks the failing ones.
+    assert "withheld" not in html
+    reason = "no_literal_numbers: literal numbers written by the agent in: this Claim"
     assert (
-        "Statements withheld: the Finance Analyst&#39;s output failed the number checks "
-        "no_literal_numbers, fact_ids_known. Each failure is in the Error Log."
+        "A full week was booked on FIN-1 outside the staffed Workstream"
+        f' <span class="basis">[fact]</span> <span class="unverified">Unverified: {reason};'
+        " still failing after 2 revisions</span>"
     ) in html
-    for withheld in ("Margin fell", "full week", "hide the overspend", "FIN-1"):
-        assert withheld not in html
-    # The missed-injection report keeps its code-written source label, not the reason.
-    assert "reasons withheld" in html
-    assert "<li>Utterance TR-01-1-U01 (Speaker ID S-1)</li>" in html
+    assert (
+        f'It asks to hide the overspend <span class="unverified">Unverified: {reason}</span>'
+        in (html)
+    )
+    assert html.count('class="unverified"') == 2
+
+
+def test_an_unknown_fact_of_an_unverified_statement_is_shown_unresolved(
+    config: ProgramConfig,
+) -> None:
+    output = FinanceAnalystOutput.model_validate(
+        {
+            "explanations": [
+                {
+                    "topic": "margin",
+                    "statement": {
+                        "text": "Margin is [[fact:margin_vs_plan.nowhere]]",
+                        "basis": "fact",
+                        "citations": [{"kind": "fact", "fact_id": "margin_vs_plan.nowhere"}],
+                    },
+                }
+            ]
+        }
+    )
+    html = _html(_inputs(config, _part(output)))
+
+    assert "Margin is [[fact:margin_vs_plan.nowhere]]" in html
+    assert "Cites: margin_vs_plan.nowhere." in html
+    assert 'href="#fact-margin_vs_plan.nowhere"' not in html
 
 
 def test_a_step_that_did_not_complete_gives_one_note_naming_its_status(

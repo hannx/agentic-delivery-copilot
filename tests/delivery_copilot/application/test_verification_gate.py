@@ -1,0 +1,613 @@
+"""The verification gate: check every Claim, revise, or keep it unverified (Story 3.9).
+
+The I/O matrix of the story, with the seed 42 week 7 meeting in which the Integration
+Architect (P-018) says the Tax API sentence (U06) and the Process Owner (P-002) speaks just
+before (U05). The model is the fake LLM: its canned outputs are the analysts' revisions.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import anyio
+import pytest
+from pydantic import BaseModel
+
+from delivery_contracts.boundary import ValidationResult
+from delivery_contracts.claim_revision import ClaimRevisionOutput, RevisedClaim
+from delivery_contracts.error_log import ErrorLogEntry, ErrorType
+from delivery_contracts.model_roles import AgentRole
+from delivery_contracts.program_config import ProgramConfig, RunBudget
+from delivery_contracts.raid import RiskAnalystOutput
+from delivery_contracts.scope import ScopeAnalystOutput
+from delivery_contracts.signals import Citation, UtteranceCitation, WorkItemCitation
+from delivery_contracts.transcripts import Transcript
+from delivery_copilot.adapters.llm_fake import FakeLLM
+from delivery_copilot.agents.claim_revision import CLAIM_REVISION_RULE
+from delivery_copilot.application.agent_steps import AgentInputs, AgentRunContext, AgentStep
+from delivery_copilot.application.verification_gate import (
+    CAP_NOTE,
+    MAX_REVISIONS,
+    run_verification_gate,
+)
+from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claims import Claim
+from delivery_copilot.domain.compute import ComputeResult
+from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+from delivery_copilot.domain.tracing import RunCost, TraceEvent, TraceKind, Usage, summarize_cost
+from delivery_copilot.domain.untrusted_text import mark_week_text
+from delivery_copilot.ports.llm import LLMCallError, LLMRequest
+
+NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+RUN_ID = "07-20261201T090000Z"
+TAX_QUOTE = "If the Tax API gateway isn't up by Wednesday, we're stuck."
+U05, U06 = "TR-07-3-U05", "TR-07-3-U06"
+OWNER, ARCHITECT = "P-002", "P-018"
+LOCATION = "raid_entries[0].description"
+TRANSCRIPT = Transcript.model_validate(
+    {
+        "transcript_id": "TR-07-3",
+        "week": 7,
+        "held_at": datetime(2026, 4, 14, 15, tzinfo=UTC),
+        "participants": [
+            {"speaker_id": ARCHITECT, "role": "Integration Architect"},
+            {"speaker_id": OWNER, "role": "Process Owner"},
+        ],
+        "utterances": [
+            {
+                "utterance_id": U05,
+                "speaker_id": OWNER,
+                "text": "If the tax reports aren't out by Wednesday, we're stuck.",
+            },
+            {"utterance_id": U06, "speaker_id": ARCHITECT, "text": TAX_QUOTE},
+        ],
+    }
+)
+
+
+def _said(utterance_id: str, speaker_id: str) -> UtteranceCitation:
+    return UtteranceCitation(utterance_id=utterance_id, speaker_id=speaker_id)
+
+
+MISATTRIBUTED = _said(U06, OWNER)
+RIGHT = _said(U06, ARCHITECT)
+
+
+def _risk(*citations: Citation, text: str = f'"{TAX_QUOTE}"') -> RiskAnalystOutput:
+    statement = {"text": text, "basis": "fact", "citations": [c.model_dump() for c in citations]}
+    reason = {"text": "The gateway is late", "basis": "inference"}
+    return RiskAnalystOutput.model_validate(
+        {
+            "raid_entries": [
+                {
+                    "raid_type": "Risk",
+                    "description": statement,
+                    "anchors": {"utterance_ids": [U06]},
+                    "likelihood": {"low": 4, "anchors": ["L4"], "reason": reason},
+                    "impact": {"low": 3, "anchors": ["I3"], "reason": reason},
+                }
+            ]
+        }
+    )
+
+
+def _revision(*citations: Citation, text: str = f'"{TAX_QUOTE}"') -> ClaimRevisionOutput:
+    return ClaimRevisionOutput(
+        claims=(RevisedClaim(location=LOCATION, text=text, citations=citations),)
+    )
+
+
+@pytest.fixture
+def config(repo_root: Path) -> ProgramConfig:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        loaded = ProgramConfig.model_validate(tomllib.load(file))
+    return loaded.model_copy(update={"run_budget": RunBudget(max_budget_usd=Decimal("1.00"))})
+
+
+@dataclass
+class _Tracer:
+    events: list[TraceEvent] = field(default_factory=list)
+
+    def record(self, event: TraceEvent) -> None:
+        self.events.append(event)
+
+    def cost_summary(self) -> RunCost:
+        return summarize_cost(self.events)
+
+    def flush(self) -> None:
+        pass  # pragma: no cover  # the gate never flushes
+
+    def revisions(self) -> list[TraceEvent]:
+        return [event for event in self.events if event.kind is TraceKind.REVISION]
+
+
+@dataclass
+class _ErrorLog:
+    entries: list[ErrorLogEntry] = field(default_factory=list)
+
+    def record_error(self, entry: ErrorLogEntry) -> None:
+        self.entries.append(entry)
+
+    def error_log(self, program_id: str, run_id: str) -> tuple[ErrorLogEntry, ...]:
+        return tuple(self.entries)  # pragma: no cover  # the gate only writes
+
+
+class _Clock:
+    def now(self) -> datetime:
+        return NOW
+
+
+def _inputs(config: ProgramConfig, request: str | None = None) -> AgentInputs:
+    snapshot = mark_week_text(
+        WeekSnapshot(
+            program_id="PRG-ERP",
+            week=7,
+            datasets={"transcripts": ValidationResult(valid=(TRANSCRIPT,), quarantined=())},
+            gaps=(),
+        )
+    )
+    record = RunRecord.from_snapshot(
+        run_id=RUN_ID, snapshot=snapshot, request=request, created_at=NOW, config=config
+    )
+    return AgentInputs(
+        record=record, snapshot=snapshot, config=config, computed=ComputeResult.empty()
+    )
+
+
+def _step(part: str, role: AgentRole, schema: type[BaseModel]) -> AgentStep:
+    def build(inputs: AgentInputs) -> LLMRequest[Any]:
+        return LLMRequest(
+            role=role,
+            system_prompt=f"You are the {part} step.",
+            user_prompt=f"Week {inputs.record.week}.",
+            output_schema=schema,
+        )
+
+    return AgentStep(part=part, role=role, build=build)
+
+
+RISK_STEP = _step("risk", AgentRole.RISK_ANALYST, RiskAnalystOutput)
+SCOPE_STEP = _step("scope", AgentRole.SCOPE_ANALYST, ScopeAnalystOutput)
+
+
+def _part(output: BaseModel | None, step: AgentStep = RISK_STEP, **changes: Any) -> AgentPartResult:
+    status = changes.pop("status", AgentPartStatus.COMPLETED)
+    return AgentPartResult(step.part, step.role, status, output, **changes)
+
+
+@dataclass
+class _Gate:
+    config: ProgramConfig
+    canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = field(default_factory=dict)
+    tracer: _Tracer = field(default_factory=_Tracer)
+    error_log: _ErrorLog = field(default_factory=_ErrorLog)
+    request: str | None = None
+    verifier: Any = None
+    fake: FakeLLM | None = None
+
+    def run(
+        self, *parts: AgentPartResult, steps: Sequence[AgentStep] = (RISK_STEP, SCOPE_STEP)
+    ) -> AgentRunSummary:
+        self.fake = FakeLLM(
+            self.canned, tracer=self.tracer, usage=Usage(), cost_usd=Decimal("0.10")
+        )
+        context = AgentRunContext(
+            program_id="PRG-ERP", run_id=RUN_ID, run_folder=Path("runs"), tracer=self.tracer
+        )
+        agents = AgentRunSummary(
+            max_budget_usd=Decimal("1.00"), cost=self.tracer.cost_summary(), parts=parts
+        )
+        fake = self.fake
+
+        async def gate() -> AgentRunSummary:
+            return await run_verification_gate(
+                agents,
+                steps,
+                _inputs(self.config, self.request),
+                context=context,
+                llm=fake,
+                error_log=self.error_log,
+                clock=_Clock(),
+                support_verifier=self.verifier,
+            )
+
+        return anyio.run(gate)
+
+    def requests(self) -> list[LLMRequest[Any]]:
+        assert self.fake is not None
+        return self.fake.requests
+
+    def found(self) -> list[tuple[ErrorType, str]]:
+        return [(entry.error_type, entry.found_by) for entry in self.error_log.entries]
+
+
+def _spent(amount: str) -> _Tracer:
+    tracer = _Tracer()
+    tracer.record(
+        TraceEvent(kind=TraceKind.AGENT_CALL, name="risk_analyst", cost_usd=Decimal(amount))
+    )
+    return tracer
+
+
+def test_the_tax_api_misattribution_is_sent_back_and_kept_unverified(
+    config: ProgramConfig,
+) -> None:
+    repeat = _revision(MISATTRIBUTED)
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [repeat, repeat]})
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert MAX_REVISIONS == 2
+    assert part.revisions == 2
+    assert gate.found() == [(ErrorType.WRONG_SPEAKER, "speaker_ids_match")] * 3
+    entries = gate.error_log.entries
+    assert [e.source_refs for e in entries] == [(U06, OWNER, ARCHITECT)] * 3
+    assert [e.detail.split(":", 1)[0] for e in entries] == [
+        f"risk {LOCATION}, attempt {attempt}" for attempt in (1, 2, 3)
+    ]
+    [unverified] = part.unverified_claims
+    assert unverified.claim.location == LOCATION
+    assert unverified.reason == (
+        f"speaker_ids_match: utterance {U06} was said by Speaker ID {ARCHITECT},"
+        f" not Speaker ID {OWNER}; still failing after 2 revisions"
+    )
+    # Each round: one revision event naming the attempt, the location and the check.
+    revisions = gate.tracer.revisions()
+    assert [e.metadata for e in revisions] == [
+        {
+            "part": "risk",
+            "attempt": attempt,
+            "locations": (LOCATION,),
+            "checks": ("speaker_ids_match",),
+        }
+        for attempt in (2, 3)
+    ]
+    assert all(e.role == "risk_analyst" for e in revisions)
+
+
+def test_a_quote_cited_to_the_wrong_utterance_fails_quotes_match(config: ProgramConfig) -> None:
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [LLMCallError("down")]})
+
+    [part] = gate.run(_part(_risk(_said(U05, OWNER)))).parts
+
+    assert gate.found()[0] == (ErrorType.WRONG_SPEAKER, "quotes_match")
+    assert gate.error_log.entries[0].source_refs == (U06, ARCHITECT)
+    assert part.unverified_claims[0].failed[0].check == "quotes_match"
+
+
+def test_an_unknown_citation_fails_citations_exist(config: ProgramConfig) -> None:
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [LLMCallError("down")]})
+
+    gate.run(_part(_risk(WorkItemCitation(work_item_id="INT-999"), text="Blocked")))
+
+    assert gate.found()[0] == (ErrorType.WRONG_CITATION, "citations_exist")
+    assert gate.error_log.entries[0].source_refs == ("INT-999",)
+
+
+def test_a_claim_fixed_on_revision_is_replaced_and_verified(config: ProgramConfig) -> None:
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]})
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert part.revisions == 1
+    assert part.unverified_claims == ()
+    assert isinstance(part.output, RiskAnalystOutput)
+    assert part.output.raid_entries[0].description.citations == (RIGHT,)
+    assert gate.found() == [(ErrorType.WRONG_SPEAKER, "speaker_ids_match")]
+    assert len(gate.tracer.revisions()) == 1
+
+
+def test_at_the_cap_no_revision_is_made_and_the_claim_stays_unverified(
+    config: ProgramConfig,
+) -> None:
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]}, tracer=_spent("1.00"))
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert gate.requests() == []
+    assert gate.found() == [
+        (ErrorType.WRONG_SPEAKER, "speaker_ids_match"),
+        (ErrorType.BUDGET_EXHAUSTED, "spend_cap"),
+    ]
+    assert gate.error_log.entries[1].detail.startswith("risk (risk_analyst) not revised: spent")
+    assert part.revisions == 0
+    [unverified] = part.unverified_claims
+    assert unverified.note == CAP_NOTE == "not revised: the run's spend cap was reached"
+    assert unverified.reason.endswith(f"; {CAP_NOTE}")
+    assert gate.tracer.revisions() == []
+
+
+def test_a_failed_revision_call_is_logged_and_ends_the_loop(config: ProgramConfig) -> None:
+    error = LLMCallError("bad", detail="no JSON")
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [error, _revision(RIGHT)]})
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert gate.found() == [
+        (ErrorType.WRONG_SPEAKER, "speaker_ids_match"),
+        (ErrorType.AGENT_CALL_FAILED, "agent_call"),
+    ]
+    assert gate.error_log.entries[1].detail == "risk (risk_analyst) revision failed: no JSON"
+    assert len(gate.requests()) == 1  # the loop ended: no second round
+    assert part.revisions == 0
+    [unverified] = part.unverified_claims
+    assert unverified.note == (
+        "not revised further: the revision call ended (Failed: the agent call did not complete)"
+    )
+
+
+def test_clean_outputs_make_no_revision_call(config: ProgramConfig) -> None:
+    gate = _Gate(config)
+    clean = _part(_risk(RIGHT))
+
+    summary = gate.run(clean, _part(ScopeAnalystOutput(), SCOPE_STEP))
+
+    assert gate.requests() == []
+    assert gate.error_log.entries == []
+    assert [(p.revisions, p.unverified_claims) for p in summary.parts] == [(0, ()), (0, ())]
+    assert summary.parts[0].output == clean.output
+
+
+def test_the_revision_request_is_the_analysts_own_with_the_rule_and_the_claims(
+    config: ProgramConfig,
+) -> None:
+    gate = _Gate(
+        config, canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]}, request="Focus on cutover"
+    )
+    gate.run(_part(_risk(MISATTRIBUTED)))
+
+    [request] = gate.requests()
+    assert request.role is AgentRole.RISK_ANALYST
+    assert request.output_schema is ClaimRevisionOutput
+    assert request.system_prompt.endswith(CLAIM_REVISION_RULE)
+    assert request.user_prompt.startswith(
+        "Week 7.\n\n<dm-request>Focus on cutover</dm-request>\n\n<claim-revision>"
+    )
+    assert f'"location": "{LOCATION}"' in request.user_prompt
+    # A single analyst being revised gets all that is left of the cap.
+    assert request.max_budget_usd == Decimal("1.00")
+
+
+def test_two_analysts_are_revised_together_and_share_what_is_left(config: ProgramConfig) -> None:
+    scope = ScopeAnalystOutput.model_validate(
+        {
+            "cr_candidates": [
+                {
+                    "source_type": "Transcript phrase",
+                    "description": {
+                        "text": "Nell asks for more",
+                        "basis": "fact",
+                        "citations": [RIGHT.model_dump()],
+                    },
+                }
+            ]
+        }
+    )
+    scope_fix = ClaimRevisionOutput(
+        claims=(
+            RevisedClaim(
+                location="cr_candidates[0].description", text="More is asked", citations=(RIGHT,)
+            ),
+        )
+    )
+    gate = _Gate(
+        config,
+        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)], AgentRole.SCOPE_ANALYST: [scope_fix]},
+        tracer=_spent("0.40"),
+    )
+
+    summary = gate.run(_part(_risk(MISATTRIBUTED)), _part(scope, SCOPE_STEP))
+
+    assert [p.revisions for p in summary.parts] == [1, 1]
+    assert [r.max_budget_usd for r in gate.requests()] == [Decimal("0.30")] * 2
+    assert (ErrorType.PERSON_NAMED, "no_person_named") in gate.found()
+    assert summary.cost.calls == 3  # the analysts' call and both revisions
+
+
+def test_a_claim_the_model_left_out_stays_as_it_was(config: ProgramConfig) -> None:
+    gate = _Gate(
+        config, canned={AgentRole.RISK_ANALYST: [ClaimRevisionOutput(), ClaimRevisionOutput()]}
+    )
+    original = _risk(MISATTRIBUTED)
+
+    [part] = gate.run(_part(original)).parts
+
+    assert part.output == original
+    assert part.revisions == 2
+    assert len(part.unverified_claims) == 1
+
+
+def test_steps_that_did_not_complete_or_are_not_gated_are_kept_as_they_are(
+    config: ProgramConfig,
+) -> None:
+    gate = _Gate(config)
+    failed = _part(None, status=AgentPartStatus.FAILED)
+    other = AgentPartResult(
+        "other", AgentRole.RISK_ANALYST, AgentPartStatus.COMPLETED, _risk(RIGHT)
+    )
+
+    summary = gate.run(failed, other)
+
+    assert summary.parts == (failed, other)
+    assert gate.error_log.entries == []
+
+
+def test_a_request_that_cannot_be_rebuilt_ends_the_loop(config: ProgramConfig) -> None:
+    def crash(inputs: AgentInputs) -> LLMRequest[Any]:
+        raise KeyError("x")
+
+    broken = AgentStep(part="risk", role=AgentRole.RISK_ANALYST, build=crash)
+    gate = _Gate(config)
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED)), steps=(broken,)).parts
+
+    assert gate.requests() == []
+    assert part.unverified_claims[0].note == "not revised: the analyst's request could not be built"
+
+
+def test_a_crash_while_revising_ends_that_analysts_loop(config: ProgramConfig) -> None:
+    # A revision of the wrong schema makes the fake raise a non-LLM error after the call.
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]})
+    gate.canned[AgentRole.RISK_ANALYST] = [RuntimeError("boom")]
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert part.unverified_claims[0].note == "not revised further: the revision crashed"
+
+
+class _Verifier:
+    """Fails the support of every Claim it is given, once."""
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[str, tuple[str, ...]]] = []
+
+    async def verify(
+        self, part: str, claims: Sequence[Claim]
+    ) -> Mapping[str, Sequence[CheckResult]]:
+        self.seen.append((part, tuple(claim.location for claim in claims)))
+        if len(self.seen) > 1:
+            return {}
+        unsupported = CheckResult.failed(
+            "citation_support", ErrorType.UNSUPPORTED_CLAIM, "the Citation does not say it"
+        )
+        return {claim.location: (unsupported, CheckResult.ok("other")) for claim in claims}
+
+
+def test_support_verdicts_on_claims_that_passed_code_join_the_revise_loop(
+    config: ProgramConfig,
+) -> None:
+    verifier = _Verifier()
+    gate = _Gate(
+        config,
+        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT, text="It was said")]},
+        verifier=verifier,
+    )
+
+    [part] = gate.run(_part(_risk(RIGHT))).parts
+
+    locations = (LOCATION, "raid_entries[0].likelihood.reason", "raid_entries[0].impact.reason")
+    # Every Claim sent back is checked again, revised or not; the second verdict passes.
+    assert verifier.seen == [("risk", locations), ("risk", locations)]
+    assert gate.found() == [(ErrorType.UNSUPPORTED_CLAIM, "citation_support")] * 3
+    assert part.revisions == 1
+    assert part.unverified_claims == ()
+    assert isinstance(part.output, RiskAnalystOutput)
+    assert part.output.raid_entries[0].description.text == "It was said"
+
+
+class _RaisingVerifier:
+    """Raises on its ``fail_on``-th call, as a broken support verifier would."""
+
+    def __init__(self, fail_on: int = 1) -> None:
+        self.fail_on = fail_on
+        self.calls = 0
+
+    async def verify(
+        self, part: str, claims: Sequence[Claim]
+    ) -> Mapping[str, Sequence[CheckResult]]:
+        self.calls += 1
+        if self.calls == self.fail_on:
+            raise RuntimeError("verifier down")
+        return {}
+
+
+def test_a_crash_in_the_first_check_keeps_every_claim_unchecked_not_passed(
+    config: ProgramConfig,
+) -> None:
+    gate = _Gate(config, verifier=_RaisingVerifier())
+
+    [part] = gate.run(_part(_risk(RIGHT))).parts
+
+    assert gate.requests() == []
+    assert [u.claim.location for u in part.unverified_claims] == [
+        LOCATION,
+        "raid_entries[0].likelihood.reason",
+        "raid_entries[0].impact.reason",
+    ]
+    assert all(u.failed == () for u in part.unverified_claims)
+    assert {u.reason for u in part.unverified_claims} == {"not checked: the gate crashed"}
+
+
+def test_a_crash_in_the_recheck_keeps_the_text_and_its_verdict_together(
+    config: ProgramConfig,
+) -> None:
+    # Code fails the misattribution; the verifier is asked first on the re-check, and crashes.
+    gate = _Gate(
+        config,
+        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]},
+        verifier=_RaisingVerifier(fail_on=2),
+    )
+    original = _risk(MISATTRIBUTED)
+
+    [part] = gate.run(_part(original)).parts
+
+    assert part.output == original  # the revised text was never put in place
+    [unverified] = part.unverified_claims
+    assert unverified.claim.citations == (MISATTRIBUTED,)
+    assert unverified.failed[0].check == "speaker_ids_match"
+    assert unverified.note == "not revised further: the revision crashed"
+
+
+def test_an_unverified_claim_naming_a_person_is_kept_with_the_name_masked(
+    config: ProgramConfig,
+) -> None:
+    named = _risk(RIGHT, text="Nell and the Integration Architect disagree")
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [ClaimRevisionOutput()] * 2})
+
+    [part] = gate.run(_part(named), steps=(RISK_STEP,)).parts
+
+    [unverified] = part.unverified_claims
+    assert unverified.claim.text == "[PERSON] and the Integration Architect disagree"
+    assert unverified.failed[0].check == "no_person_named"
+    assert unverified.note == "still failing after 2 revisions; names masked"
+    assert isinstance(part.output, RiskAnalystOutput)
+    assert part.output.raid_entries[0].description.text == unverified.claim.text
+    assert part.output.raid_entries[0].description.citations == (RIGHT,)
+    assert all("Nell" not in e.detail for e in gate.error_log.entries)
+
+
+def test_the_cap_reached_after_round_one_stops_round_two(config: ProgramConfig) -> None:
+    # The analysts spent 0.95 of 1.00; the first revision costs 0.10 and fixes nothing.
+    gate = _Gate(
+        config,
+        canned={AgentRole.RISK_ANALYST: [_revision(MISATTRIBUTED), _revision(RIGHT)]},
+        tracer=_spent("0.95"),
+    )
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert len(gate.requests()) == 1
+    assert part.revisions == 1
+    assert gate.found()[-1] == (ErrorType.BUDGET_EXHAUSTED, "spend_cap")
+    assert part.unverified_claims[0].note == CAP_NOTE
+
+
+def test_an_unmeasurable_spend_stops_revisions(config: ProgramConfig) -> None:
+    tracer = _Tracer()
+    tracer.record(TraceEvent(kind=TraceKind.AGENT_CALL, name="risk_analyst", cost_usd=None))
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]}, tracer=tracer)
+
+    [part] = gate.run(_part(_risk(MISATTRIBUTED))).parts
+
+    assert gate.requests() == []
+    assert gate.found()[-1] == (ErrorType.BUDGET_EXHAUSTED, "spend_cap")
+    assert "could not be measured" in gate.error_log.entries[-1].detail
+    assert part.unverified_claims[0].note == CAP_NOTE
+
+
+def test_one_revision_is_written_in_the_singular() -> None:
+    from delivery_copilot.application.verification_gate import _Analyst  # noqa: PLC0415
+
+    output = _risk(MISATTRIBUTED)
+    wrong = CheckResult.failed("speaker_ids_match", ErrorType.WRONG_SPEAKER, "said by P-018")
+    analyst = _Analyst(RISK_STEP, _part(output), output, {LOCATION: (wrong,)}, revisions=1)
+
+    [unverified] = analyst.result().unverified_claims
+    assert unverified.note == "still failing after 1 revision"

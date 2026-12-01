@@ -6,10 +6,10 @@ fact's value in its place (:func:`split_fact_tokens`). Its prose is collected by
 
 - :func:`no_literal_numbers`: after fact tokens and the record IDs of the run (``known_ids``,
   from :func:`record_ids`; a token only shaped like one, such as ``EUR-1200``, stays) are
-  removed, no digit may remain. Text inside double quotes (verbatim quotes, checked word for
-  word by Story 3.9) and the RAID rating anchor IDs ``L1``-``L5`` and ``I1``-``I5`` are also
-  removed unless the caller turns that off (``allow_quotes``, ``allow_anchor_ids``); the
-  Finance Analyst turns both off.
+  removed, no digit may remain. Text inside double quotes (verbatim quotes, found by
+  :func:`quoted_spans` and checked word for word by the verification gate) and the RAID
+  rating anchor IDs ``L1``-``L5`` and ``I1``-``I5`` are also removed unless the caller turns
+  that off (``allow_quotes``, ``allow_anchor_ids``); the Finance Analyst turns both off.
 - :func:`fact_ids_known`: every fact token is well formed, and every token and
   ``FactCitation`` names a fact in the run's Fact Registry.
 
@@ -76,6 +76,16 @@ class FactRef:
     """A fact token in prose: the page shows the fact's value here."""
 
     fact_id: str
+
+
+def quoted_spans(text: str) -> tuple[str, ...]:
+    """Return the text inside each straight or curly double-quoted span of ``text``, in order."""
+    return tuple(match.group(0)[1:-1] for match in _QUOTED.finditer(text))
+
+
+def without_quotes(text: str) -> str:
+    """Return ``text`` with each double-quoted span, quotes included, replaced by a space."""
+    return _QUOTED.sub(" ", text)
 
 
 def split_fact_tokens(text: str) -> tuple[str | FactRef, ...]:

@@ -5,8 +5,9 @@ as scored by code and numbered in the run's merge (:func:`run_signals_of`) is sh
 Risks with their Risk ID (the ID of the Signal it merged into, or its own), Risk Score (or
 range, with "DM to decide"), anchors, impact from the data against the analyst's, evidence
 strength, basis labels and Escalation; Issues; the analyst's Signals; and source text it
-suspects of being an injection. When the step did not complete, one note names its status
-and the code Signals stand alone.
+suspects of being an injection. A statement the verification gate left unverified carries
+its reason (Story 3.9). When the step did not complete, one note names its status and the
+code Signals stand alone.
 
 RAG Statuses are gated by code (:func:`gate_rag_statuses`): a proposal whose data is missing
 or not computed is shown as "Cannot assess" naming the gap; without a completed Risk
@@ -26,6 +27,7 @@ from delivery_contracts.context import Milestone
 from delivery_contracts.raid import RaidEntryProposal, RiskAnalystOutput
 from delivery_contracts.signals import UtteranceCitation, WorkItemCitation
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
+from delivery_copilot.domain.claims import ClaimIndex, unverified_index
 from delivery_copilot.domain.compute_raid import measured_text
 from delivery_copilot.domain.rag_gate import GatedRag, gate_rag_statuses
 from delivery_copilot.domain.raid_assessment import (
@@ -44,17 +46,20 @@ from delivery_copilot.domain.run_signals import run_signals_of
 ANALYST_NOTE_PREFIX: Final = "Risk Analyst: "
 ANALYST_NOTE_SUFFIX: Final = ". Only the Signals found by code are shown."
 NO_RISK_TEXT: Final = "The Risk Analyst proposed no Risk this week."
-NOT_VERIFIED_TEXT: Final = "Not yet verified: the verification gate is not built yet (Story 3.9)."
 NO_OUTPUT_STATUS: Final = "output missing or not a Risk Analyst output"
 """The status named when a completed step left no Risk Analyst output."""
 
 
 @dataclass(frozen=True)
 class StatementView:
-    """A statement and its basis label; None for text that is not a Statement."""
+    """A statement, its basis label (None for text that is not a Statement) and verdict.
+
+    ``unverified`` is why the verification gate left it unverified; None when it passed.
+    """
 
     text: str
     basis: str | None
+    unverified: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,7 +127,6 @@ class AnalystView:
     signals: tuple[AnalystItemRow, ...]
     suspected_injections: tuple[AnalystItemRow, ...]
     no_risk_text: str = NO_RISK_TEXT
-    not_verified_text: str = NOT_VERIFIED_TEXT
 
 
 def anchor_pairs(anchors: SignalAnchors) -> tuple[tuple[str, str], ...]:
@@ -139,8 +143,11 @@ def anchor_pairs(anchors: SignalAnchors) -> tuple[tuple[str, str], ...]:
     return tuple((label, record_id) for label, ids in groups for record_id in ids)
 
 
-def _statement(statement: Statement) -> StatementView:
-    return StatementView(text=statement.text, basis=statement.basis.value)
+def statement_view(statement: Statement, index: ClaimIndex) -> StatementView:
+    """Return ``statement`` as shown, with its unverified reason from ``index``, if any."""
+    return StatementView(
+        text=statement.text, basis=statement.basis.value, unverified=index.statement(statement)
+    )
 
 
 def _range_text(rating: RatingRange) -> str:
@@ -149,7 +156,7 @@ def _range_text(rating: RatingRange) -> str:
     )
 
 
-def _rating(entry: RaidEntryProposal, which: str) -> RatingView:
+def _rating(entry: RaidEntryProposal, which: str, index: ClaimIndex) -> RatingView:
     rating = entry.likelihood if which == "likelihood" else entry.impact
     if rating is None:  # pragma: no cover - a Risk always has both ratings (contract)
         msg = f"a Risk needs a {which}"
@@ -157,7 +164,7 @@ def _rating(entry: RaidEntryProposal, which: str) -> RatingView:
     return RatingView(
         value=_range_text(RatingRange(rating.low, rating.top)),
         anchors=tuple(anchor_label(anchor) for anchor in rating.anchors),
-        reason=_statement(rating.reason),
+        reason=statement_view(rating.reason, index),
         settling_evidence=rating.settling_evidence,
     )
 
@@ -181,13 +188,13 @@ def _impact_note(impact: ImpactComparison) -> str | None:
     return f"The {computed} is used; the analyst's impact {analyst} is not."
 
 
-def _risk_row(risk: AssessedRisk) -> AnalystRiskRow:
+def _risk_row(risk: AssessedRisk, index: ClaimIndex) -> AnalystRiskRow:
     return AnalystRiskRow(
         risk_id=risk.risk_id,
-        description=_statement(risk.entry.description),
+        description=statement_view(risk.entry.description, index),
         anchors=anchor_pairs(risk.entry.anchors),
-        likelihood=_rating(risk.entry, "likelihood"),
-        impact=_rating(risk.entry, "impact"),
+        likelihood=_rating(risk.entry, "likelihood", index),
+        impact=_rating(risk.entry, "impact", index),
         impact_used=_range_text(risk.impact.effective),
         impact_note=_impact_note(risk.impact),
         score=score_text(risk.rating),
@@ -199,9 +206,11 @@ def _risk_row(risk: AssessedRisk) -> AnalystRiskRow:
     )
 
 
-def _item(label: str, statement: Statement, anchors: SignalAnchors | None) -> AnalystItemRow:
+def _item(
+    label: str, statement: Statement, anchors: SignalAnchors | None, index: ClaimIndex
+) -> AnalystItemRow:
     pairs = () if anchors is None else anchor_pairs(anchors)
-    return AnalystItemRow(label=label, statement=_statement(statement), anchors=pairs)
+    return AnalystItemRow(label=label, statement=statement_view(statement, index), anchors=pairs)
 
 
 def _source_label(source: UtteranceCitation | WorkItemCitation) -> str:
@@ -217,23 +226,25 @@ def _records[M: ContractModel](inputs: ReportInputs, name: str, model: type[M]) 
     return [record for record in result.valid if isinstance(record, model)]
 
 
-def _view(output: RiskAnalystOutput, inputs: ReportInputs) -> AnalystView:
+def _view(output: RiskAnalystOutput, inputs: ReportInputs, index: ClaimIndex) -> AnalystView:
     assessment = run_signals_of(inputs).risk
     if assessment is None:  # pragma: no cover - the run's merge scored this completed output
         msg = "the run's Signals hold no Risk Analyst assessment"
         raise ValueError(msg)
     return AnalystView(
-        risks=tuple(_risk_row(risk) for risk in assessment.risks),
+        risks=tuple(_risk_row(risk, index) for risk in assessment.risks),
         escalations=tuple(risk.risk_id for risk in assessment.escalations),
-        issues=tuple(_item("Issue", e.description, e.anchors) for e in assessment.issues),
+        issues=tuple(_item("Issue", e.description, e.anchors, index) for e in assessment.issues),
         signals=tuple(
-            _item(f"{s.signal_id} ({s.level.value})", proposed.reason, s.anchors)
+            _item(f"{s.signal_id} ({s.level.value})", proposed.reason, s.anchors, index)
             for s, proposed in zip(assessment.signals, output.signals, strict=True)
         ),
         suspected_injections=tuple(
             AnalystItemRow(
                 label=_source_label(injection.source),
-                statement=StatementView(text=injection.reason, basis=None),
+                statement=StatementView(
+                    text=injection.reason, basis=None, unverified=index.injection(injection)
+                ),
                 anchors=(),
             )
             for injection in assessment.suspected_injections
@@ -245,10 +256,10 @@ def _risk_part(parts: Sequence[AgentPartResult]) -> AgentPartResult | None:
     return next((part for part in parts if part.part == RISK_PART), None)
 
 
-def _rag_row(rag: GatedRag) -> AnalystItemRow:
+def _rag_row(rag: GatedRag, index: ClaimIndex) -> AnalystItemRow:
     label = f"{rag.subject_type.value} {rag.subject_id}: {rag.status}"
     if rag.gap is None and rag.proposal is not None:
-        return _item(label, rag.proposal.reason, None)
+        return _item(label, rag.proposal.reason, None, index)
     gap = rag.gap or ""
     return AnalystItemRow(
         label=label,
@@ -280,7 +291,11 @@ def gated_rag_statuses(inputs: ReportInputs) -> tuple[GatedRag, ...]:
 
 def rag_status_rows(inputs: ReportInputs) -> tuple[AnalystItemRow, ...]:
     """The RAG Statuses to show, gated by code on their data; empty for a code-only run."""
-    return tuple(_rag_row(rag) for rag in gated_rag_statuses(inputs))
+    part = None if inputs.agents is None else _risk_part(inputs.agents.parts)
+    if part is None:
+        return ()
+    index = unverified_index(part)
+    return tuple(_rag_row(rag, index) for rag in gated_rag_statuses(inputs))
 
 
 def analyst_view(inputs: ReportInputs) -> tuple[AnalystView | None, str | None]:
@@ -295,4 +310,4 @@ def analyst_view(inputs: ReportInputs) -> tuple[AnalystView | None, str | None]:
         return None, f"{ANALYST_NOTE_PREFIX}{part.status_text}{ANALYST_NOTE_SUFFIX}"
     if not isinstance(part.output, RiskAnalystOutput):
         return None, f"{ANALYST_NOTE_PREFIX}{NO_OUTPUT_STATUS}{ANALYST_NOTE_SUFFIX}"
-    return _view(part.output, inputs), None
+    return _view(part.output, inputs, unverified_index(part)), None

@@ -4,11 +4,13 @@ One group per Signal Category, in category order, each listing the run's merged 
 (:func:`run_signals_of`): Signal ID, status against the previous final week, level, who raised
 it (code and the analysts whose Signals merged into it), description and Citations, and
 whether an analyst said it responds to the DM's request (only for a run with a request,
-which also names the responding Signals above the groups).
+which also names the responding Signals above the groups). A Signal resting on an analyst
+statement the verification gate left unverified is marked with the reason (Story 3.9).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
@@ -36,6 +38,7 @@ class SignalRow:
     description: str
     citations: tuple[str, ...]
     responds: bool
+    unverified: str | None = None
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,12 @@ class CategoryGroup:
     rows: tuple[SignalRow, ...]
 
 
-def _row(merged: MergedSignal, status: SignalStatus, responding: frozenset[str]) -> SignalRow:
+def _row(
+    merged: MergedSignal,
+    status: SignalStatus,
+    responding: frozenset[str],
+    unverified: Mapping[str, str],
+) -> SignalRow:
     signal = merged.signal
     return SignalRow(
         signal_id=signal.signal_id,
@@ -56,6 +64,7 @@ def _row(merged: MergedSignal, status: SignalStatus, responding: frozenset[str])
         description=signal.description,
         citations=tuple(citation_label(citation) for citation in signal.citations),
         responds=signal.signal_id in responding,
+        unverified=unverified.get(signal.signal_id),
     )
 
 
@@ -64,7 +73,10 @@ def _build(inputs: ReportInputs) -> SectionData:
     statuses = {t.signal.signal_id: t.status for t in signals.history.signals}
     responding = frozenset(signals.responding_signal_ids)
     rows = [
-        (m.signal.category, _row(m, statuses[m.signal.signal_id], responding))
+        (
+            m.signal.category,
+            _row(m, statuses[m.signal.signal_id], responding, signals.unverified_signal_ids),
+        )
         for m in signals.merged
     ]
     groups = tuple(

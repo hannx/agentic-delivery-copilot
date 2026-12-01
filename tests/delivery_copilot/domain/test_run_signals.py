@@ -29,6 +29,7 @@ from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_contracts.signals import Signal, WorkItemCitation
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claims import Claim, UnverifiedClaim, analyst_claims
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
 from delivery_copilot.domain.history import (
@@ -241,14 +242,48 @@ def test_failed_analysts_add_no_signal(config: ProgramConfig) -> None:
     assert signals.risk is None
 
 
-def test_finance_output_whose_checks_failed_adds_no_signal(config: ProgramConfig) -> None:
-    failed = CheckResult.failed("no_literal_numbers", ErrorType.NUMBER_MISMATCH, "a")
+def test_finance_signals_are_merged_whether_or_not_their_claims_verified(
+    config: ProgramConfig,
+) -> None:
+    claims = {claim.location: claim for claim in analyst_claims(FINANCE_OUTPUT)}
+    failed = CheckResult.failed("no_literal_numbers", ErrorType.NUMBER_MISMATCH, "in: a")
     finance = replace(
-        _part(FINANCE_PART, AgentRole.FINANCE_ANALYST, FINANCE_OUTPUT), failed_checks=(failed,)
+        _part(FINANCE_PART, AgentRole.FINANCE_ANALYST, FINANCE_OUTPUT),
+        unverified_claims=(UnverifiedClaim(claims["signals[0].reason"], (failed,)),),
     )
     signals = _build(_inputs(config, finance))
-    assert signals.finance_signals == ()
-    assert [m.sources for m in signals.merged] == [(SignalSource.CODE,), (SignalSource.CODE,)]
+
+    [finance_signal] = signals.finance_signals
+    assert [m.sources for m in signals.merged][1] == (SignalSource.CODE, SignalSource.FINANCE)
+    # The merged Signal holds an unverified Finance statement: marked with its reason.
+    merged_id = signals.merged[1].signal.signal_id
+    assert finance_signal.signal_id == merged_id
+    assert signals.unverified_signal_ids == {merged_id: "no_literal_numbers: in: a"}
+
+
+def test_a_risk_resting_on_an_unverified_rating_reason_is_unverified(
+    config: ProgramConfig,
+) -> None:
+    claims = {claim.location: claim for claim in analyst_claims(RISK_OUTPUT)}
+    failed = CheckResult.failed("citations_exist", ErrorType.WRONG_CITATION, "cites nothing")
+    risk = replace(
+        _part(RISK_PART, AgentRole.RISK_ANALYST, RISK_OUTPUT),
+        unverified_claims=(
+            UnverifiedClaim(claims["raid_entries[0].likelihood.reason"], (failed,), "a note"),
+        ),
+    )
+    signals = _build(_inputs(config, risk))
+
+    assessment = signals.risk
+    assert assessment is not None
+    first = assessment.risks[0].risk_id
+    # "Slow" is the likelihood reason of both Risks: equal text and Citations, equal verdict.
+    assert set(signals.unverified_signal_ids) == {r.risk_id for r in assessment.risks}
+    assert signals.unverified_signal_ids[first] == "citations_exist: cites nothing; a note"
+
+
+def test_a_run_without_unverified_claims_marks_no_signal(config: ProgramConfig) -> None:
+    assert _build(_inputs(config, *ALL_PARTS)).unverified_signal_ids == {}
 
 
 def test_a_risk_linking_last_weeks_final_signal_keeps_its_id_and_is_ongoing(
@@ -348,3 +383,17 @@ def test_without_a_request_no_signal_is_listed_as_responding(config: ProgramConf
     signals = _build(inputs)
     assert signals.responding_signal_ids == ()
     assert run_signals_of(inputs).responding_signal_ids == ()
+
+
+def test_a_verdict_holds_only_for_its_own_analysts_statements(config: ProgramConfig) -> None:
+    # The Finance step left a statement unverified whose text and Citations equal a Risk
+    # rating reason ("Slow", no Citation): the Risk Analyst's own verdict on it stands.
+    same = Claim("explanations[0].statement", "Slow", ())
+    failed = CheckResult.failed("no_literal_numbers", ErrorType.NUMBER_MISMATCH, "in: a")
+    finance = replace(
+        _part(FINANCE_PART, AgentRole.FINANCE_ANALYST, FINANCE_OUTPUT),
+        unverified_claims=(UnverifiedClaim(same, (failed,)),),
+    )
+    risk = _part(RISK_PART, AgentRole.RISK_ANALYST, RISK_OUTPUT)
+
+    assert _build(_inputs(config, risk, finance)).unverified_signal_ids == {}
