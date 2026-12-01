@@ -12,23 +12,23 @@ limit, that timed out, failed or crashed, is recorded as a status and the other 
 results are kept; nothing here raises for a model failure, so the code-only part of the run
 is always kept (NFR-4).
 
-A step may declare output checks (Story 3.6). They run after its call completed; each
-failed check writes one Error Log entry and is kept on the step's result, where the Run
-Report decides what to withhold. The run's :class:`QuerySession` is bound around the steps
+A step's output is checked afterwards by the verification gate (Story 3.9, AD-7), with the
+step's :class:`ClaimRules`; the gate rebuilds the step's request (:func:`build_request`) and
+makes its revision calls through :func:`call_step`, so a revision call's stop or failure is
+recorded exactly as a step's. The run's :class:`QuerySession` is bound around the steps
 (their builds included), so a fact a query tool registers during a call is in the run's
-Fact Registry before the checks run.
+Fact Registry before the gate checks it.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
 import anyio
-from pydantic import BaseModel
 
 from delivery_contracts.error_log import ErrorType
 from delivery_contracts.model_roles import AgentRole
@@ -37,6 +37,7 @@ from delivery_copilot.agents.dm_request import with_dm_request
 from delivery_copilot.agents.query_tools import bind_query_session
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.checks import CheckResult, error_log_entry
+from delivery_copilot.domain.claim_checks import ClaimRules
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.guards import check_spend
@@ -72,10 +73,6 @@ class AgentInputs:
     computed: ComputeResult
 
 
-OutputChecks = Callable[[AgentInputs, BaseModel], Sequence[CheckResult]]
-"""Checks a step's validated output against the run; returns every check's result."""
-
-
 @dataclass(frozen=True)
 class AgentStep:
     """One agent call of the run.
@@ -84,14 +81,14 @@ class AgentStep:
         part: The part of the run the step does, named on the Run Report.
         role: The agent role that makes the call; the request must name it.
         build: Builds the call's request from the run's inputs.
-        checks: Checks of the completed call's output, if any.
+        claim_rules: How the verification gate checks the numbers of its Claims.
     """
 
     part: str
     role: AgentRole
     # Any: each step asks for its own output schema.
     build: Callable[[AgentInputs], LLMRequest[Any]]
-    checks: OutputChecks | None = None
+    claim_rules: ClaimRules = field(default_factory=ClaimRules)
 
 
 @dataclass(frozen=True)
@@ -109,7 +106,9 @@ LLMFactory = Callable[[AgentRunContext], LLMPort]
 
 
 @dataclass(frozen=True)
-class _Recorder:
+class Recorder:
+    """Writes the failed checks of one run's agent calls to its Error Log."""
+
     context: AgentRunContext
     error_log: ErrorLogPort
     clock: Clock
@@ -129,14 +128,24 @@ class _Recorder:
             logger.error("could not write the Error Log: %s", type(error).__name__)
 
 
-def _label(step: AgentStep) -> str:
+def step_label(step: AgentStep) -> str:
+    """The step as Error Log details name it: its part and its role."""
     return f"{step.part} ({step.role.value})"
 
 
-async def _call(
-    step: AgentStep, request: LLMRequest[Any], llm: LLMPort, recorder: _Recorder
+async def call_step(
+    step: AgentStep,
+    request: LLMRequest[Any],
+    llm: LLMPort,
+    recorder: Recorder,
+    *,
+    label: str | None = None,
 ) -> AgentPartResult:
-    """Make one step's call and return its result; stops and failures become statuses."""
+    """Make one call of ``step`` and return its result; stops and failures become statuses.
+
+    ``label`` names the call in Error Log details; the step's label if None.
+    """
+    name = step_label(step) if label is None else label
     try:
         output = await llm.call(request)
     except LLMBudgetExceededError:
@@ -144,7 +153,7 @@ async def _call(
             CheckResult.failed(
                 SDK_BUDGET_STOP,
                 ErrorType.BUDGET_EXHAUSTED,
-                f"{_label(step)} stopped at the spend cap during its call",
+                f"{name} stopped at the spend cap during its call",
             )
         )
         return AgentPartResult(step.part, step.role, AgentPartStatus.STOPPED_AT_CAP)
@@ -153,7 +162,7 @@ async def _call(
             CheckResult.failed(
                 SDK_TURN_STOP,
                 ErrorType.TURN_LIMIT_REACHED,
-                f"{_label(step)} stopped at its turn limit",
+                f"{name} stopped at its turn limit",
             )
         )
         return AgentPartResult(step.part, step.role, AgentPartStatus.TURN_LIMIT)
@@ -169,26 +178,14 @@ async def _call(
             CheckResult.failed(
                 AGENT_CALL_CHECK,
                 ErrorType.AGENT_CALL_FAILED,
-                f"{_label(step)} failed: {error.detail or kind}",
+                f"{name} failed: {error.detail or kind}",
             )
         )
         return AgentPartResult(step.part, step.role, AgentPartStatus.FAILED, detail=error.detail)
     return AgentPartResult(step.part, step.role, AgentPartStatus.COMPLETED, output)
 
 
-def _check(
-    step: AgentStep, result: AgentPartResult, inputs: AgentInputs, recorder: _Recorder
-) -> AgentPartResult:
-    """Run the step's output checks on a completed call; each failure writes one entry."""
-    if step.checks is None or result.output is None:
-        return result
-    failed = tuple(check for check in step.checks(inputs, result.output) if not check.passed)
-    for check in failed:
-        recorder.record(check)
-    return replace(result, failed_checks=failed)
-
-
-def _build(step: AgentStep, inputs: AgentInputs) -> LLMRequest[Any] | None:
+def build_request(step: AgentStep, inputs: AgentInputs) -> LLMRequest[Any] | None:
     """Build the step's request with the DM's request; None when the build crashed.
 
     Raises:
@@ -208,19 +205,17 @@ def _build(step: AgentStep, inputs: AgentInputs) -> LLMRequest[Any] | None:
 
 @dataclass(frozen=True)
 class _Runner:
-    """What every concurrent step of a run shares: its inputs, model and recorder."""
+    """What every concurrent step of a run shares: its model and recorder."""
 
-    inputs: AgentInputs
     llm: LLMPort
-    recorder: _Recorder
+    recorder: Recorder
 
     async def run(
         self, step: AgentStep, request: LLMRequest[Any], sink: list[AgentPartResult]
     ) -> None:
-        """Call and check one step; any crash becomes ``failed``, the other steps go on."""
+        """Call one step; any crash becomes ``failed``, the other steps go on."""
         try:
-            result = await _call(step, request, self.llm, self.recorder)
-            result = _check(step, result, self.inputs, self.recorder)
+            result = await call_step(step, request, self.llm, self.recorder)
         except Exception as error:  # a crashing step must not cancel the others (NFR-4)
             # Type only: the message could hold source text or a local path.
             logger.warning("agent step %s crashed: %s", step.part, type(error).__name__)
@@ -243,14 +238,14 @@ async def run_agent_steps(  # noqa: PLR0913  # the steps, the run and every port
         ValueError: If a step's request names a role other than the step's.
     """
     cap = inputs.config.run_budget.max_budget_usd
-    recorder = _Recorder(context, error_log, clock)
+    recorder = Recorder(context, error_log, clock)
     if not steps:
         return AgentRunSummary(max_budget_usd=cap, cost=context.tracer.cost_summary(), parts=())
     llm = llm_factory(context)
     sinks: list[list[AgentPartResult]] = [[] for _ in steps]
-    runner = _Runner(inputs, llm, recorder)
+    runner = _Runner(llm, recorder)
     with bind_query_session(QuerySession(inputs.snapshot, inputs.computed.registry)):
-        requests = [_build(step, inputs) for step in steps]
+        requests = [build_request(step, inputs) for step in steps]
         for step, request, sink in zip(steps, requests, sinks, strict=True):
             if request is None:
                 sink.append(AgentPartResult(step.part, step.role, AgentPartStatus.FAILED))
@@ -258,7 +253,7 @@ async def run_agent_steps(  # noqa: PLR0913  # the steps, the run and every port
         cost = context.tracer.cost_summary()
         spend = check_spend(cost.cost_usd, cap, cost.calls_without_cost)
         if not spend.passed:
-            labels = ", ".join(_label(step) for step, _, _ in built)
+            labels = ", ".join(step_label(step) for step, _, _ in built)
             recorder.record(replace(spend, detail=f"{labels} not run: {spend.detail}"))
             for step, _, sink in built:
                 sink.append(AgentPartResult(step.part, step.role, AgentPartStatus.NOT_RUN))

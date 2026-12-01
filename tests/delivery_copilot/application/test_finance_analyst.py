@@ -16,7 +16,6 @@ from delivery_contracts.answer_key import AnswerKey, DataDefectType
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
-from delivery_contracts.raid import RiskAnalystOutput
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.agents.prompts import PROMPTS_DIR
 from delivery_copilot.agents.untrusted_data import UNTRUSTED_DATA_RULE, with_untrusted_data_rule
@@ -24,9 +23,9 @@ from delivery_copilot.application.agent_steps import AgentInputs
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.application.finance_analyst import (
     build_finance_analyst_request,
-    check_finance_analyst_output,
     finance_analyst_step,
 )
+from delivery_copilot.domain.claim_checks import ClaimRules
 from delivery_copilot.domain.compute import ComputeInputs, run_compute
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
 from delivery_copilot.domain.runs import RunRecord
@@ -72,11 +71,12 @@ def _wrong_work_item() -> str:
     return work_item_id
 
 
-def test_the_step_is_the_checked_finance_part_for_the_finance_analyst() -> None:
+def test_the_step_is_the_finance_part_with_the_finance_claim_rules() -> None:
     step = finance_analyst_step()
     assert (step.part, step.role) == (FINANCE_PART, AgentRole.FINANCE_ANALYST)
     assert step.build is build_finance_analyst_request
-    assert step.checks is check_finance_analyst_output
+    # The gate checks its numbers strictly: no digit in a quote or an anchor ID.
+    assert step.claim_rules == ClaimRules(allow_quotes=False, allow_anchor_ids=False)
 
 
 def test_the_request_uses_the_prompt_file_the_schema_and_the_role_with_its_tool(
@@ -108,10 +108,3 @@ def test_the_user_prompt_holds_the_wrong_work_item_timesheet_and_no_person_id(
     assert not re.search(r"\bP-\d+\b", prompt)  # no person ID
     for dataset in ("staffing", "people", "rate_card", "utterances", "work_items"):
         assert dataset not in document
-
-
-def test_the_checks_run_on_the_runs_registry(inputs: AgentInputs) -> None:
-    results = check_finance_analyst_output(inputs, FinanceAnalystOutput())
-    assert [result.passed for result in results] == [True, True]
-    with pytest.raises(TypeError, match="FinanceAnalystOutput"):
-        check_finance_analyst_output(inputs, RiskAnalystOutput())

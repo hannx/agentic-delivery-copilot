@@ -15,6 +15,7 @@ import pytest
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]  # ships no stubs; tests only
 from pydantic import BaseModel
 
+from delivery_contracts.claim_revision import ClaimRevisionOutput
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
 from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES, AgentRole
 from delivery_contracts.raid import RiskAnalystOutput
@@ -51,11 +52,13 @@ _SCHEMA_VALUES: Final = frozenset(
     {"items", "not", "if", "then", "else", "contains", "propertyNames", "additionalProperties"}
 )
 
-ANALYST_SCHEMAS: Final = {
-    AgentRole.RISK_ANALYST: RiskAnalystOutput,
-    AgentRole.FINANCE_ANALYST: FinanceAnalystOutput,
-    AgentRole.SCOPE_ANALYST: ScopeAnalystOutput,
-}
+ANALYST_SCHEMAS: Final = [
+    (AgentRole.RISK_ANALYST, RiskAnalystOutput),
+    (AgentRole.FINANCE_ANALYST, FinanceAnalystOutput),
+    (AgentRole.SCOPE_ANALYST, ScopeAnalystOutput),
+    # The verification gate's revision call (Story 3.9), in an analyst's own role.
+    (AgentRole.RISK_ANALYST, ClaimRevisionOutput),
+]
 
 
 # Any: a JSON Schema is arbitrary JSON.
@@ -86,7 +89,7 @@ def _sent_schema(role: AgentRole, model: type[BaseModel]) -> dict[str, Any]:
     return schema
 
 
-@pytest.mark.parametrize(("role", "model"), ANALYST_SCHEMAS.items())
+@pytest.mark.parametrize(("role", "model"), ANALYST_SCHEMAS)
 def test_each_analyst_schema_sent_is_strict_standard_json_schema(
     role: AgentRole, model: type[BaseModel]
 ) -> None:

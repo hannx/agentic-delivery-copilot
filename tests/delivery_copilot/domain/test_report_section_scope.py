@@ -14,6 +14,7 @@ import pytest
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.boundary import validate_records
+from delivery_contracts.error_log import ErrorType
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.raid import RiskAnalystOutput
@@ -23,6 +24,8 @@ from delivery_contracts.source import DATASET_MODELS
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claims import UnverifiedClaim, analyst_claims
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.raid_assessment import RISK_PART
 from delivery_copilot.domain.report_section_scope import (
@@ -191,7 +194,6 @@ def test_each_cr_candidate_shows_its_id_source_type_basis_and_citations(
     for needle in (
         "CR Candidates proposed by the Scope Analyst",
         DM_DECIDES_TEXT,
-        "Not yet verified",
         "<strong>SIG-006-004</strong> (Reopened Work Item)",
         "Three new reports are not in its criteria",
         "[fact]",
@@ -213,6 +215,7 @@ def test_each_cr_candidate_shows_its_id_source_type_basis_and_citations(
         "Asks to skip the checks",
     ):
         assert needle in html, needle
+    assert "Not yet verified" not in html
 
 
 def test_the_page_never_calls_a_cr_candidate_a_change_request(
@@ -354,3 +357,19 @@ def test_a_reopened_work_item_the_analyst_did_not_judge_is_listed(
 
     assert "<h3>Reopened Work Items the Scope Analyst did not judge</h3>\n<p>R-1</p>" in html
     assert "did not judge" not in _html(_inputs(config, work_item, _scope()))
+
+
+def test_a_cr_candidate_reason_left_unverified_is_marked(
+    config: ProgramConfig, work_item: WorkItemFactory
+) -> None:
+    claims = {claim.location: claim for claim in analyst_claims(SCOPE_OUTPUT)}
+    failed = CheckResult.failed("quotes_match", ErrorType.WRONG_CITATION, "a quote is not found")
+    part = replace(
+        _scope(),
+        unverified_claims=(UnverifiedClaim(claims["cr_candidates[0].description"], (failed,)),),
+    )
+
+    html = _html(_inputs(config, work_item, part))
+
+    assert '<span class="unverified">Unverified: quotes_match: a quote is not found</span>' in html
+    assert html.count('class="unverified"') == 1

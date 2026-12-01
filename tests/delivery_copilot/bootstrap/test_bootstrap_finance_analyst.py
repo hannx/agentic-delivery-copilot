@@ -6,8 +6,10 @@ LLM with one canned Finance Analyst output. During the call the fake asks the
 Fact Registry holds the tool's facts before the checks run. The section must show each
 explanation with its topic, basis label and the values code put in place of the fact
 tokens, and the category 7 proposal anchored to the answer key's "Hours on wrong Work Item"
-Work Item. A canned output with a literal number or an unknown fact ID is withheld, the
-section names the failing checks and the Error Log holds one entry per failed check.
+Work Item. A canned output with a literal number or an unknown fact ID goes through the
+verification gate (Story 3.9): the Error Log holds one entry per failed check, a revision that
+fixes the Claim puts it in place, and one still failing is shown marked "Unverified" with the
+failing checks; nothing is withheld any more.
 """
 
 from __future__ import annotations
@@ -23,11 +25,13 @@ from mcp import Client
 from pydantic import BaseModel
 
 from delivery_contracts.answer_key import AnswerKey, DataDefectType, SignalCategory
+from delivery_contracts.claim_revision import ClaimRevisionOutput, RevisedClaim
 from delivery_contracts.error_log import ErrorType
 from delivery_contracts.facts import fact_id
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.signals import FactCitation
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
@@ -135,13 +139,13 @@ class _ToolCallingFake:
 
 
 class _Factory:
-    def __init__(self, output: BaseModel) -> None:
-        self.output = output
+    def __init__(self, output: BaseModel, *revisions: BaseModel) -> None:
+        self.outputs = (output, *revisions)
         self.llms: list[_ToolCallingFake] = []
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
         fake = FakeLLM(
-            {AgentRole.FINANCE_ANALYST: [self.output]},
+            {AgentRole.FINANCE_ANALYST: list(self.outputs)},
             tracer=context.tracer,
             usage=Usage(input_tokens=1000, output_tokens=200),
             cost_usd=Decimal("0.05"),
@@ -229,22 +233,51 @@ def test_week_8_shows_the_explanations_and_the_wrong_work_item_proposal(
         ),
     ],
 )
-def test_a_failing_output_is_withheld_and_each_failed_check_is_logged(
+def test_a_failing_output_is_kept_unverified_and_each_failed_check_is_logged(
     config_dir: Path, tmp_path: Path, output: FinanceAnalystOutput, checks: dict[str, ErrorType]
 ) -> None:
+    # No revision is canned: the fake's revision call fails and ends the loop.
     started = _run(config_dir, tmp_path / "runs", _Factory(output))
     section = _section(started)
 
-    assert "Statements withheld" in section
+    assert "withheld" not in section
+    assert "Unverified: " in section
     for check in checks:
-        assert check in section
-    for withheld in ("112", "Margin vs plan", "full week", f"Work Item {WRONG}"):
-        assert withheld not in section
+        assert f"{check}: " in section
+    assert f"Work Item {WRONG}" in section  # the Signal is merged and shown
     errors = SqliteState(tmp_path / "runs").error_log("PRG-ERP", started.record.run_id)
     found = {e.found_by: e.error_type for e in errors if e.found_by in checks}
     assert found == checks
     assert len([e for e in errors if e.found_by in checks]) == len(checks)
+    assert [e.error_type for e in errors if e.found_by == "agent_call"] == [
+        ErrorType.AGENT_CALL_FAILED
+    ]
     assert all("112" not in e.detail for e in errors)
+
+
+def test_a_revision_that_fixes_the_claim_puts_it_in_place(config_dir: Path, tmp_path: Path) -> None:
+    fixed = ClaimRevisionOutput(
+        claims=(
+            RevisedClaim(
+                location="explanations[0].statement",
+                text=f"Margin vs plan is [[fact:{MARGIN}]]",
+                citations=(FactCitation(fact_id=MARGIN),),
+            ),
+        )
+    )
+    started = _run(config_dir, tmp_path / "runs", _Factory(_output("Burn is 112% of plan"), fixed))
+    section = _section(started)
+
+    margin = resolve_fact(started.computed.registry, MARGIN)
+    assert (
+        f'<strong>Margin</strong>: Margin vs plan is <a href="#{margin.anchor}">{margin.text}</a>'
+    ) in section
+    assert "Unverified" not in section
+    assert "112" not in section
+    errors = SqliteState(tmp_path / "runs").error_log("PRG-ERP", started.record.run_id)
+    assert [e.found_by for e in errors if e.found_by == "no_literal_numbers"] == [
+        "no_literal_numbers"
+    ]
 
 
 def test_an_explicit_code_only_run_calls_no_analyst(config_dir: Path, tmp_path: Path) -> None:

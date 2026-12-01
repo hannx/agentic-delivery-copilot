@@ -13,7 +13,11 @@ time is recorded, a run folder in review is created with its run record, the Run
 page is built, rendered and written into ``review/`` (FR-17, NFR-4), and the run and its
 merged Signals are recorded in the Program's state (FR-73). Each suspected prompt injection
 in the week's source text writes one ``injection_suspected`` Error Log entry, from the same
-check that raises its Signal (FR-46, AD-7). Story 3.9 adds the verification gate.
+check that raises its Signal (FR-46, AD-7). After the merge, the verification gate checks
+every analyst Claim, sends failing ones back to their analyst and keeps those still failing
+as unverified (Story 3.9); if it revised a Claim or left one unverified, the Signals are
+merged and linked again from the gated outputs. The run record's agent budget is taken after
+the gate, so it counts the revision calls.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from delivery_copilot.application.agent_steps import (
 )
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.application.run_report import discover_sections
+from delivery_copilot.application.verification_gate import SupportVerifier, run_verification_gate
 from delivery_copilot.domain.agent_run import AgentRunSummary
 from delivery_copilot.domain.checks import error_log_entry
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, ComputeStep, run_compute
@@ -44,14 +49,15 @@ from delivery_copilot.domain.errors import (
     UnknownProgramError,
     WeekOutOfRangeError,
 )
-from delivery_copilot.domain.history import RunHistory, continue_signals
+from delivery_copilot.domain.history import PreviousWeek, RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.injections import week_injections
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
-from delivery_copilot.domain.run_signals import build_run_signals
+from delivery_copilot.domain.run_signals import RunSignals, build_run_signals
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot, make_run_id
 from delivery_copilot.ports.artifact import ArtifactPort
 from delivery_copilot.ports.clock import Clock
+from delivery_copilot.ports.llm import LLMPort
 from delivery_copilot.ports.run_store import RunStorePort
 from delivery_copilot.ports.source import SourcePort
 from delivery_copilot.ports.state import ErrorLogPort, StatePort
@@ -94,6 +100,67 @@ def _record_injections(
                 recorded_at=clock.now(),
             )
         )
+
+
+def _gate_changed(agents: AgentRunSummary) -> bool:
+    return any(part.revisions or part.unverified_claims for part in agents.parts)
+
+
+@dataclass(frozen=True)
+class _AgentRun:
+    """What the run's agent steps and verification gate share."""
+
+    steps: Sequence[AgentStep]
+    inputs: AgentInputs
+    context: AgentRunContext
+    llm: LLMPort
+    error_log: ErrorLogPort
+    clock: Clock
+    support_verifier: SupportVerifier | None
+
+    async def run(self, previous: PreviousWeek | None, request: str | None) -> _AgentOutcome:
+        """Run the steps, merge their Signals, gate their Claims and merge again if needed."""
+        agents = await run_agent_steps(
+            self.steps,
+            self.inputs,
+            context=self.context,
+            llm_factory=lambda _context: self.llm,
+            error_log=self.error_log,
+            clock=self.clock,
+        )
+        run_signals = self.merge(agents, previous, request)
+        agents = await run_verification_gate(
+            agents,
+            self.steps,
+            self.inputs,
+            context=self.context,
+            llm=self.llm,
+            error_log=self.error_log,
+            clock=self.clock,
+            support_verifier=self.support_verifier,
+        )
+        if _gate_changed(agents):
+            run_signals = self.merge(agents, previous, request)
+        return _AgentOutcome(agents, run_signals)
+
+    def merge(
+        self, agents: AgentRunSummary | None, previous: PreviousWeek | None, request: str | None
+    ) -> RunSignals:
+        """Merge the run's code and analyst Signals and give each its final ID."""
+        return build_run_signals(
+            snapshot=self.inputs.snapshot,
+            config=self.inputs.config,
+            computed=self.inputs.computed,
+            agents=agents,
+            previous=previous,
+            request=request,
+        )
+
+
+@dataclass(frozen=True)
+class _AgentOutcome:
+    agents: AgentRunSummary
+    run_signals: RunSignals
 
 
 def _check_agents(agent_steps: Sequence[AgentStep], llm_factory: LLMFactory | None) -> None:
@@ -141,6 +208,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
     compute_steps: Sequence[ComputeStep] | None = None,
     agent_steps: Sequence[AgentStep] = (),
     llm_factory: LLMFactory | None = None,
+    support_verifier: SupportVerifier | None = None,
 ) -> StartedRun:
     """Start the Weekly Run of ``week``: load and validate it and create its run folder.
 
@@ -157,8 +225,12 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         sections: The Run Report sections; discovered from the domain if None.
         compute_steps: The compute steps (facts and Signal checks); discovered if None.
         agent_steps: Agent calls to make after compute, in parallel, under the run's spend
-            cap; their Signals are merged with code's once every call has ended.
+            cap; their Signals are merged with code's once every call has ended, and their
+            Claims go through the verification gate.
         llm_factory: Builds the run's guarded LLMPort; needed when there are agent steps.
+            It is called once per run: the steps and the gate's revisions share the port.
+        support_verifier: Judges Citation support in the verification gate (Story 3.10);
+            None checks Claims with code only.
 
     Raises:
         ValueError: If there are agent steps but no ``llm_factory``.
@@ -198,29 +270,35 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         computed = replace(computed, signals=history.current_signals)
         agents: AgentRunSummary | None = None
         if agent_steps and llm_factory is not None:
-            agents = await run_agent_steps(
-                agent_steps,
-                AgentInputs(record=record, snapshot=snapshot, config=config, computed=computed),
-                context=AgentRunContext(
-                    program_id=program.program_id,
-                    run_id=run_id,
-                    run_folder=run_store.run_folder(record),
-                    tracer=tracer,
+            context = AgentRunContext(
+                program_id=program.program_id,
+                run_id=run_id,
+                run_folder=run_store.run_folder(record),
+                tracer=tracer,
+            )
+            outcome = await _AgentRun(
+                steps=agent_steps,
+                inputs=AgentInputs(
+                    record=record, snapshot=snapshot, config=config, computed=computed
                 ),
-                llm_factory=llm_factory,
+                context=context,
+                llm=llm_factory(context),
                 error_log=state,
                 clock=clock,
-            )
+                support_verifier=support_verifier,
+            ).run(previous, request)
+            agents, run_signals = outcome.agents, outcome.run_signals
             budget = AgentBudgetRecord.from_summary(agents)
             record = record.model_copy(update={"agent_budget": budget})
-        run_signals = build_run_signals(
-            snapshot=snapshot,
-            config=config,
-            computed=computed,
-            agents=agents,
-            previous=previous,
-            request=request,
-        )
+        else:
+            run_signals = build_run_signals(
+                snapshot=snapshot,
+                config=config,
+                computed=computed,
+                agents=None,
+                previous=previous,
+                request=request,
+            )
         history = run_signals.history
         computed = replace(computed, signals=run_signals.code_signals)
         record = record.model_copy(update={"finished_at": clock.now().astimezone(UTC)})

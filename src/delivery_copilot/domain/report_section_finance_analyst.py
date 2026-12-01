@@ -1,15 +1,14 @@
 """Run Report section: the Finance Analyst's explanations of the numbers (FR-13 to FR-15, G-8).
 
-Built from the ``finance`` part of the run's agent steps. When the step completed and its
-output passed both number checks, the section shows each explanation with its topic, basis
-label and anchors, every fact token replaced by code with the fact's value from
+Built from the ``finance`` part of the run's agent steps, as the verification gate left it
+(Story 3.9). When the step completed, the section shows each explanation with its topic,
+basis label and anchors, every fact token replaced by code with the fact's value from
 ``resolve_fact`` and linked to its source list; then the analyst's category 7 Signals
 (level Low, set by code) under their Signal IDs from the run's merge (:func:`run_signals_of`)
-and the source text it suspects of being an injection.
-When a check failed, every statement is withheld and the failing checks are named (each is
-also in the Error Log); the sources of suspected injections are still listed by their
-code-written labels, without the analyst's reasons. When the step did not complete, one
-note names its status.
+and the source text it suspects of being an injection. A statement the gate left unverified
+(a number the analyst wrote, an unknown fact, a wrong Citation) is marked with the reason;
+each failure is also in the Error Log. When the step did not complete, one note names its
+status.
 
 Facts a query tool registered during the call are listed in this section's own source list;
 every other fact links to the section of the step that computed it.
@@ -27,6 +26,7 @@ from delivery_contracts.facts import FactRegistry
 from delivery_contracts.finance_analyst import FinanceAnalystOutput, FinanceTopic
 from delivery_contracts.signals import FactCitation, UtteranceCitation, WorkItemCitation
 from delivery_copilot.domain.agent_run import AgentPartStatus
+from delivery_copilot.domain.claims import ClaimIndex, unverified_index
 from delivery_copilot.domain.facts import ResolvedFact, fact_anchor, resolve_fact
 from delivery_copilot.domain.finance_analyst_inputs import INPUT_DATASETS
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
@@ -40,15 +40,7 @@ ORDER: Final = 450
 NOT_RUN_TEXT: Final = "The Finance Analyst did not run in this run."
 NOTE_PREFIX: Final = "Finance Analyst: "
 NO_OUTPUT_STATUS: Final = "output missing or not a Finance Analyst output"
-WITHHELD_PREFIX: Final = (
-    "Statements withheld: the Finance Analyst's output failed the number checks "
-)
-WITHHELD_SUFFIX: Final = ". Each failure is in the Error Log."
 NO_EXPLANATION_TEXT: Final = "The Finance Analyst gave no explanation this week."
-NOT_VERIFIED_TEXT: Final = "Not yet verified: the verification gate is not built yet (Story 3.9)."
-WITHHELD_INJECTIONS_TITLE: Final = (
-    "Source text the Finance Analyst suspects of being an injection (reasons withheld)"
-)
 WHOLE_PROGRAM_TEXT: Final = "Whole Program"
 TOPIC_LABELS: Final = {
     FinanceTopic.MARGIN: "Margin",
@@ -94,39 +86,49 @@ class CitationView:
 
 @dataclass(frozen=True)
 class StatementRow:
-    """A statement with its label, basis, resolved text, Citations and anchors."""
+    """A statement with its label, basis, resolved text, Citations, anchors and verdict.
+
+    ``unverified`` is why the verification gate left it unverified; None when it passed.
+    """
 
     label: str
     basis: str | None
     parts: tuple[ProsePart, ...]
     citations: tuple[CitationView, ...]
     anchors: tuple[tuple[str, str], ...]
+    unverified: str | None = None
 
 
 @dataclass(frozen=True)
 class FinanceAnalystView:
-    """Everything the section shows of the Finance Analyst's checked work."""
+    """Everything the section shows of the Finance Analyst's gated work."""
 
     explanations: tuple[StatementRow, ...]
     signals: tuple[StatementRow, ...]
     suspected_injections: tuple[StatementRow, ...]
     sources: tuple[ResolvedFact, ...]
     no_explanation_text: str = NO_EXPLANATION_TEXT
-    not_verified_text: str = NOT_VERIFIED_TEXT
     whole_program_text: str = WHOLE_PROGRAM_TEXT
 
 
+def _part(part: str | FactRef, registry: FactRegistry) -> ProsePart:
+    if not isinstance(part, FactRef):
+        return ProsePart(text=part)
+    if part.fact_id not in registry:  # unverified: the gate named the unknown fact
+        return ProsePart(text=f"[[fact:{part.fact_id}]]")
+    return ProsePart(text=part.fact_id, fact=resolve_fact(registry, part.fact_id))
+
+
 def _parts(text: str, registry: FactRegistry) -> tuple[ProsePart, ...]:
-    return tuple(
-        ProsePart(text=part.fact_id, fact=resolve_fact(registry, part.fact_id))
-        if isinstance(part, FactRef)
-        else ProsePart(text=part)
-        for part in split_fact_tokens(text)
-    )
+    return tuple(_part(part, registry) for part in split_fact_tokens(text))
 
 
-def _citation(citation: FactCitation | WorkItemCitation | UtteranceCitation) -> CitationView:
+def _citation(
+    citation: FactCitation | WorkItemCitation | UtteranceCitation, registry: FactRegistry
+) -> CitationView:
     if isinstance(citation, FactCitation):
+        if citation.fact_id not in registry:  # unverified: the gate named the unknown fact
+            return CitationView(label=citation.fact_id)
         return CitationView(
             label=citation.fact_id,
             anchor=fact_anchor(citation.fact_id),
@@ -139,16 +141,20 @@ def _citation(citation: FactCitation | WorkItemCitation | UtteranceCitation) -> 
     )
 
 
-def _row(
-    label: str, statement: Statement, anchors: SignalAnchors | None, registry: FactRegistry
-) -> StatementRow:
-    return StatementRow(
-        label=label,
-        basis=statement.basis.value,
-        parts=_parts(statement.text, registry),
-        citations=tuple(_citation(citation) for citation in statement.citations),
-        anchors=() if anchors is None else anchor_pairs(anchors),
-    )
+@dataclass(frozen=True)
+class _Show:
+    registry: FactRegistry
+    index: ClaimIndex
+
+    def row(self, label: str, statement: Statement, anchors: SignalAnchors | None) -> StatementRow:
+        return StatementRow(
+            label=label,
+            basis=statement.basis.value,
+            parts=_parts(statement.text, self.registry),
+            citations=tuple(_citation(c, self.registry) for c in statement.citations),
+            anchors=() if anchors is None else anchor_pairs(anchors),
+            unverified=self.index.statement(statement),
+        )
 
 
 def _own_sources(registry: FactRegistry, rows: Iterable[StatementRow]) -> tuple[ResolvedFact, ...]:
@@ -158,28 +164,29 @@ def _own_sources(registry: FactRegistry, rows: Iterable[StatementRow]) -> tuple[
     return tuple(resolve_fact(registry, identifier) for identifier in sorted(own))
 
 
-def _view(output: FinanceAnalystOutput, inputs: ReportInputs) -> FinanceAnalystView:
+def _view(
+    output: FinanceAnalystOutput, inputs: ReportInputs, index: ClaimIndex
+) -> FinanceAnalystView:
     registry = inputs.computed.registry
+    show = _Show(registry, index)
     explanations = tuple(
-        _row(TOPIC_LABELS[e.topic], e.statement, e.anchors, registry) for e in output.explanations
+        show.row(TOPIC_LABELS[e.topic], e.statement, e.anchors) for e in output.explanations
     )
     numbered = run_signals_of(inputs).finance_signals
     signals = tuple(
-        _row(
-            f"{p.signal_id} (category {int(p.category)}, {p.level.value})",
-            s.reason,
-            p.anchors,
-            registry,
+        show.row(
+            f"{p.signal_id} (category {int(p.category)}, {p.level.value})", s.reason, p.anchors
         )
         for p, s in zip(numbered, output.signals, strict=True)
     )
     injections = tuple(
         StatementRow(
-            label=_citation(injection.source).label,
+            label=_citation(injection.source, registry).label,
             basis=None,
             parts=_parts(injection.reason, registry),
             citations=(),
             anchors=(),
+            unverified=index.injection(injection),
         )
         for injection in output.suspected_injections
     )
@@ -192,13 +199,7 @@ def _view(output: FinanceAnalystOutput, inputs: ReportInputs) -> FinanceAnalystV
 
 
 def _build(inputs: ReportInputs) -> SectionData:
-    data: dict[str, object] = {
-        "empty_text": None,
-        "note": None,
-        "analyst": None,
-        "withheld_injections": (),
-        "withheld_injections_title": WITHHELD_INJECTIONS_TITLE,
-    }
+    data: dict[str, object] = {"empty_text": None, "note": None, "analyst": None}
     part = None
     if inputs.agents is not None:
         part = next((p for p in inputs.agents.parts if p.part == FINANCE_PART), None)
@@ -208,15 +209,8 @@ def _build(inputs: ReportInputs) -> SectionData:
         data["note"] = f"{NOTE_PREFIX}{part.status_text}."
     elif not isinstance(part.output, FinanceAnalystOutput):
         data["note"] = f"{NOTE_PREFIX}{NO_OUTPUT_STATUS}."
-    elif part.failed_checks:
-        checks = ", ".join(check.check for check in part.failed_checks)
-        data["note"] = f"{WITHHELD_PREFIX}{checks}{WITHHELD_SUFFIX}"
-        # Code-written source labels only; the model's reasons stay withheld.
-        data["withheld_injections"] = tuple(
-            _citation(injection.source).label for injection in part.output.suspected_injections
-        )
     else:
-        data["analyst"] = _view(part.output, inputs)
+        data["analyst"] = _view(part.output, inputs, unverified_index(part))
     return data
 
 

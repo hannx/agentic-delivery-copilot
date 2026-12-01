@@ -26,10 +26,14 @@ from delivery_copilot.application.agent_steps import (
     AgentInputs,
     AgentRunContext,
     AgentStep,
+    Recorder,
+    build_request,
+    call_step,
     run_agent_steps,
+    step_label,
 )
 from delivery_copilot.domain.agent_run import AgentPartStatus, AgentRunSummary
-from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claim_checks import ClaimRules
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
@@ -478,51 +482,43 @@ def test_without_a_request_every_step_asks_as_built(config: ProgramConfig) -> No
     assert all("dm-request" not in request.system_prompt for request in fake.requests)
 
 
-# --- output checks and the query session (Story 3.6) ---
+# --- a call made through call_step and a rebuilt request (Story 3.9) ---
 
 
-def _checked(results: Sequence[CheckResult]) -> AgentStep:
-    def checks(inputs: AgentInputs, output: BaseModel) -> Sequence[CheckResult]:
-        assert inputs.record.run_id == RUN_ID
-        assert output == Finding(text="finance")
-        return results
-
-    plain = _step("finance", AgentRole.FINANCE_ANALYST)
-    return AgentStep(part=plain.part, role=plain.role, build=plain.build, checks=checks)
-
-
-def test_each_failed_output_check_writes_one_entry_and_stays_on_the_part(
-    config: ProgramConfig,
-) -> None:
-    literal = CheckResult.failed(
-        "no_literal_numbers", ErrorType.NUMBER_MISMATCH, "literal numbers in: a"
+def test_call_step_names_the_call_by_its_label_in_the_error_log(config: ProgramConfig) -> None:
+    context = AgentRunContext(
+        program_id="PRG-ERP", run_id=RUN_ID, run_folder=Path("runs"), tracer=_Tracer()
     )
-    unknown = CheckResult.failed("fact_ids_known", ErrorType.WRONG_CITATION, "unknown: x.y")
-    step = _checked((literal, CheckResult.ok("other"), unknown))
-    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [Finding(text="finance")]})
+    error_log = _ErrorLog()
+    step = STEPS[1]
+    fake = FakeLLM({AgentRole.FINANCE_ANALYST: [LLMCallError("bad", detail="no JSON")]})
+    request = step.build(_inputs(config))
 
-    [part] = harness.run((step,)).parts
+    result = anyio.run(
+        lambda: call_step(
+            step,
+            request,
+            fake,
+            Recorder(context, error_log, _Clock()),
+            label=f"{step_label(step)} revision",
+        )
+    )
 
-    assert part.status is AgentPartStatus.COMPLETED
-    assert part.failed_checks == (literal, unknown)
-    assert [(e.error_type, e.found_by, e.detail) for e in harness.error_log.entries] == [
-        (ErrorType.NUMBER_MISMATCH, "no_literal_numbers", "literal numbers in: a"),
-        (ErrorType.WRONG_CITATION, "fact_ids_known", "unknown: x.y"),
-    ]
-
-
-def test_passing_checks_write_nothing(config: ProgramConfig) -> None:
-    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [Finding(text="finance")]})
-    [part] = harness.run((_checked((CheckResult.ok("a"),)),)).parts
-    assert part.failed_checks == ()
-    assert harness.error_log.entries == []
+    assert result.status is AgentPartStatus.FAILED
+    [entry] = error_log.entries
+    assert entry.detail == "finance (finance_analyst) revision failed: no JSON"
 
 
-def test_checks_do_not_run_on_a_failed_call(config: ProgramConfig) -> None:
-    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [LLMCallError("bad")]})
-    [part] = harness.run((_checked(()),)).parts
-    assert part.status is AgentPartStatus.FAILED
-    assert part.failed_checks == ()
+def test_build_request_appends_the_dm_request_as_the_run_did(config: ProgramConfig) -> None:
+    request = build_request(STEPS[0], _inputs(config, request="Focus on cutover"))
+
+    assert request is not None
+    assert request.user_prompt.endswith("<dm-request>Focus on cutover</dm-request>")
+    assert DM_REQUEST_RULE in request.system_prompt
+
+
+def test_every_step_has_the_default_claim_rules() -> None:
+    assert STEPS[0].claim_rules == ClaimRules(allow_quotes=True, allow_anchor_ids=True)
 
 
 class _ToolCallingLLM:

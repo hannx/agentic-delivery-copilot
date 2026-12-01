@@ -1,4 +1,4 @@
-"""Code checks the Finance Analyst's output and turns its Signals into proposals (G-8)."""
+"""The Finance Analyst's claim rules and its Signals as proposals (G-8, Story 3.9)."""
 
 from __future__ import annotations
 
@@ -11,9 +11,12 @@ from delivery_contracts.error_log import ErrorType
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
 from delivery_contracts.signals import WorkItemCitation
+from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claim_checks import ClaimRecords, check_claim
+from delivery_copilot.domain.claims import analyst_claims
 from delivery_copilot.domain.finance_analyst_review import (
+    FINANCE_CLAIM_RULES,
     FINANCE_PART,
-    check_finance_output,
     finance_signal_proposals,
 )
 
@@ -64,28 +67,28 @@ def _registry() -> FactRegistry:
     return registry
 
 
+def _results(output: FinanceAnalystOutput) -> dict[str, CheckResult]:
+    """The checks of the output's explanation under the Finance claim rules."""
+    records = ClaimRecords(known_ids=KNOWN, registry=_registry())
+    claims = {claim.location: claim for claim in analyst_claims(output)}
+    first = claims["explanations[0].statement"]
+    return {r.check: r for r in check_claim(first, records, FINANCE_CLAIM_RULES)}
+
+
 def test_the_part_is_finance() -> None:
     assert FINANCE_PART == "finance"
 
 
-def test_a_clean_output_passes_both_checks() -> None:
-    results = check_finance_output(
-        _registry(), _output(f"Margin fell to [[fact:{MARGIN}]] on FIN-1"), known_ids=KNOWN
-    )
-    assert [(r.check, r.passed) for r in results] == [
-        ("no_literal_numbers", True),
-        ("fact_ids_known", True),
-    ]
+def test_a_clean_output_passes_both_number_checks() -> None:
+    results = _results(_output(f"Margin fell to [[fact:{MARGIN}]] on FIN-1"))
+    assert results["no_literal_numbers"].passed
+    assert results["fact_ids_known"].passed
 
 
 def test_a_literal_number_and_an_unknown_fact_each_fail_their_check() -> None:
-    literal, known = check_finance_output(
-        _registry(),
-        _output("Burn is 112% [[fact:cpi.program]]", fact_id="cpi.program"),
-        known_ids=KNOWN,
-    )
+    results = _results(_output("Burn is 112% [[fact:cpi.program]]", fact_id="cpi.program"))
+    literal, known = results["no_literal_numbers"], results["fact_ids_known"]
     assert literal.error_type is ErrorType.NUMBER_MISMATCH
-    assert "explanations[0].statement" in literal.detail
     assert known.error_type is ErrorType.WRONG_CITATION
     assert "cpi.program" in known.detail
 
@@ -104,5 +107,4 @@ def test_each_signal_becomes_a_category_7_proposal_at_level_low() -> None:
     "text", ['The PM said "burn hit 112%"', "likelihood L4", "FIN-2 is not known"]
 )
 def test_quotes_anchor_ids_and_unknown_ids_may_not_hold_digits(text: str) -> None:
-    literal, _ = check_finance_output(_registry(), _output(text), known_ids=KNOWN)
-    assert literal.error_type is ErrorType.NUMBER_MISMATCH
+    assert _results(_output(text))["no_literal_numbers"].error_type is ErrorType.NUMBER_MISMATCH

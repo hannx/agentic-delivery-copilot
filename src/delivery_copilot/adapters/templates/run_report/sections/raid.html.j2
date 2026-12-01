@@ -19,17 +19,16 @@ Evidence: {{ signal.evidence.independent_citations }} independent Citations ({{ 
 {% set analyst = section.data.analyst %}
 {% if analyst is not none %}
 <h3>Risks proposed by the Risk Analyst, scored by code</h3>
-<p class="incomplete-note">{{ analyst.not_verified_text }}</p>
 {% if analyst.escalations %}
 <p class="notice"><strong>Proposed Escalation:</strong> {{ analyst.escalations | join(", ") }} (Critical).</p>
 {% endif %}
 {% if analyst.risks %}
 <ul>
 {% for risk in analyst.risks %}
-<li><strong>{{ risk.risk_id }}</strong>: {{ risk.description.text }} <span class="basis">[{{ risk.description.basis }}]</span>
+<li><strong>{{ risk.risk_id }}</strong>: {{ risk.description.text }} <span class="basis">[{{ risk.description.basis }}]</span>{% if risk.description.unverified is not none %} <span class="unverified">Unverified: {{ risk.description.unverified }}</span>{% endif %}
 <br>Risk Score {{ risk.score }}, {{ risk.level }}{% if risk.dm_to_decide %} (DM to decide){% endif %}{% if risk.any_five %} (lifted by the any-5 rule){% endif %}{% if risk.escalation %}; proposed Escalation{% endif %}.
-<br>Likelihood {{ risk.likelihood.value }} ({{ risk.likelihood.anchors | join(", ") }}): {{ risk.likelihood.reason.text }} <span class="basis">[{{ risk.likelihood.reason.basis }}]</span>{% if risk.likelihood.settling_evidence is not none %} Would settle it: {{ risk.likelihood.settling_evidence }}{% endif %}
-<br>Impact {{ risk.impact_used }}; analyst's impact {{ risk.impact.value }} ({{ risk.impact.anchors | join(", ") }}): {{ risk.impact.reason.text }} <span class="basis">[{{ risk.impact.reason.basis }}]</span>{% if risk.impact.settling_evidence is not none %} Would settle it: {{ risk.impact.settling_evidence }}{% endif %}{% if risk.impact_note is not none %}
+<br>Likelihood {{ risk.likelihood.value }} ({{ risk.likelihood.anchors | join(", ") }}): {{ risk.likelihood.reason.text }} <span class="basis">[{{ risk.likelihood.reason.basis }}]</span>{% if risk.likelihood.reason.unverified is not none %} <span class="unverified">Unverified: {{ risk.likelihood.reason.unverified }}</span>{% endif %}{% if risk.likelihood.settling_evidence is not none %} Would settle it: {{ risk.likelihood.settling_evidence }}{% endif %}
+<br>Impact {{ risk.impact_used }}; analyst's impact {{ risk.impact.value }} ({{ risk.impact.anchors | join(", ") }}): {{ risk.impact.reason.text }} <span class="basis">[{{ risk.impact.reason.basis }}]</span>{% if risk.impact.reason.unverified is not none %} <span class="unverified">Unverified: {{ risk.impact.reason.unverified }}</span>{% endif %}{% if risk.impact.settling_evidence is not none %} Would settle it: {{ risk.impact.settling_evidence }}{% endif %}{% if risk.impact_note is not none %}
 <br>{{ risk.impact_note }}{% endif %}
 <br>Anchors: {% for label, record_id in risk.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% endfor %}.
 Evidence: {{ risk.evidence.independent_citations }} independent Citations ({{ risk.evidence.source_types | map(attribute="value") | join(", ") }}); {{ risk.evidence.corroborating }} corroborate, {{ risk.evidence.contradicting }} contradict{% if risk.evidence.conflicting %}, conflicting{% endif %}.</li>
@@ -43,7 +42,7 @@ Evidence: {{ risk.evidence.independent_citations }} independent Citations ({{ ri
 <h3>{{ title }}</h3>
 <ul>
 {% for row in rows %}
-<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}{% if row.anchors %}
+<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}{% if row.statement.unverified is not none %} <span class="unverified">Unverified: {{ row.statement.unverified }}</span>{% endif %}{% if row.anchors %}
 Anchors: {% for label, record_id in row.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</li>
 {% endfor %}
 </ul>
@@ -54,7 +53,7 @@ Anchors: {% for label, record_id in row.anchors %}{{ label }} {{ record_id }}{% 
 <h3>{{ section.data.rag_title }}</h3>
 <ul>
 {% for row in section.data.rag_statuses %}
-<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}</li>
+<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}{% if row.statement.unverified is not none %} <span class="unverified">Unverified: {{ row.statement.unverified }}</span>{% endif %}</li>
 {% endfor %}
 </ul>
 {% endif %}

@@ -5,11 +5,10 @@
 {% if view is not none %}
 <h3>CR Candidates proposed by the Scope Analyst</h3>
 <p class="notice">{{ view.dm_decides_text }}</p>
-<p class="incomplete-note">{{ view.not_verified_text }}</p>
 {% if view.cr_candidates %}
 <ul>
 {% for candidate in view.cr_candidates %}
-<li><strong>{{ candidate.cr_candidate_id }}</strong> ({{ candidate.source_type }}): {{ candidate.reason.text }} <span class="basis">[{{ candidate.reason.basis }}]</span>
+<li><strong>{{ candidate.cr_candidate_id }}</strong> ({{ candidate.source_type }}): {{ candidate.reason.text }} <span class="basis">[{{ candidate.reason.basis }}]</span>{% if candidate.reason.unverified is not none %} <span class="unverified">Unverified: {{ candidate.reason.unverified }}</span>{% endif %}
 <br>Citations: {{ candidate.citations | join(", ") }}.
 <br>Signal level {{ candidate.level }}. Anchors: {% for label, record_id in candidate.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% endfor %}.</li>
 {% endfor %}
@@ -26,7 +25,7 @@
 <h3>{{ title }}</h3>
 <ul>
 {% for row in rows %}
-<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}{% if row.citations %}
+<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}{% if row.statement.unverified is not none %} <span class="unverified">Unverified: {{ row.statement.unverified }}</span>{% endif %}{% if row.citations %}
 Citations: {{ row.citations | join(", ") }}.{% endif %}</li>
 {% endfor %}
 </ul>

@@ -3,7 +3,8 @@
 Once every agent step has ended, code turns each analyst's validated output into Signals
 (the Risk Analyst's Risks and own Signals scored by ``raid_assessment``, the Scope Analyst's
 CR Candidates and own Signals by ``scope_assessment``, the Finance Analyst's Signals by
-``finance_analyst_review``, unless its output failed its checks), merges them with code's
+``finance_analyst_review``, whether or not their Claims passed the verification gate),
+merges them with code's
 Signals (``merge_signals``) and continues the merged list from the previous final week
 (``continue_signals``). That continuation assigns every ``signal_id`` of the run: code
 Signals keep their ordinals ahead of the analysts', each Risk ID and CR Candidate ID is its
@@ -17,8 +18,8 @@ Building is pure and idempotent on code Signals already continued, so a section 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel
 
@@ -33,6 +34,7 @@ from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_contracts.signals import Signal
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.claims import ClaimIndex, unverified_index
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult
 from delivery_copilot.domain.data_defects import reopened_work_items
 from delivery_copilot.domain.finance_analyst_review import FINANCE_PART, finance_signal_proposals
@@ -69,10 +71,11 @@ class RunSignals:
             level, anchors and Citations), in code's order.
         risk: The Risk Analyst's scored output; None unless its step completed.
         scope: The Scope Analyst's CR Candidates; None unless its step completed.
-        finance_signals: The Finance Analyst's Signals; empty unless it completed and its
-            output passed its checks.
+        finance_signals: The Finance Analyst's Signals; empty unless it completed.
         responding_signal_ids: The Signals an analyst said respond to the DM's request;
             empty when the run has no request.
+        unverified_signal_ids: Each Signal holding an analyst statement the verification
+            gate left unverified, with the first such statement's reason.
     """
 
     history: RunHistory
@@ -82,6 +85,7 @@ class RunSignals:
     scope: ScopeAssessment | None = None
     finance_signals: tuple[Signal, ...] = ()
     responding_signal_ids: tuple[str, ...] = ()
+    unverified_signal_ids: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def signals(self) -> tuple[Signal, ...]:
@@ -134,11 +138,9 @@ class _Outputs:
 
     @classmethod
     def of(cls, agents: AgentRunSummary | None) -> _Outputs:
-        finance_part = completed_part(agents, FINANCE_PART)
-        checked = finance_part is not None and not finance_part.failed_checks
         return cls(
             risk=analyst_output(agents, RISK_PART, RiskAnalystOutput),
-            finance=analyst_output(agents, FINANCE_PART, FinanceAnalystOutput) if checked else None,
+            finance=analyst_output(agents, FINANCE_PART, FinanceAnalystOutput),
             scope=analyst_output(agents, SCOPE_PART, ScopeAnalystOutput),
         )
 
@@ -170,55 +172,74 @@ def _finance(output: FinanceAnalystOutput | None, week: int) -> tuple[Signal, ..
     )
 
 
-def _answers(*statements: Statement) -> bool:
-    return any(statement.answers_request for statement in statements)
+_Said = tuple[_Key, tuple[Statement, ...]]
+"""An analyst Signal as its source raised it, and the statements it rests on."""
 
 
-def _risk_entry_answers(entry: RaidEntryProposal) -> bool:
+def _risk_entry_statements(entry: RaidEntryProposal) -> tuple[Statement, ...]:
     ratings = (entry.likelihood, entry.impact)
-    return _answers(entry.description, *(r.reason for r in ratings if r is not None))
+    return (entry.description, *(r.reason for r in ratings if r is not None))
 
 
-def _flagged(
-    source: SignalSource, signals: Iterable[Signal], statements: Iterable[bool]
-) -> list[_Key]:
+def _keyed(
+    source: SignalSource, signals: Iterable[Signal], statements: Iterable[tuple[Statement, ...]]
+) -> list[_Said]:
     return [
-        (source, signal.signal_id)
-        for signal, answers in zip(signals, statements, strict=True)
-        if answers
+        ((source, signal.signal_id), said) for signal, said in zip(signals, statements, strict=True)
     ]
 
 
-def _responding(
+def _signal_statements(
     outputs: _Outputs,
     risk: RiskAssessment | None,
     scope: ScopeAssessment | None,
     finance: Sequence[Signal],
-) -> list[_Key]:
-    """Every Signal whose statement an analyst marked as answering the DM's request."""
-    keys: list[_Key] = []
+) -> list[_Said]:
+    """Every analyst Signal with the statements it rests on, in merge order."""
+    said: list[_Said] = []
     if risk is not None and outputs.risk is not None:
         entries = [e for e in outputs.risk.raid_entries if e.raid_type is RaidType.RISK]
-        keys += _flagged(
-            SignalSource.RISK, (r.signal for r in risk.risks), map(_risk_entry_answers, entries)
+        said += _keyed(
+            SignalSource.RISK, (r.signal for r in risk.risks), map(_risk_entry_statements, entries)
         )
-        keys += _flagged(
-            SignalSource.RISK, risk.signals, (_answers(s.reason) for s in outputs.risk.signals)
-        )
+        said += _keyed(SignalSource.RISK, risk.signals, ((s.reason,) for s in outputs.risk.signals))
     if outputs.finance is not None:
-        keys += _flagged(
-            SignalSource.FINANCE, finance, (_answers(s.reason) for s in outputs.finance.signals)
+        said += _keyed(
+            SignalSource.FINANCE, finance, ((s.reason,) for s in outputs.finance.signals)
         )
     if scope is not None and outputs.scope is not None:
-        keys += _flagged(
+        said += _keyed(
             SignalSource.SCOPE,
             (c.signal for c in scope.cr_candidates),
-            (_answers(c.reason) for c in scope.cr_candidates),
+            ((c.reason,) for c in scope.cr_candidates),
         )
-        keys += _flagged(
-            SignalSource.SCOPE, scope.signals, (_answers(s.reason) for s in outputs.scope.signals)
+        said += _keyed(
+            SignalSource.SCOPE, scope.signals, ((s.reason,) for s in outputs.scope.signals)
         )
-    return keys
+    return said
+
+
+_SOURCE_PARTS: Final[Mapping[SignalSource, str]] = {
+    SignalSource.RISK: RISK_PART,
+    SignalSource.FINANCE: FINANCE_PART,
+    SignalSource.SCOPE: SCOPE_PART,
+}
+"""The agent step whose gate verdicts hold for each analyst source's statements."""
+
+
+def _unverified(said: Iterable[_Said], agents: AgentRunSummary | None) -> dict[_Key, str]:
+    """Each analyst Signal resting on an unverified statement of its own source's step."""
+    indexes: dict[SignalSource, ClaimIndex] = {
+        source: unverified_index(completed_part(agents, part))
+        for source, part in _SOURCE_PARTS.items()
+    }
+    found: dict[_Key, str] = {}
+    for key, statements in said:
+        index = indexes[key[0]]
+        reason = next((r for s in statements if (r := index.statement(s)) is not None), None)
+        if reason is not None:
+            found[key] = reason
+    return found
 
 
 def _final_ids(merged: Sequence[MergedSignal], current: Sequence[Signal]) -> dict[_Key, str]:
@@ -300,8 +321,14 @@ def build_run_signals(  # noqa: PLR0913  # the run's inputs, each a keyword
     history = continue_signals([entry.signal for entry in merged], previous, first_claim=code_led)
     current = history.current_signals
     ids = _final_ids(merged, current)
-    flagged = _responding(outputs, risk, scope, finance) if request is not None else []
+    said = _signal_statements(outputs, risk, scope, finance)
+    flagged = [key for key, st in said if any(s.answers_request for s in st)]
+    if request is None:
+        flagged = []
     responding = (ids[key] for key in flagged)
+    unverified: dict[str, str] = {}
+    for key, reason in _unverified(said, agents).items():
+        unverified.setdefault(ids[key], reason)
     final = tuple(
         replace(entry, signal=signal) for entry, signal in zip(merged, current, strict=True)
     )
@@ -313,6 +340,7 @@ def build_run_signals(  # noqa: PLR0913  # the run's inputs, each a keyword
         scope=None if scope is None else _re_id_scope(scope, ids),
         finance_signals=_re_id(finance, SignalSource.FINANCE, ids),
         responding_signal_ids=tuple(dict.fromkeys(responding)),
+        unverified_signal_ids=unverified,
     )
 
 

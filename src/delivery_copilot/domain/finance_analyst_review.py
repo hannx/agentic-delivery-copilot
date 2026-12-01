@@ -1,28 +1,27 @@
-"""What code makes of the Finance Analyst's output: its checks and its Signal proposals (G-8).
+"""What code makes of the Finance Analyst's output: its claim rules and Signal proposals (G-8).
 
-Both number checks of :mod:`delivery_copilot.domain.number_checks` run over every statement
-of the output against the run's Fact Registry (which by then holds any fact a query tool
-registered during the call). Each analyst Signal becomes a category 7 proposal at level Low,
-as code data-defect Signals have; code adds no Signal ID here (the run's merge numbers them,
-``run_signals``).
+The verification gate checks every Claim of the output (Story 3.9) with
+:data:`FINANCE_CLAIM_RULES`: only the run's record IDs may hold digits, since the Finance
+Analyst quotes no figure and uses no RAID anchor IDs. Each analyst Signal becomes a
+category 7 proposal at level Low, as code data-defect Signals have; code adds no Signal ID
+here (the run's merge numbers them, ``run_signals``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from typing import Final
 
 from delivery_contracts.answer_key import RiskLevel
-from delivery_contracts.facts import FactRegistry
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
 from delivery_contracts.signals import SignalProposal
-from delivery_copilot.domain.checks import CheckResult
-from delivery_copilot.domain.number_checks import analyst_prose, fact_ids_known, no_literal_numbers
+from delivery_copilot.domain.claim_checks import ClaimRules
 
 FINANCE_PART: Final = "finance"
 """The part of the run the Finance Analyst does; its Run Report section reads it."""
 DATA_DEFECT_LEVEL: Final = RiskLevel.LOW
 """Level of a data-defect Signal, as the code data-defect check sets it."""
+FINANCE_CLAIM_RULES: Final = ClaimRules(allow_quotes=False, allow_anchor_ids=False)
+"""Only record IDs may hold digits in a Finance Analyst Claim: no quote, no anchor ID."""
 
 
 def finance_signal_proposals(output: FinanceAnalystOutput, week: int) -> tuple[SignalProposal, ...]:
@@ -38,18 +37,3 @@ def finance_signal_proposals(output: FinanceAnalystOutput, week: int) -> tuple[S
         )
         for signal in output.signals
     )
-
-
-def check_finance_output(
-    registry: FactRegistry, output: FinanceAnalystOutput, *, known_ids: Collection[str]
-) -> tuple[CheckResult, CheckResult]:
-    """Run ``no_literal_numbers`` and ``fact_ids_known`` over the output's prose.
-
-    Only the run's record IDs (``known_ids``) may hold digits: the Finance Analyst quotes no
-    figure (quotes are verified only from Story 3.9) and uses no RAID anchor IDs.
-    """
-    prose = analyst_prose(output)
-    numbers = no_literal_numbers(
-        prose, known_ids=known_ids, allow_quotes=False, allow_anchor_ids=False
-    )
-    return numbers, fact_ids_known(prose, registry)
