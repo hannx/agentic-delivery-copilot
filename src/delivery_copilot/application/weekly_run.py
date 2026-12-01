@@ -7,8 +7,10 @@ run folder in review is created with its run record, and the Run Report page is 
 rendered and written into ``review/`` (FR-17, NFR-4). The Signal IDs are continued from the
 previous final week and the completed run is recorded in the Program's state (FR-73).
 Agent steps, if any, run after compute under the run's spend cap; their budget goes into the
-run record and the Run Report, with the run's Error Log (FR-44, FR-45). Later stories add the
-analysts and the gate.
+run record and the Run Report, with the run's Error Log (FR-44, FR-45). Each suspected prompt
+injection in the week's source text writes one ``injection_suspected`` Error Log entry, from
+the same check that raises its Signal (FR-46, AD-7). Later stories add the analysts and the
+gate.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from delivery_copilot.application.agent_steps import (
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.application.run_report import discover_sections
 from delivery_copilot.domain.agent_run import AgentRunSummary
+from delivery_copilot.domain.checks import error_log_entry
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, ComputeStep, run_compute
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
@@ -38,13 +41,14 @@ from delivery_copilot.domain.errors import (
 )
 from delivery_copilot.domain.history import RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
+from delivery_copilot.domain.injections import week_injections
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot, make_run_id
 from delivery_copilot.ports.artifact import ArtifactPort
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.run_store import RunStorePort
 from delivery_copilot.ports.source import SourcePort
-from delivery_copilot.ports.state import StatePort
+from delivery_copilot.ports.state import ErrorLogPort, StatePort
 from delivery_copilot.ports.trace import TracePort
 
 logger = logging.getLogger(__name__)
@@ -67,6 +71,21 @@ class StartedRun:
     """The run's Fact Registry, code Signals (with continued IDs) and compute failures."""
     history: RunHistory = field(default_factory=RunHistory)
     """The previous final week it was compared with, if any, and its Signals with status."""
+
+
+def _record_injections(
+    snapshot: WeekSnapshot, *, error_log: ErrorLogPort, run_id: str, clock: Clock
+) -> None:
+    """Write one Error Log entry per suspected injection in the loaded week (AD-7)."""
+    for found in week_injections(snapshot):
+        error_log.record_error(
+            error_log_entry(
+                found.result,
+                program_id=snapshot.program_id,
+                run_id=run_id,
+                recorded_at=clock.now(),
+            )
+        )
 
 
 def _check_agents(agent_steps: Sequence[AgentStep], llm_factory: LLMFactory | None) -> None:
@@ -185,6 +204,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             )
             budget = AgentBudgetRecord.from_summary(agents)
             record = record.model_copy(update={"agent_budget": budget})
+        _record_injections(snapshot, error_log=state, run_id=run_id, clock=clock)
         inputs = ReportInputs(
             record=record,
             snapshot=snapshot,

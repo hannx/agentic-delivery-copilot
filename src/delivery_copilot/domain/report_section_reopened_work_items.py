@@ -4,7 +4,8 @@ Lists each delivered Work Item that was reopened, with its delivered and reopen 
 current status, hours logged since the first reopen, acceptance criteria and description
 (what changed). The list is built by :func:`reopened_work_items` on the loaded week, the
 same pure function later scope analysis calls. Titles, criteria and descriptions are source
-text: the partial shows them escaped. When the week's data is missing, the section says why.
+text, marked as untrusted at load: the section unwraps them (:func:`unmark`) and the partial
+shows them escaped. When the week's data is missing, the section says why.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from delivery_contracts.work_items import WorkItem
 from delivery_copilot.domain.compute import ComputeInputs
 from delivery_copilot.domain.data_defects import ReopenedWorkItem, reopened_work_items
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
+from delivery_copilot.domain.untrusted_text import unmark
 
 KEY: Final = "reopened_work_items"
 ORDER: Final = 650
@@ -48,13 +50,13 @@ def _row(item: ReopenedWorkItem) -> ReopenedRow:
     return ReopenedRow(
         work_item_id=item.work_item_id,
         workstream_id=item.workstream_id,
-        title=item.title,
+        title=unmark(item.title),
         delivered_week=item.delivered_week,
         reopen_weeks=", ".join(str(week) for week in item.reopen_weeks),
         current_status=item.current_status.value,
         hours_since_reopen=str(hours),
-        acceptance_criteria=item.acceptance_criteria,
-        description=item.description,
+        acceptance_criteria=tuple(unmark(criterion) for criterion in item.acceptance_criteria),
+        description=None if item.description is None else unmark(item.description),
     )
 
 

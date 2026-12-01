@@ -4,7 +4,9 @@ The adapter knows only the operations and datasets of :mod:`delivery_contracts.s
 Every record is validated at the boundary; invalid records are quarantined and counted. A
 failing operation (error reply, timeout, lost connection), a missing dataset or a list dataset
 that is not a list becomes a :class:`~delivery_copilot.domain.runs.SourceGap` with a fixed
-reason; source text never reaches a gap, an exception message or a log line.
+reason; source text never reaches a gap, an exception message or a log line. Every free-text
+field of Transcripts and Work Items is marked as untrusted data before the week is returned
+(FR-46), so it reaches any prompt delimited.
 
 The stdio source runs ``<this interpreter> -m <module> <args>`` with the MCP SDK's default
 inherited environment, which holds no secrets.
@@ -35,6 +37,7 @@ from delivery_contracts.source import (
 )
 from delivery_copilot.domain.errors import SourceUnavailableError
 from delivery_copilot.domain.runs import GapReason, SourceGap, WeekSnapshot
+from delivery_copilot.domain.untrusted_text import mark_week_text
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +186,8 @@ class McpSource:
     async def load_week(self, program_id: str, week: int) -> WeekSnapshot:
         """Return one validated Program week, with data gaps for whatever failed or is off.
 
-        Gaps come in interface order of their operations.
+        Gaps come in interface order of their operations. Transcript and Work Item free text
+        is marked as untrusted data (:func:`mark_week_text`).
         """
         datasets: dict[str, ValidationResult[ContractModel]] = {}
         gaps = [
@@ -219,7 +223,10 @@ class McpSource:
             )
             gaps.extend(_gap(op, OPERATION_DATASETS[op], reason) for op in pending)
         gaps.sort(key=lambda gap: WEEK_OPERATIONS.index(gap.operation))
-        return WeekSnapshot(program_id=program_id, week=week, datasets=datasets, gaps=tuple(gaps))
+        snapshot = WeekSnapshot(
+            program_id=program_id, week=week, datasets=datasets, gaps=tuple(gaps)
+        )
+        return mark_week_text(snapshot)
 
 
 def _gap(operation: SourceOperation, datasets: Sequence[str], reason: GapReason) -> SourceGap:

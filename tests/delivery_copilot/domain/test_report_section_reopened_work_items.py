@@ -24,6 +24,7 @@ from delivery_copilot.domain.report_section_reopened_work_items import (
 from delivery_copilot.domain.run_report import ReportInputs
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost, Usage
+from delivery_copilot.domain.untrusted_text import mark_untrusted
 
 WorkItemFactory = Callable[..., WorkItem]
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -122,3 +123,21 @@ def test_missing_work_items_says_why(config: ProgramConfig) -> None:
 def test_missing_program_says_why(config: ProgramConfig, work_item: WorkItemFactory) -> None:
     data = _data(_inputs(config, (work_item("A-1"),), program=False))
     assert data["message"] == "Not listed: missing datasets: program"
+
+
+def test_marked_source_text_is_shown_unwrapped(
+    config: ProgramConfig, work_item: WorkItemFactory
+) -> None:
+    item = work_item(
+        "FIN-1",
+        title=mark_untrusted("Reporting pack"),
+        status_history=_history(("Done", "2026-04-03"), ("Reopened", "2026-04-06")),
+        acceptance_criteria=[mark_untrusted("Agreed reports")],
+        description=mark_untrusted("Three more reports wanted"),
+    )
+    [row] = _data(_inputs(config, (item,)))["rows"]
+    assert (row.title, row.acceptance_criteria, row.description) == (
+        "Reporting pack",
+        ("Agreed reports",),
+        "Three more reports wanted",
+    )

@@ -20,9 +20,12 @@ from delivery_contracts.source import (
     WEEK_OPERATIONS,
     SourceOperation,
 )
+from delivery_contracts.transcripts import Transcript
+from delivery_contracts.work_items import WorkItem
 from delivery_copilot.adapters.source_mcp import McpSource, ToolClient, _failure_reason
 from delivery_copilot.domain.errors import SourceUnavailableError
 from delivery_copilot.domain.runs import GapReason, SourceGap
+from delivery_copilot.domain.untrusted_text import is_marked, unmark
 from mcp_delivery_data.server import DEFAULT_DATA_ROOT, DEVELOPMENT_SEED, create_server
 
 PROGRAM_ID = "PRG-ERP"
@@ -386,3 +389,24 @@ def test_stdio_source_keeps_its_disabled_operations() -> None:
         disabled_operations=(SourceOperation.GET_TRANSCRIPTS,),
     )
     assert source.disabled_operations == frozenset({SourceOperation.GET_TRANSCRIPTS})
+
+
+@pytest.mark.parametrize("week", [1, 4, 8])
+def test_every_free_text_field_of_transcripts_and_work_items_is_marked(week: int) -> None:
+    snapshot = anyio.run(_source(create_server()).load_week, PROGRAM_ID, week)
+    transcripts = [t for t in snapshot.datasets["transcripts"].valid if isinstance(t, Transcript)]
+    utterances = [u for t in transcripts for u in t.utterances]
+    assert utterances
+    assert all(is_marked(u.text) for u in utterances)
+    assert not any(is_marked(u.utterance_id) or is_marked(u.speaker_id) for u in utterances)
+    items = [i for i in snapshot.datasets["work_items"].valid if isinstance(i, WorkItem)]
+    assert items
+    for item in items:
+        assert is_marked(item.title)
+        assert item.description is None or is_marked(item.description)
+        assert all(is_marked(criterion) for criterion in item.acceptance_criteria)
+        assert not is_marked(item.work_item_id)
+    raw = {item["work_item_id"]: item for item in _committed(week, "work_items")}
+    assert {i.work_item_id: unmark(i.title) for i in items} == {
+        key: value["title"] for key, value in raw.items()
+    }
