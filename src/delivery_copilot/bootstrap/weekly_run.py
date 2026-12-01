@@ -161,6 +161,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
         clock=run_clock,
         mode=llm_mode,
         recordings_dir=runs_dir / RECORDINGS_FOLDER,
+        redactor=build_redactor(env),
     )
 
     async def start() -> StartedRun:

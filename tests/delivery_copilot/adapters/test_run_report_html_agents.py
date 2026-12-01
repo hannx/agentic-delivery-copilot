@@ -77,6 +77,25 @@ def test_spend_cap_and_incomplete_agent_work_are_shown(config: ProgramConfig) ->
     )
 
 
+def test_a_failed_parts_reason_is_shown_escaped_on_its_notice(config: ProgramConfig) -> None:
+    reason = "API status 401; CLI said: <b>Invalid</b> API key [SECRET]"
+    summary = AgentRunSummary(
+        max_budget_usd=Decimal(1),
+        cost=COST,
+        parts=(
+            AgentPartResult(
+                "finance", AgentRole.FINANCE_ANALYST, AgentPartStatus.FAILED, detail=reason
+            ),
+        ),
+    )
+    html = _render(replace(_inputs(config), agents=summary))
+    assert (
+        "Reason reported: API status 401; CLI said: &lt;b&gt;Invalid&lt;/b&gt; API key [SECRET]"
+        in html
+    )
+    assert "<b>Invalid</b>" not in html
+
+
 def test_error_log_entries_are_listed_and_escaped(config: ProgramConfig) -> None:
     entry = ErrorLogEntry(
         program_id="PRG-ERP",

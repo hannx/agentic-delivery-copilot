@@ -161,13 +161,15 @@ class DataGapNotice:
 class AgentNotice:
     """An agent step that did not complete: its part, role and a fixed status text.
 
-    ``label`` names the missing analysis, e.g. ``Finance analysis``.
+    ``label`` names the missing analysis, e.g. ``Finance analysis``; ``detail`` is why a
+    failed call failed, in the model runtime's words as the adapter redacted them.
     """
 
     part: str
     role: str
     status: str
     label: str = ""
+    detail: str | None = None
 
 
 def analysis_label(part: str) -> str:
@@ -286,6 +288,7 @@ def _agent_notices(agents: AgentRunSummary | None) -> tuple[AgentNotice, ...]:
             role=part.role.value,
             status=part.status_text,
             label=analysis_label(part.part),
+            detail=part.detail,
         )
         for part in agents.incomplete_parts
     )

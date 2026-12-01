@@ -22,6 +22,7 @@ from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.agents.dm_request import DM_REQUEST_RULE
 from delivery_copilot.agents.query_tools import NO_SESSION, hours_tool
 from delivery_copilot.application.agent_steps import (
+    AGENT_CALL_CHECK,
     AgentInputs,
     AgentRunContext,
     AgentStep,
@@ -366,12 +367,13 @@ def test_a_timed_out_call_has_its_own_status(config: ProgramConfig) -> None:
     assert harness.error_log.entries == []
 
 
-def test_a_failed_call_fails_its_step_only_and_writes_no_entry(
+def test_a_failed_call_fails_its_step_only_and_writes_one_entry_with_its_reason(
     config: ProgramConfig, caplog: pytest.LogCaptureFixture
 ) -> None:
+    reason = "subtype success; API status 401; CLI said: Invalid API key [SECRET]"
     canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = {
         AgentRole.RISK_ANALYST: [Finding(text="risk")],
-        AgentRole.FINANCE_ANALYST: [LLMCallError("bad output")],
+        AgentRole.FINANCE_ANALYST: [LLMCallError("bad output", detail=reason)],
         AgentRole.SCOPE_ANALYST: [Finding(text="scope")],
     }
     harness = _Harness(config, canned=canned, cost=Decimal("0.01"))
@@ -379,8 +381,25 @@ def test_a_failed_call_fails_its_step_only_and_writes_no_entry(
         summary = harness.run()
     assert harness.statuses(summary)[1] == ("finance", AgentPartStatus.FAILED)
     assert harness.statuses(summary)[2] == ("scope", AgentPartStatus.COMPLETED)
-    assert harness.error_log.entries == []
-    assert "finance" in caplog.text
+    assert summary.parts[1].detail == reason
+    [entry] = harness.error_log.entries
+    assert entry.error_type is ErrorType.AGENT_CALL_FAILED
+    assert entry.found_by == AGENT_CALL_CHECK
+    assert entry.detail == f"finance (finance_analyst) failed: {reason}"
+    assert f"agent step finance failed: LLMCallError: {reason}" in caplog.text
+
+
+def test_a_failed_call_without_a_reason_names_its_error_type(config: ProgramConfig) -> None:
+    canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = {
+        AgentRole.RISK_ANALYST: [Finding(text="risk")],
+        AgentRole.FINANCE_ANALYST: [LLMCallError("bad output")],
+        AgentRole.SCOPE_ANALYST: [Finding(text="scope")],
+    }
+    harness = _Harness(config, canned=canned, cost=Decimal("0.01"))
+    summary = harness.run()
+    assert summary.parts[1].detail is None
+    [entry] = harness.error_log.entries
+    assert entry.detail == "finance (finance_analyst) failed: LLMCallError"
 
 
 def test_a_crashing_call_fails_its_step_only(

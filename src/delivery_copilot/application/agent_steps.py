@@ -58,6 +58,8 @@ logger = logging.getLogger(__name__)
 
 SDK_BUDGET_STOP: Final = "sdk_max_budget_usd"
 SDK_TURN_STOP: Final = "sdk_max_turns"
+AGENT_CALL_CHECK: Final = "agent_call"
+"""The check named in the Error Log entry of a failed agent call."""
 
 
 @dataclass(frozen=True)
@@ -159,8 +161,18 @@ async def _call(
         logger.warning("agent step %s timed out", step.part)
         return AgentPartResult(step.part, step.role, AgentPartStatus.TIMED_OUT)
     except LLMError as error:
-        logger.warning("agent step %s failed: %s", step.part, type(error).__name__)
-        return AgentPartResult(step.part, step.role, AgentPartStatus.FAILED)
+        # The detail is the adapter's redacted, cut reason (subtype, CLI text, exit code).
+        kind = type(error).__name__
+        reason = kind if error.detail is None else f"{kind}: {error.detail}"
+        logger.warning("agent step %s failed: %s", step.part, reason)
+        recorder.record(
+            CheckResult.failed(
+                AGENT_CALL_CHECK,
+                ErrorType.AGENT_CALL_FAILED,
+                f"{_label(step)} failed: {error.detail or kind}",
+            )
+        )
+        return AgentPartResult(step.part, step.role, AgentPartStatus.FAILED, detail=error.detail)
     return AgentPartResult(step.part, step.role, AgentPartStatus.COMPLETED, output)
 
 

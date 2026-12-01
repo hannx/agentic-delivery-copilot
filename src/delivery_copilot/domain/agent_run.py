@@ -56,6 +56,8 @@ class AgentPartResult:
         output: The validated structured output, when the step completed.
         failed_checks: The step's output checks that failed (each also an Error Log
             entry); the call still completed, and the Run Report decides what to withhold.
+        detail: Why a failed call failed, in the model runtime's words, redacted by the
+            adapter; None when it gave no reason.
     """
 
     part: str
@@ -63,6 +65,7 @@ class AgentPartResult:
     status: AgentPartStatus
     output: BaseModel | None = field(default=None, compare=False)
     failed_checks: tuple[CheckResult, ...] = ()
+    detail: str | None = None
 
     @property
     def status_text(self) -> str:

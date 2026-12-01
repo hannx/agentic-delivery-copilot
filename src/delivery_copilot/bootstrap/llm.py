@@ -20,6 +20,7 @@ from delivery_copilot.adapters.llm_recording import CallRecordStore, RecordingLL
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
 from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
 from delivery_copilot.application.agent_steps import AgentRunContext
+from delivery_copilot.domain.redaction import Redactor
 from delivery_copilot.hooks.guards import AgentGuards
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.llm import LLMPort
@@ -39,6 +40,7 @@ def build_llm_port(  # noqa: PLR0913  # every adapter setting is a keyword
     tracer: TracePort | None = None,
     hooks: HookFactory | None = None,
     call_timeout_seconds: float | None = None,
+    redactor: Redactor | None = None,
 ) -> LLMPort:
     """Return the LLMPort for ``mode``, running agents in the product plugin directory.
 
@@ -50,6 +52,7 @@ def build_llm_port(  # noqa: PLR0913  # every adapter setting is a keyword
         tracer: Traces live agent and tool calls; replayed calls are not traced.
         hooks: Builds each role's SDK hooks (the run's guards); None adds none.
         call_timeout_seconds: Wall time after which a live call is stopped.
+        redactor: Redacts a failed call's reason; the name pools and key shapes if None.
 
     Raises:
         ValueError: ``mode`` is not one of ``live``, ``record`` or ``replay``.
@@ -67,6 +70,7 @@ def build_llm_port(  # noqa: PLR0913  # every adapter setting is a keyword
         tracer=tracer,
         hooks=hooks,
         call_timeout_seconds=call_timeout_seconds,
+        redactor=redactor,
     )
     return live if mode == "live" else RecordingLLM(live, store)
 
@@ -79,8 +83,12 @@ def build_guarded_llm(  # noqa: PLR0913  # the run, its config and every port th
     clock: Clock,
     mode: LLMMode,
     recordings_dir: Path,
+    redactor: Redactor | None = None,
 ) -> LLMPort:
-    """Return the LLMPort of one run's agent steps, guarded by that run's hooks."""
+    """Return the LLMPort of one run's agent steps, guarded by that run's hooks.
+
+    ``redactor`` (built from the run's secret values) redacts a failed call's reason.
+    """
     guards = AgentGuards(
         program_id=context.program_id,
         run_id=context.run_id,
@@ -97,4 +105,5 @@ def build_guarded_llm(  # noqa: PLR0913  # the run, its config and every port th
         tracer=context.tracer,
         hooks=guards.for_role,
         call_timeout_seconds=config.run_budget.call_timeout_seconds,
+        redactor=redactor,
     )

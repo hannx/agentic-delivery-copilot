@@ -20,6 +20,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from decimal import Decimal
@@ -30,8 +31,10 @@ import anyio
 from claude_agent_sdk import (
     ClaudeAgentOptions,
     ClaudeSDKError,
+    CLINotFoundError,
     HookMatcher,
     Message,
+    ProcessError,
     ResultError,
     ResultMessage,
     SdkMcpTool,
@@ -44,7 +47,7 @@ from pydantic import BaseModel, ValidationError
 from delivery_contracts.model_roles import AgentRole, ModelRoles
 from delivery_copilot.adapters.output_schema import strict_output_schema
 from delivery_copilot.domain.guards import COPILOT_SERVER, check_tool_is_internal, mcp_tool_name
-from delivery_copilot.domain.redaction import JsonLike
+from delivery_copilot.domain.redaction import JsonLike, Redactor
 from delivery_copilot.domain.tracing import TraceEvent, TraceKind, Usage
 from delivery_copilot.ports.llm import (
     LLMBudgetExceededError,
@@ -188,10 +191,77 @@ def _agent_call_event(
     )
 
 
-def _stop_error(role: str, subtype: str | None, text: str) -> LLMCallError:
-    """Return the error for a call that ended with ``subtype``: a stop error or a call error."""
+def _stop_error(
+    role: str, subtype: str | None, text: str, detail: str | None = None
+) -> LLMCallError:
+    """Return the error for a call that ended with ``subtype``: a stop error or a call error.
+
+    ``detail``, the redacted reason, is kept on the error and added to its message.
+    """
     error = STOP_ERRORS.get(subtype or "", LLMCallError)
-    return error(f"role {role}: {text}")
+    message = f"role {role}: {text}" if detail is None else f"role {role}: {text}: {detail}"
+    return error(message, detail=detail)
+
+
+_HOME: Final = re.compile(r"(?:/Users|/home)/[^/\s]+")
+"""A home folder in a path; it names the local user, so it becomes ``~``."""
+
+
+def _reason_parts(  # noqa: PLR0913  # every field the CLI may report about a failure
+    *,
+    subtype: str | None = None,
+    api_error_status: int | None = None,
+    errors: Sequence[str] | None = None,
+    text: str | None = None,
+    exit_code: int | None = None,
+    stderr: str | None = None,
+) -> list[str]:
+    parts = [] if subtype is None else [f"subtype {subtype}"]
+    if api_error_status is not None:
+        parts.append(f"API status {api_error_status}")
+    if errors:
+        parts.append(f"errors: {'; '.join(errors)}")
+    if text:
+        parts.append(f"CLI said: {text}")
+    if exit_code is not None:
+        parts.append(f"exit code {exit_code}")
+    if stderr:
+        parts.append(f"stderr: {stderr}")
+    return parts
+
+
+def _result_reason(result: ResultMessage) -> list[str]:
+    """What an error result says about its failure."""
+    return _reason_parts(
+        subtype=result.subtype,
+        api_error_status=result.api_error_status,
+        errors=result.errors,
+        text=result.result,
+    )
+
+
+def _sdk_error_reason(error: ClaudeSDKError, result: ResultMessage | None) -> list[str]:
+    """What an SDK exception says about its failure, or the last result when it says nothing.
+
+    A missing CLI is named without its path; any other exception gives its type and text.
+    """
+    if isinstance(error, ResultError):
+        return _reason_parts(
+            subtype=error.subtype,
+            api_error_status=error.api_error_status,
+            errors=error.errors,
+            text=error.result,
+            exit_code=error.exit_code,
+        )
+    if isinstance(error, ProcessError):
+        parts = _reason_parts(exit_code=error.exit_code, stderr=error.stderr)
+    elif isinstance(error, CLINotFoundError):
+        parts = ["the Claude Code CLI was not found"]
+    else:
+        parts = [f"{type(error).__name__}: {error}"]
+    if result is not None and result.is_error:
+        parts = [*_result_reason(result), *parts]
+    return parts
 
 
 def _sdk_error_subtype(error: ClaudeSDKError, result: ResultMessage | None) -> str | None:
@@ -210,6 +280,10 @@ async def _close(stream: AsyncIterator[Message]) -> None:
         await aclose()
     except Exception as error:  # the call has already failed; report the timeout
         logger.warning("closing a timed-out SDK stream failed: %s", type(error).__name__)
+
+
+MAX_DETAIL_CHARS: Final = 600
+"""A failure reason is cut to this many characters, ellipsis included."""
 
 
 class QueryFn(Protocol):
@@ -245,6 +319,7 @@ class ClaudeSdkLLM:
         tracer: TracePort | None = None,
         hooks: HookFactory | None = None,
         call_timeout_seconds: float | None = None,
+        redactor: Redactor | None = None,
     ) -> None:
         """Check the configuration and keep it for later calls.
 
@@ -256,6 +331,8 @@ class ClaudeSdkLLM:
             tracer: Where agent and tool calls are traced; None traces nothing.
             hooks: Builds each role's SDK hooks (the run's guards); None adds none.
             call_timeout_seconds: Wall time after which a call is stopped; None waits.
+            redactor: Redacts a failure's reason before it leaves the adapter; the name
+                pools and credential shapes if None.
 
         Raises:
             LLMConfigError: The runtime directory is not a plugin, a tool could reach
@@ -268,6 +345,7 @@ class ClaudeSdkLLM:
         self._tracer = tracer
         self._hooks = hooks
         self._timeout = call_timeout_seconds
+        self._redactor = redactor or Redactor.from_name_pools()
         for sdk_tool in tools:
             internal = check_tool_is_internal(sdk_tool.name, sdk_tool.description)
             if not internal.passed:
@@ -352,6 +430,7 @@ class ClaudeSdkLLM:
                 role,
                 result.subtype,
                 f"call failed with subtype {result.subtype} (is_error={result.is_error})",
+                self._detail(_result_reason(result)),
             )
         try:
             output = request.output_schema.model_validate(result.structured_output)
@@ -384,13 +463,24 @@ class ClaudeSdkLLM:
             self._trace(request, options.model, result, type(error).__name__)
             if isinstance(error, ClaudeSDKError):
                 subtype = _sdk_error_subtype(error, result)
-                raise _stop_error(role, subtype, "SDK call failed") from error
+                detail = self._detail(_sdk_error_reason(error, result))
+                raise _stop_error(role, subtype, "SDK call failed", detail) from error
             raise
         if scope.cancelled_caught:
             await _close(stream)
             self._trace(request, options.model, result, TIMEOUT)
             raise LLMTimeoutError(f"role {role}: call stopped after {self._timeout} seconds")
         return result
+
+    def _detail(self, parts: Sequence[str]) -> str | None:
+        """The reason as one redacted line, cut to :data:`MAX_DETAIL_CHARS`; None if empty."""
+        if not parts:
+            return None
+        text = _HOME.sub("~", " ".join("; ".join(parts).split()))
+        text = self._redactor.redact(text)
+        if len(text) > MAX_DETAIL_CHARS:
+            text = f"{text[: MAX_DETAIL_CHARS - 1]}\N{HORIZONTAL ELLIPSIS}"
+        return text
 
     def _trace(
         self,

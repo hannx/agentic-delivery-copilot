@@ -74,7 +74,16 @@ class LLMPort(Protocol):
 
 
 class LLMError(Exception):
-    """Base class for every LLMPort failure."""
+    """Base class for every LLMPort failure.
+
+    ``detail`` says why the call failed in the model runtime's own words (subtype, error
+    text, exit code), already redacted and cut by the adapter; None when it gave no reason.
+    """
+
+    def __init__(self, message: str = "", *, detail: str | None = None) -> None:
+        """Keep the message and the redacted reason, if any."""
+        super().__init__(message)
+        self.detail = detail
 
 
 class LLMCallError(LLMError):

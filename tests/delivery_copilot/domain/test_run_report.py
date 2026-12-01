@@ -364,6 +364,16 @@ def test_incomplete_agent_parts_become_notices_and_the_budget_line_is_shown(
     assert report.budget_line == format_budget_line(_summary())
 
 
+def test_a_failed_parts_reason_is_on_its_notice(config: ProgramConfig) -> None:
+    reason = "subtype success; API status 401; CLI said: Invalid API key [SECRET]"
+    failed = AgentPartResult(
+        "finance", AgentRole.FINANCE_ANALYST, AgentPartStatus.FAILED, detail=reason
+    )
+    inputs = replace(_inputs(config, _snapshot()), agents=replace(_summary(), parts=(failed,)))
+    [notice] = build_run_report(inputs, ()).agent_notices
+    assert notice.detail == reason
+
+
 def test_the_header_shows_the_runs_duration_once_it_finished(config: ProgramConfig) -> None:
     inputs = _inputs(config, _snapshot())
     assert build_run_report(inputs, ()).duration is None

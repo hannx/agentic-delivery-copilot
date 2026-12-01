@@ -28,7 +28,7 @@ def _raw(**overrides: object) -> dict[str, Any]:
     return values
 
 
-def test_error_types_are_the_ad17_seven_and_the_guard_types() -> None:
+def test_error_types_are_the_ad17_seven_the_guard_types_and_failed_calls() -> None:
     assert {error_type.value for error_type in ErrorType} == {
         "wrong_citation",
         "wrong_speaker",
@@ -42,6 +42,7 @@ def test_error_types_are_the_ad17_seven_and_the_guard_types() -> None:
         "protected_path_access",
         "turn_limit_reached",
         "budget_exhausted",
+        "agent_call_failed",
     }
 
 

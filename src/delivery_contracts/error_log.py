@@ -16,7 +16,7 @@ from delivery_contracts.program_config import SimpleName
 
 
 class ErrorType(StrEnum):
-    """What went wrong: the AD-17 types and the agent guard types (Story 3.2)."""
+    """What went wrong: the AD-17 types, the agent guard types (Story 3.2) and a failed call."""
 
     WRONG_CITATION = "wrong_citation"
     WRONG_SPEAKER = "wrong_speaker"
@@ -30,6 +30,7 @@ class ErrorType(StrEnum):
     PROTECTED_PATH_ACCESS = "protected_path_access"
     TURN_LIMIT_REACHED = "turn_limit_reached"
     BUDGET_EXHAUSTED = "budget_exhausted"
+    AGENT_CALL_FAILED = "agent_call_failed"
 
 
 class CaughtBy(StrEnum):
