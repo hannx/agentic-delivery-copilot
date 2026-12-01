@@ -77,7 +77,9 @@ _HAIKU = "claude-haiku-5-5"
 
 DEFAULT_MODEL_ROLES = ModelRoles(
     roles={
-        AgentRole.RISK_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
+        AgentRole.RISK_ANALYST: ModelRoleSettings(
+            model=_SONNET, effort="medium", skills=("raid-rubric",)
+        ),
         AgentRole.FINANCE_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
         AgentRole.SCOPE_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
         AgentRole.PACK_WRITER: ModelRoleSettings(model=_OPUS, effort="high"),
@@ -86,4 +88,5 @@ DEFAULT_MODEL_ROLES = ModelRoles(
         AgentRole.SUPPORT_VERIFIER: ModelRoleSettings(model=_HAIKU, effort="low"),
     }
 )
-"""Starting assignment from AD-9. Tools and Skills are added by the agent stories."""
+"""Starting assignment from AD-9. Tools and Skills are added by the agent stories: the Risk
+Analyst applies the ``raid-rubric`` Skill (Story 3.5)."""

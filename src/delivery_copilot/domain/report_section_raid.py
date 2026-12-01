@@ -1,9 +1,13 @@
-"""Run Report section: RAID, the Risk and status Signals that code detected (FR-12).
+"""Run Report section: RAID, the Risk and status Signals of code and the Risk Analyst (FR-12).
 
 Shows each category 5 Signal raised by the ``raid`` compute step (a blocked Dependency on the
 critical path) with its Signal ID, level, description, anchors and the evidence strength
 computed by code from its Citations. When the step was skipped or failed, the section says
 why; otherwise, without a Signal, it says there is no blocked critical-path Dependency.
+
+Beside them it shows the Risk Analyst's work, scored by code (``raid_analyst_view``): each
+Risk's Risk ID, Risk Score or range ("DM to decide"), anchors, evidence strength, basis
+labels and Escalation. When the analyst's step did not complete, one note names its status.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from delivery_contracts.answer_key import SignalCategory
 from delivery_contracts.signals import Signal
 from delivery_copilot.domain.compute import ComputeFailure
 from delivery_copilot.domain.compute_raid import DATASETS, KEY, ORDER
+from delivery_copilot.domain.raid_analyst_view import analyst_view, anchor_pairs
 from delivery_copilot.domain.risk import EvidenceItem, EvidenceStrength, evidence_strength
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
 
@@ -42,25 +47,12 @@ class RaidSignalRow:
     evidence: EvidenceStrength
 
 
-def _anchors(signal: Signal) -> tuple[tuple[str, str], ...]:
-    anchors = signal.anchors
-    groups = (
-        ("Dependency", anchors.dependency_ids),
-        ("Work Item", anchors.work_item_ids),
-        ("Milestone", anchors.milestone_ids),
-        ("Workstream", anchors.workstream_ids),
-        ("Assumption", anchors.assumption_ids),
-        ("Utterance", anchors.utterance_ids),
-    )
-    return tuple((label, record_id) for label, ids in groups for record_id in ids)
-
-
 def _row(signal: Signal) -> RaidSignalRow:
     return RaidSignalRow(
         signal_id=signal.signal_id,
         level=signal.level.value,
         description=signal.description,
-        anchors=_anchors(signal),
+        anchors=anchor_pairs(signal.anchors),
         evidence=evidence_strength(EvidenceItem(citation) for citation in signal.citations),
     )
 
@@ -80,7 +72,14 @@ def _build(inputs: ReportInputs) -> SectionData:
         for signal in computed.signals
         if signal.category is SignalCategory.RISK_AND_STATUS
     )
-    return {"note": note, "signals": rows, "empty_text": NO_SIGNAL_TEXT}
+    analyst, analyst_note = analyst_view(inputs)
+    return {
+        "note": note,
+        "signals": rows,
+        "empty_text": NO_SIGNAL_TEXT,
+        "analyst": analyst,
+        "analyst_note": analyst_note,
+    }
 
 
 SECTION: Final = SectionSpec(key=KEY, title="RAID", order=ORDER, datasets=DATASETS, build=_build)
