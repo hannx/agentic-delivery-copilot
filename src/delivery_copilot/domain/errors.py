@@ -54,3 +54,31 @@ class FactComputationError(CopilotError):
 
 class ComputeStepError(CopilotError):
     """A compute module or step is malformed: no ``COMPUTE``, wrong type, bad key or datasets."""
+
+
+class StateError(CopilotError):
+    """The state database cannot be read or written, or a run cannot be told apart."""
+
+
+class UnknownRunError(CopilotError):
+    """No run with this ID is recorded in the Program's state."""
+
+
+class RunAlreadyFinalError(CopilotError):
+    """The run is already final; a final run never changes (AD-14)."""
+
+
+class WeekAlreadyFinalError(CopilotError):
+    """Another run of the same week is already final; the message names it."""
+
+
+class RunNotInReviewError(CopilotError):
+    """The run has no Run Report page in review, so it cannot be finalised."""
+
+
+class StaleComparisonError(CopilotError):
+    """The run compared with a week that is no longer the previous final week.
+
+    A week was finalised after the run was made, so its Signal IDs and trends are out of date:
+    start a new run of the week.
+    """

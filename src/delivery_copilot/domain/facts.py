@@ -58,6 +58,14 @@ def fact_anchor(fact_id: str) -> str:
     return f"{ANCHOR_PREFIX}{fact_id}"
 
 
+@dataclass(frozen=True)
+class ShownValue:
+    """A value rounded for display and its text."""
+
+    value: Decimal
+    text: str
+
+
 def _text(value: Decimal, unit: FactUnit, currency: str | None) -> str:
     if unit is FactUnit.MONEY:
         return f"{currency} {value:,.2f}"
@@ -70,6 +78,33 @@ def _text(value: Decimal, unit: FactUnit, currency: str | None) -> str:
     return str(value)
 
 
+def _rounded(value: Decimal, unit: FactUnit) -> Decimal:
+    shown = value * HUNDRED if unit is FactUnit.PERCENT else value
+    rounded = shown.quantize(QUANTUM[unit], rounding=ROUND_HALF_UP)
+    return rounded if rounded else abs(rounded)  # a value that rounds to zero has no minus sign
+
+
+def format_value(value: Decimal, unit: FactUnit, currency: str | None) -> ShownValue:
+    """Round an unrounded fact value half up for its unit and format it for display."""
+    rounded = _rounded(value, unit)
+    return ShownValue(value=rounded, text=_text(rounded, unit, currency))
+
+
+def format_change(change: Decimal, unit: FactUnit, currency: str | None) -> str:
+    """Format the change of a figure between two weeks, signed; percent in percentage points.
+
+    The change is rounded like the figure itself; a change that rounds to zero has no sign.
+    """
+    rounded = _rounded(change, unit)
+    sign = "+" if rounded > 0 else "-" if rounded < 0 else ""
+    size = abs(rounded)
+    if unit is FactUnit.PERCENT:
+        return f"{sign}{size} pp"
+    if unit is FactUnit.MONEY:
+        return f"{currency} {sign}{size:,.2f}"
+    return f"{sign}{_text(size, unit, currency)}"
+
+
 def resolve_fact(registry: FactRegistry, fact_id: str) -> ResolvedFact:
     """Return the fact ``fact_id`` of ``registry``, rounded half up and formatted.
 
@@ -77,14 +112,11 @@ def resolve_fact(registry: FactRegistry, fact_id: str) -> ResolvedFact:
         FactRegistryError: If no such fact is registered.
     """
     fact = registry.get(fact_id)
-    shown = fact.value * HUNDRED if fact.unit is FactUnit.PERCENT else fact.value
-    value = shown.quantize(QUANTUM[fact.unit], rounding=ROUND_HALF_UP)
-    if not value:
-        value = abs(value)  # a value that rounds to zero is shown without a minus sign
+    shown = format_value(fact.value, fact.unit, fact.currency)
     return ResolvedFact(
         fact_id=fact.fact_id,
-        value=value,
-        text=_text(value, fact.unit, fact.currency),
+        value=shown.value,
+        text=shown.text,
         unit=fact.unit,
         audience=fact.audience,
         sources=fact.sources,

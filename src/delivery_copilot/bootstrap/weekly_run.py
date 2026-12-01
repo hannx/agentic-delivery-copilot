@@ -8,21 +8,25 @@ environment mapping (default ``os.environ``, AD-11).
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
 import anyio
 
-from delivery_contracts.program_config import ProgramConfig, SourceConfig
+from delivery_contracts.program_config import SIMPLE_NAME_PATTERN, ProgramConfig, SourceConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.clock import SystemClock
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.source_mcp import McpSource
+from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer, install_log_redaction
+from delivery_copilot.domain.errors import StateError, UnknownProgramError, UnknownRunError
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.source import SourcePort
 from delivery_copilot.ports.trace import TracePort
@@ -33,6 +37,7 @@ DEFAULT_CONFIG_DIR: Final = REPO_ROOT / "config" / "programs"
 DEFAULT_RUNS_DIR: Final = REPO_ROOT / "runs"
 """Root of the run folders ``runs/<program>/<run_id>/``."""
 LOG_FORMAT: Final = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+_SIMPLE_NAME: Final = re.compile(SIMPLE_NAME_PATTERN)
 
 SourceFactory = Callable[[SourceConfig], SourcePort]
 """Builds the SourcePort from the Program's source config."""
@@ -112,6 +117,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
         SourceUnavailableError: If the source cannot be reached.
         RunFolderExistsError: If the run folder already exists.
         InvalidRequestError: If ``request`` is blank.
+        StateError: If the Program's state cannot be read or written.
     """
     config = with_disabled_operations(
         load_program_config(config_dir, program_id), disabled_operations
@@ -128,9 +134,55 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             request=request,
             source=source,
             run_store=FileRunStore(runs_dir),
+            state=SqliteState(runs_dir),
             clock=clock or SystemClock(),
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
         )
 
     return anyio.run(start)
+
+
+def _program_of_run(state: SqliteState, run_id: str) -> str:
+    programs = state.programs_with_run(run_id)
+    if not programs:
+        msg = f"run {run_id} is not recorded in any Program's state under {state.runs_root}"
+        raise UnknownRunError(msg)
+    if len(programs) > 1:
+        msg = (
+            f"run {run_id} is recorded for several Programs: {', '.join(programs)}; give --program"
+        )
+        raise StateError(msg)
+    return programs[0]
+
+
+def finalise_weekly(
+    *,
+    run_id: str,
+    program_id: str | None = None,
+    runs_dir: Path = DEFAULT_RUNS_DIR,
+    clock: Clock | None = None,
+) -> FinalisedRun:
+    """Finalise run ``run_id``; without ``program_id`` its Program is found from the state.
+
+    Raises:
+        UnknownProgramError: If ``program_id`` is not a valid Program ID.
+        UnknownRunError: If the run is not recorded (for the Program, or for any Program).
+        StateError: If several Programs record the run, or the state cannot be used.
+        RunAlreadyFinalError: If the run is already final.
+        WeekAlreadyFinalError: If another run of its week is final.
+        StaleComparisonError: If its previous final week has changed since it was made.
+        RunFolderExistsError: If the run already has a ``final/`` folder.
+    """
+    state = SqliteState(runs_dir)
+    if program_id is not None and not _SIMPLE_NAME.fullmatch(program_id):
+        msg = f"Program {program_id!r} is not a valid Program ID"
+        raise UnknownProgramError(msg)
+    program = program_id if program_id is not None else _program_of_run(state, run_id)
+    return finalise_run(
+        program_id=program,
+        run_id=run_id,
+        state=state,
+        run_store=FileRunStore(runs_dir),
+        clock=clock or SystemClock(),
+    )

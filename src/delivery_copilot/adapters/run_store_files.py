@@ -7,17 +7,33 @@ is never overwritten.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+import shutil
+import stat
+import tempfile
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Final
 
+from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
-from delivery_copilot.domain.errors import RunFolderExistsError
+from delivery_copilot.domain.errors import RunFolderExistsError, RunNotInReviewError
+from delivery_copilot.domain.history import TrackedSignal
 from delivery_copilot.domain.runs import RunRecord
 
 RUN_RECORD_FILE: Final = "run.json"
 REVIEW_FOLDER: Final = "review"
+FINAL_FOLDER: Final = "final"
 RUN_REPORT_FILE: Final = "run-report.html"
+FACT_REGISTRY_FILE: Final = "fact-registry.json"
+SIGNALS_FILE: Final = "signals.json"
+MANIFEST_FILE: Final = "manifest.json"
+FINAL_STATUS: Final = "final"
+_TEMPORARY_PREFIX: Final = ".final-"
+_READ_ONLY: Final = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
 _SIMPLE_NAME: Final = re.compile(SIMPLE_NAME_PATTERN)
 
 
@@ -79,3 +95,95 @@ class FileRunStore:
         path = self._folder(record) / REVIEW_FOLDER / RUN_REPORT_FILE
         path.write_text(html, encoding="utf-8")
         return path
+
+    def finalise_run(
+        self,
+        record: RunRecord,
+        *,
+        signals: Sequence[TrackedSignal],
+        facts: Sequence[Fact],
+        finalised_at: datetime,
+    ) -> Path:
+        """Write ``final/`` through a temporary folder renamed into place; delete ``review/``.
+
+        Raises:
+            ValueError: If a name is not simple or the folder would lie outside the root.
+            RunFolderExistsError: If ``final/`` already exists.
+            RunNotInReviewError: If ``review/run-report.html`` does not exist.
+        """
+        folder = self._folder(record)
+        final = folder / FINAL_FOLDER
+        if final.exists():
+            msg = f"final folder {final} already exists; a final run is never overwritten"
+            raise RunFolderExistsError(msg)
+        review = folder / REVIEW_FOLDER
+        try:
+            page = (review / RUN_REPORT_FILE).read_bytes()
+        except FileNotFoundError as error:
+            msg = f"run {record.run_id} has no Run Report page in review, so it cannot be finalised"
+            raise RunNotInReviewError(msg) from error
+        temporary = Path(tempfile.mkdtemp(prefix=_TEMPORARY_PREFIX, dir=folder))
+        try:
+            _write_final_files(
+                temporary,
+                record=record,
+                page=page,
+                signals=signals,
+                facts=facts,
+                finalised_at=finalised_at,
+            )
+            temporary.rename(final)
+        except BaseException:
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise
+        shutil.rmtree(review)
+        return final
+
+
+def _json_bytes(payload: object) -> bytes:
+    return (json.dumps(payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _write_final_files(  # noqa: PLR0913  # the run and each part of its final record
+    folder: Path,
+    *,
+    record: RunRecord,
+    page: bytes,
+    signals: Sequence[TrackedSignal],
+    facts: Sequence[Fact],
+    finalised_at: datetime,
+) -> None:
+    files = {
+        RUN_REPORT_FILE: page,
+        FACT_REGISTRY_FILE: _json_bytes(
+            {
+                "run_id": record.run_id,
+                "facts": [fact.model_dump(mode="json") for fact in facts],
+            }
+        ),
+        SIGNALS_FILE: _json_bytes(
+            {
+                "run_id": record.run_id,
+                "signals": [
+                    {
+                        "status": tracked.status.value,
+                        "signal": tracked.signal.model_dump(mode="json"),
+                    }
+                    for tracked in signals
+                ],
+            }
+        ),
+    }
+    manifest = {
+        "run_id": record.run_id,
+        "program_id": record.program_id,
+        "week": record.week,
+        "status": FINAL_STATUS,
+        "finalised_at": finalised_at.isoformat(),
+        "files": {name: hashlib.sha256(content).hexdigest() for name, content in files.items()},
+    }
+    files[MANIFEST_FILE] = _json_bytes(manifest)
+    for name, content in files.items():
+        path = folder / name
+        path.write_bytes(content)
+        path.chmod(_READ_ONLY)

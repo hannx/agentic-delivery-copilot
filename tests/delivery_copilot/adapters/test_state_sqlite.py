@@ -1,0 +1,311 @@
+"""The SQLite state: one append-only database per Program under the runs root (AD-4, AD-14)."""
+
+from __future__ import annotations
+
+import inspect
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.facts import Fact, FactUnit, SourceReference
+from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.signals import Signal, WorkItemCitation
+from delivery_copilot.adapters import state_sqlite
+from delivery_copilot.adapters.state_sqlite import STATE_FILE, SqliteState
+from delivery_copilot.domain.errors import StateError
+from delivery_copilot.domain.history import (
+    KeyFigure,
+    PreviousWeek,
+    RunHistory,
+    SignalStatus,
+    TrackedSignal,
+)
+from delivery_copilot.domain.runs import RunRecord
+from delivery_copilot.ports.state import StatePort
+
+CREATED = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
+FINALISED = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
+TABLES = ("finalisations", "run_facts", "run_signals", "runs")
+
+
+def _record(week: int = 3, stamp: str = "20261127T090507Z", program: str = "PRG-ERP") -> RunRecord:
+    return RunRecord(
+        run_id=f"{week:02d}-{stamp}",
+        program_id=program,
+        week=week,
+        request=None,
+        created_at=CREATED,
+        datasets=(),
+        gaps=(),
+        source=SourceConfig(module="mcp_delivery_data.server"),
+        config_sha256="0" * 64,
+    )
+
+
+def _signal(signal_id: str, week: int, item: str = "WI-1") -> Signal:
+    return Signal(
+        signal_id=signal_id,
+        category=SignalCategory.DATA_QUALITY,
+        anchors=SignalAnchors(work_item_ids=(item,)),
+        citations=(WorkItemCitation(work_item_id=item),),
+        week=week,
+        level=RiskLevel.LOW,
+        description="Duplicate Work Items",
+    )
+
+
+def _fact(identifier: str, value: str, unit: FactUnit = FactUnit.MONEY) -> Fact:
+    return Fact.model_validate(
+        {
+            "fact_id": identifier,
+            "value": Decimal(value),
+            "unit": unit,
+            "currency": "EUR" if unit is FactUnit.MONEY else None,
+            "sources": (SourceReference(dataset="contract"),),
+        }
+    )
+
+
+FACTS = (
+    _fact("margin_vs_plan.program", "-182234.7049"),
+    _fact("cpi.program", "0.9", FactUnit.RATIO),
+)
+
+
+def _history(previous: PreviousWeek | None = None) -> RunHistory:
+    return RunHistory(
+        previous=previous,
+        signals=(
+            TrackedSignal(_signal("SIG-003-001", 3), SignalStatus.NEW),
+            TrackedSignal(_signal("SIG-002-001", 2, "WI-2"), SignalStatus.CLOSED),
+        ),
+    )
+
+
+def _state(tmp_path: Path) -> SqliteState:
+    return SqliteState(tmp_path / "runs")
+
+
+def _connect(tmp_path: Path, program: str = "PRG-ERP") -> sqlite3.Connection:
+    return sqlite3.connect(tmp_path / "runs" / program / STATE_FILE)
+
+
+def test_a_completed_run_is_stored_with_its_signals_and_exact_facts(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    stored = state.stored_run("PRG-ERP", record.run_id)
+    assert stored is not None
+    assert stored.record == record
+    assert stored.status == "review"
+    assert stored.finalised_at is None
+    assert stored.previous_run_id is None
+    assert stored.signals == _history().signals
+    assert stored.figures == (
+        KeyFigure("margin_vs_plan.program", Decimal("-182234.7049"), FactUnit.MONEY, "EUR"),
+        KeyFigure("cpi.program", Decimal("0.9"), FactUnit.RATIO, None),
+    )
+    assert stored.facts == FACTS
+
+
+def test_the_database_is_one_per_program_in_wal_mode_with_its_migrations(tmp_path: Path) -> None:
+    _state(tmp_path).record_run(_record(), _history(), FACTS)
+    with closing(_connect(tmp_path)) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+        names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        assert tuple(sorted(name for (name,) in names)) == TABLES
+
+
+def test_reopening_applies_no_migration_twice(tmp_path: Path) -> None:
+    _state(tmp_path).record_run(_record(), _history(), FACTS)
+    _state(tmp_path).record_run(_record(stamp="20261127T100000Z"), _history(), FACTS)
+    with closing(_connect(tmp_path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+
+
+def _filled(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    state.record_finalisation(record, FINALISED)
+
+
+@pytest.mark.parametrize("table", TABLES)
+def test_update_on_any_state_table_is_aborted(tmp_path: Path, table: str) -> None:
+    _filled(tmp_path)
+    with closing(_connect(tmp_path)) as connection, pytest.raises(sqlite3.IntegrityError):
+        connection.execute(f"UPDATE {table} SET run_id = run_id")  # noqa: S608  # fixed table names
+
+
+@pytest.mark.parametrize("table", TABLES)
+def test_delete_on_any_state_table_is_aborted(tmp_path: Path, table: str) -> None:
+    _filled(tmp_path)
+    with closing(_connect(tmp_path)) as connection, pytest.raises(sqlite3.IntegrityError):
+        connection.execute(f"DELETE FROM {table}")  # noqa: S608  # fixed table names
+
+
+@pytest.mark.parametrize("owner", [StatePort, SqliteState])
+def test_the_state_offers_no_update_or_delete(owner: type) -> None:
+    methods = [name for name, _ in inspect.getmembers(owner, inspect.isfunction)]
+    public = [name for name in methods if not name.startswith("_")]
+    assert public
+    for word in ("update", "delete", "remove", "replace", "set", "change", "drop"):
+        assert not [name for name in public if word in name]
+
+
+def test_a_run_is_recorded_once(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    state.record_run(_record(), _history(), FACTS)
+    with pytest.raises(StateError, match="03-20261127T090507Z"):
+        state.record_run(_record(), _history(), FACTS)
+
+
+def test_a_failed_recording_leaves_nothing_behind(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    duplicate = RunHistory(
+        signals=(
+            TrackedSignal(_signal("SIG-003-001", 3), SignalStatus.NEW),
+            TrackedSignal(_signal("SIG-003-001", 3), SignalStatus.NEW),
+        )
+    )
+    with pytest.raises(StateError):
+        state.record_run(_record(), duplicate, FACTS)
+    assert state.stored_run("PRG-ERP", _record().run_id) is None
+
+
+def test_queries_on_a_program_without_state_create_nothing(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    assert state.previous_final("PRG-ERP", 4) is None
+    assert state.stored_run("PRG-ERP", "03-20261127T090507Z") is None
+    assert state.final_run_of_week("PRG-ERP", 3) is None
+    assert state.latest_final_before("PRG-ERP", 4) is None
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_finalised_run_is_final_and_its_week_has_a_final_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    assert state.final_run_of_week("PRG-ERP", 3) is None
+    state.record_finalisation(record, FINALISED)
+    stored = state.stored_run("PRG-ERP", record.run_id)
+    assert stored is not None
+    assert stored.status == "final"
+    assert stored.finalised_at == FINALISED
+    assert state.final_run_of_week("PRG-ERP", 3) == record.run_id
+
+
+def test_a_second_final_run_of_a_week_is_refused(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    first, second = _record(), _record(stamp="20261127T100000Z")
+    for record in (first, second):
+        state.record_run(record, _history(), FACTS)
+    state.record_finalisation(first, FINALISED)
+    with pytest.raises(StateError):
+        state.record_finalisation(second, FINALISED)
+    with pytest.raises(StateError):
+        state.record_finalisation(first, FINALISED)
+
+
+def test_previous_final_is_the_latest_final_week_before_the_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    week_2, week_3, week_4 = _record(2), _record(3), _record(4)
+    for record in (week_2, week_3, week_4):
+        state.record_run(record, _history(), FACTS)
+    assert state.previous_final("PRG-ERP", 4) is None  # nothing final yet
+    state.record_finalisation(week_3, FINALISED)
+    state.record_finalisation(week_2, FINALISED)
+    state.record_finalisation(week_4, FINALISED)
+    previous = state.previous_final("PRG-ERP", 4)
+    assert previous is not None
+    assert (previous.run_id, previous.week) == (week_3.run_id, 3)
+    assert previous.signals == _history().signals
+    assert [figure.fact_id for figure in previous.figures] == [fact.fact_id for fact in FACTS]
+    assert state.latest_final_before("PRG-ERP", 4) == week_3.run_id
+    assert state.latest_final_before("PRG-ERP", 3) == week_2.run_id
+    assert state.latest_final_before("PRG-ERP", 2) is None
+    assert state.latest_final_before("PRG-ERP", 9) == week_4.run_id
+
+
+def test_the_comparison_is_stored_with_the_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    week_3 = _record(3)
+    state.record_run(week_3, _history(), FACTS)
+    state.record_finalisation(week_3, FINALISED)
+    previous = state.previous_final("PRG-ERP", 4)
+    week_4 = _record(4)
+    state.record_run(week_4, _history(previous), FACTS)
+    stored = state.stored_run("PRG-ERP", week_4.run_id)
+    assert stored is not None
+    assert stored.previous_run_id == week_3.run_id
+
+
+def test_programs_are_kept_apart_and_a_run_is_found_by_id(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    erp = _record(program="PRG-ERP")
+    other = _record(program="PRG-OTHER", stamp="20261127T100000Z")
+    state.record_run(erp, _history(), FACTS)
+    state.record_run(other, _history(), FACTS)
+    assert state.stored_run("PRG-OTHER", erp.run_id) is None
+    assert state.programs_with_run(erp.run_id) == ("PRG-ERP",)
+    assert state.programs_with_run(other.run_id) == ("PRG-OTHER",)
+    assert state.programs_with_run("09-20261127T090507Z") == ()
+
+
+def test_programs_with_run_on_a_missing_root_is_empty(tmp_path: Path) -> None:
+    assert _state(tmp_path).programs_with_run("03-20261127T090507Z") == ()
+
+
+@pytest.mark.parametrize("program_id", ["../x", "a/b", ""])
+def test_a_program_id_that_is_not_a_simple_name_is_refused(tmp_path: Path, program_id: str) -> None:
+    with pytest.raises(ValueError, match="simple name"):
+        _state(tmp_path).stored_run(program_id, "03-20261127T090507Z")
+
+
+def test_a_broken_database_is_a_state_error(tmp_path: Path) -> None:
+    folder = tmp_path / "runs" / "PRG-ERP"
+    folder.mkdir(parents=True)
+    (folder / STATE_FILE).write_bytes(b"not a database at all" * 100)
+    with pytest.raises(StateError, match="PRG-ERP"):
+        _state(tmp_path).stored_run("PRG-ERP", "03-20261127T090507Z")
+
+
+def test_a_failing_migration_is_rolled_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrations = tmp_path / "migrations"
+    migrations.mkdir()
+    (migrations / "0001_broken.sql").write_text("CREATE TABLE a (x);\nNOT SQL;\n")
+    (migrations / "README.txt").write_text("not a migration")
+    monkeypatch.setattr(state_sqlite, "MIGRATIONS_DIR", migrations)
+    with pytest.raises(StateError, match="PRG-ERP"):
+        _state(tmp_path).record_run(_record(), _history(), FACTS)
+    with closing(_connect(tmp_path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone() == (0,)
+        assert connection.execute("SELECT name FROM sqlite_master").fetchall() == []
+
+
+def test_a_migration_applied_by_another_process_meanwhile_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _state(tmp_path)
+    state.record_run(_record(), _history(), FACTS)  # the other process migrated the database
+    reads: list[int] = []
+    real = state_sqlite._user_version
+
+    def stale_first(connection: sqlite3.Connection) -> int:
+        reads.append(1)
+        return 0 if len(reads) == 1 else real(connection)  # read before the lock is stale
+
+    monkeypatch.setattr(state_sqlite, "_user_version", stale_first)
+    stored = state.stored_run("PRG-ERP", _record().run_id)
+    assert stored is not None
+    assert len(reads) == 2
+    with closing(_connect(tmp_path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone() == (1,)

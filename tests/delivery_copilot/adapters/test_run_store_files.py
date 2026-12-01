@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import stat
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.facts import Fact, FactUnit, SourceReference
 from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.signals import Signal, WorkItemCitation
 from delivery_copilot.adapters.run_store_files import (
+    FINAL_FOLDER,
+    MANIFEST_FILE,
     RUN_RECORD_FILE,
     RUN_REPORT_FILE,
     FileRunStore,
 )
-from delivery_copilot.domain.errors import RunFolderExistsError
+from delivery_copilot.domain.errors import RunFolderExistsError, RunNotInReviewError
+from delivery_copilot.domain.history import SignalStatus, TrackedSignal
 from delivery_copilot.domain.runs import DatasetLoad, RunRecord
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -100,3 +109,130 @@ def test_the_run_report_refuses_path_shaped_names(tmp_path: Path) -> None:
     record = _record().model_copy(update={"run_id": "../escape"})
     with pytest.raises(ValueError, match="simple name"):
         FileRunStore(tmp_path).write_run_report(record, "page")
+
+
+FINALISED = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
+SIGNALS = (
+    TrackedSignal(
+        Signal(
+            signal_id="SIG-003-001",
+            category=SignalCategory.DATA_QUALITY,
+            anchors=SignalAnchors(work_item_ids=("WI-1",)),
+            citations=(WorkItemCitation(work_item_id="WI-1"),),
+            week=3,
+            level=RiskLevel.LOW,
+            description="Duplicate Work Items",
+        ),
+        SignalStatus.ONGOING,
+    ),
+)
+FACTS = (
+    Fact.model_validate(
+        {
+            "fact_id": "margin_vs_plan.program",
+            "value": Decimal("-1.005"),
+            "unit": FactUnit.MONEY,
+            "currency": "EUR",
+            "sources": (SourceReference(dataset="contract", record_ids=("CTR-001",)),),
+        }
+    ),
+)
+
+
+def _in_review(tmp_path: Path) -> tuple[FileRunStore, RunRecord, Path]:
+    store = FileRunStore(tmp_path / "runs")
+    record = _record()
+    folder = store.create_run(record)
+    store.write_run_report(record, "<html>week 3</html>")
+    return store, record, folder
+
+
+def _finalise(store: FileRunStore, record: RunRecord) -> Path:
+    return store.finalise_run(record, signals=SIGNALS, facts=FACTS, finalised_at=FINALISED)
+
+
+def test_finalising_writes_final_with_four_files_and_removes_review(tmp_path: Path) -> None:
+    store, record, folder = _in_review(tmp_path)
+    final = _finalise(store, record)
+    assert final == folder / FINAL_FOLDER
+    assert sorted(path.name for path in final.iterdir()) == [
+        "fact-registry.json",
+        "manifest.json",
+        "run-report.html",
+        "signals.json",
+    ]
+    assert not (folder / "review").exists()
+    assert (final / RUN_REPORT_FILE).read_text(encoding="utf-8") == "<html>week 3</html>"
+    assert sorted(path.name for path in folder.iterdir()) == [FINAL_FOLDER, RUN_RECORD_FILE]
+
+
+def test_the_manifest_names_the_run_and_hashes_every_file(tmp_path: Path) -> None:
+    store, record, _ = _in_review(tmp_path)
+    final = _finalise(store, record)
+    manifest = json.loads((final / MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert manifest["run_id"] == record.run_id
+    assert manifest["program_id"] == "PRG-ERP"
+    assert manifest["week"] == 3
+    assert manifest["status"] == "final"
+    assert manifest["finalised_at"] == "2026-11-28T17:00:00+00:00"
+    assert sorted(manifest["files"]) == ["fact-registry.json", "run-report.html", "signals.json"]
+    for name, digest in manifest["files"].items():
+        assert hashlib.sha256((final / name).read_bytes()).hexdigest() == digest
+
+
+def test_signals_and_facts_are_written_exactly(tmp_path: Path) -> None:
+    store, record, _ = _in_review(tmp_path)
+    final = _finalise(store, record)
+    signals = json.loads((final / "signals.json").read_text(encoding="utf-8"))
+    assert signals["run_id"] == record.run_id
+    [entry] = signals["signals"]
+    assert entry["status"] == "ongoing"
+    assert Signal.model_validate(entry["signal"]) == SIGNALS[0].signal
+    facts = json.loads((final / "fact-registry.json").read_text(encoding="utf-8"))
+    assert [Fact.model_validate(fact) for fact in facts["facts"]] == list(FACTS)
+    [fact] = facts["facts"]
+    assert fact["value"] == "-1.005"
+    assert fact["audience"] == "internal"
+    assert fact["sources"] == [
+        {"dataset": "contract", "record_ids": ["CTR-001"], "workstream_id": None}
+    ]
+
+
+def test_final_files_are_read_only(tmp_path: Path) -> None:
+    store, record, _ = _in_review(tmp_path)
+    final = _finalise(store, record)
+    for path in final.iterdir():
+        assert not path.stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)
+
+
+def test_an_existing_final_folder_is_never_overwritten(tmp_path: Path) -> None:
+    store, record, folder = _in_review(tmp_path)
+    (folder / FINAL_FOLDER).mkdir()
+    with pytest.raises(RunFolderExistsError, match="final"):
+        _finalise(store, record)
+    assert (folder / "review" / RUN_REPORT_FILE).is_file()
+    assert [path.name for path in folder.iterdir() if path.name.startswith(".")] == []
+
+
+def test_a_run_without_its_review_page_cannot_be_finalised(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    record = _record()
+    folder = store.create_run(record)
+    with pytest.raises(RunNotInReviewError, match=record.run_id):
+        _finalise(store, record)
+    assert not (folder / FINAL_FOLDER).exists()
+    assert [path.name for path in folder.iterdir() if path.name.startswith(".")] == []
+
+
+def test_a_failed_write_leaves_no_temporary_folder_and_keeps_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, record, folder = _in_review(tmp_path)
+
+    def refuse(self: Path, target: Path) -> Path:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    with pytest.raises(OSError, match="disk full"):
+        _finalise(store, record)
+    assert sorted(path.name for path in folder.iterdir()) == ["review", RUN_RECORD_FILE]

@@ -1,0 +1,17 @@
+<p>{{ section.data.comparison }}</p>
+{% if section.data.note is not none %}<p class="incomplete-note">{{ section.data.note }}</p>{% endif %}
+{% if section.data.rows %}
+<p>{% for status, count in section.data.counts %}{{ count }} {{ status }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Signal</th><th>Status</th><th>First detected</th><th>Category</th><th>Level</th><th>Description</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td><strong>{{ row.signal_id }}</strong></td><td class="status-{{ row.status }}">{{ row.status }}</td><td class="num">week {{ row.first_detected_week }}</td><td>{{ row.category }}</td><td>{{ row.level }}</td><td>{{ row.description }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}

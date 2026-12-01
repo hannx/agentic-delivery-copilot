@@ -32,12 +32,16 @@ Before any compute step or section runs, the loaded week is checked for ID colli
 
 A story that needs a new input adds a field **with a default** to `ReportInputs` in `domain/run_report.py`. Parallel additions then merge as separate lines.
 
+`ReportInputs.history` (Story 2.9) holds the previous final week, if any, and this run's Signals with their status (`new`, `ongoing`, `closed`); the Signals in `ReportInputs.computed` already carry their continued IDs.
+
 `ReportInputs.computed` already holds the run's Fact Registry, its code Signals and any compute step that was skipped or failed (Story 2.4). A section never computes a figure itself: it shows facts through `resolve_fact` (the only place values are rounded) and links each to its sources. To add facts or a Signal check, see [Adding facts and a Signal check](adding-facts-and-signal-checks.md).
 
 ## Reserved order numbers
 
 | Order | Section | Story |
 |---|---|---|
+| 100 | Signal status (new, ongoing, closed) | 2.9 |
+| 150 | Trends against the previous final week | 2.9 |
 | 200 | Finance (Margin vs Plan, burn) | 2.4 |
 | 300 | EVM and Earned Schedule | 2.5 |
 | 400 | Contingency | 2.6 |

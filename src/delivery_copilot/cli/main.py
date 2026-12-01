@@ -1,7 +1,9 @@
-"""The ``copilot`` command line (AD-13): ``copilot run --program <id> --week <n>``.
+"""The ``copilot`` command line (AD-13): ``copilot run`` and ``copilot finalise``.
 
-The CLI parses arguments, configures logging and calls the composition root; it never
-builds adapters itself. Known failures end with one message on stderr and exit code 1.
+``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it
+was compared with; ``copilot finalise --run <run_id>`` makes a run final. The CLI parses
+arguments, configures logging and calls the composition root; it never builds adapters
+itself. Known failures end with one message on stderr and exit code 1.
 ``--disable-source <operation>`` (repeatable) turns a week operation off for this run, so
 its data becomes a data gap; any other value is a usage error (exit code 2).
 """
@@ -16,11 +18,13 @@ from typing import Annotated, Final
 import typer
 
 from delivery_contracts.source import SourceOperation
+from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
-from delivery_copilot.bootstrap.weekly_run import configure_logging, run_weekly
+from delivery_copilot.bootstrap.weekly_run import configure_logging, finalise_weekly, run_weekly
 from delivery_copilot.domain.errors import CopilotError
 
 EXIT_FAILED: Final = 1
+NO_PREVIOUS_TEXT: Final = "No previous final week: no trends yet."
 
 
 class WeekOperation(StrEnum):
@@ -37,15 +41,24 @@ class WeekOperation(StrEnum):
 LoggingSetup = Callable[[Mapping[str, str] | None], None]
 
 
+def _comparison(started: StartedRun) -> str:
+    previous = started.history.previous
+    if previous is None:
+        return NO_PREVIOUS_TEXT
+    return f"Compared with final week {previous.week} (run {previous.run_id})."
+
+
 def create_app(
     runner: Callable[..., StartedRun] = run_weekly,
     env: Mapping[str, str] | None = None,
     configure: LoggingSetup = configure_logging,
+    finaliser: Callable[..., FinalisedRun] = finalise_weekly,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
     Args:
         runner: Starts the Weekly Run; replaced by a fake in tests.
+        finaliser: Finalises a run; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
@@ -105,6 +118,32 @@ def create_app(
             f"{len(record.gaps)} data gaps)"
         )
         typer.echo(f"Run Report: {started.report_path}")
+        typer.echo(_comparison(started))
+
+    @app.command()
+    def finalise(
+        run: Annotated[str, typer.Option("--run", help="Run ID, e.g. 03-20261127T090507Z.")],
+        program: Annotated[
+            str | None,
+            typer.Option("--program", help="Program ID; found from the state if not given."),
+        ] = None,
+        runs_dir: Annotated[
+            Path | None, typer.Option("--runs-dir", help="Root of the run folders.")
+        ] = None,
+    ) -> None:
+        """Finalise a run in review: write its final/ folder and record it as final."""
+        configure(env)
+        options: dict[str, object] = {"run_id": run}
+        if program is not None:
+            options["program_id"] = program
+        if runs_dir is not None:
+            options["runs_dir"] = runs_dir
+        try:
+            finalised = finaliser(**options)
+        except CopilotError as error:
+            typer.echo(f"Error: {error}", err=True)
+            raise typer.Exit(EXIT_FAILED) from error
+        typer.echo(f"Run {finalised.record.run_id} finalised: {finalised.final_folder}")
 
     return app
 

@@ -4,14 +4,16 @@ This slice of the AD-1 pipeline: the loaded week is validated (quarantine counte
 or turned-off operations recorded as data gaps), the compute step fills the run's Fact
 Registry and raises the code Signals (a step without its data is skipped, never fatal), a
 run folder in review is created with its run record, and the Run Report page is built,
-rendered and written into ``review/`` (FR-17, NFR-4). Later stories add analysts and gate.
+rendered and written into ``review/`` (FR-17, NFR-4). The Signal IDs are continued from the
+previous final week and the completed run is recorded in the Program's state (FR-73).
+Later stories add analysts and gate.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from delivery_contracts.program import Program
@@ -24,6 +26,7 @@ from delivery_copilot.domain.errors import (
     UnknownProgramError,
     WeekOutOfRangeError,
 )
+from delivery_copilot.domain.history import RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot, make_run_id
@@ -31,6 +34,7 @@ from delivery_copilot.ports.artifact import ArtifactPort
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.run_store import RunStorePort
 from delivery_copilot.ports.source import SourcePort
+from delivery_copilot.ports.state import StatePort
 from delivery_copilot.ports.trace import TracePort
 
 logger = logging.getLogger(__name__)
@@ -50,7 +54,9 @@ class StartedRun:
     snapshot: WeekSnapshot
     report_path: Path
     computed: ComputeResult = field(default_factory=ComputeResult.empty)
-    """The run's Fact Registry, code Signals and compute failures."""
+    """The run's Fact Registry, code Signals (with continued IDs) and compute failures."""
+    history: RunHistory = field(default_factory=RunHistory)
+    """The previous final week it was compared with, if any, and its Signals with status."""
 
 
 def _check_request(request: str | None) -> None:
@@ -84,6 +90,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
     request: str | None,
     source: SourcePort,
     run_store: RunStorePort,
+    state: StatePort,
     clock: Clock,
     tracer_factory: TracerFactory,
     renderer: ArtifactPort,
@@ -98,6 +105,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         request: The DM's request, stored verbatim in the run record and not interpreted.
         source: Where the Program week is read.
         run_store: Writes the run folder.
+        state: Gives the previous final week and records the completed run.
         clock: Gives the run's start time, which makes its run ID.
         tracer_factory: Builds the run's tracer once the run ID exists.
         renderer: Renders the Run Report page.
@@ -115,6 +123,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         FactRegistryError: If a compute step produces a fact the registry refuses.
         RunReportSectionError: If a Run Report section is malformed.
         RunReportTemplateError: If a Run Report section cannot be rendered.
+        StateError: If the state cannot be read or the run cannot be recorded.
     """
     _check_request(request)
     steps = discover_compute_steps() if compute_steps is None else compute_steps
@@ -133,18 +142,23 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             created_at=started_at,
             config=config,
         )
+        previous = state.previous_final(program.program_id, week)
         computed = run_compute(ComputeInputs(snapshot=snapshot, config=config), steps)
+        history = continue_signals(computed.signals, previous)
+        computed = replace(computed, signals=history.current_signals)
         inputs = ReportInputs(
             record=record,
             snapshot=snapshot,
             config=config,
             run_cost=tracer.cost_summary(),
             computed=computed,
+            history=history,
         )
         report = build_run_report(inputs, discover_sections() if sections is None else sections)
         html = renderer.render_run_report(report)  # before the folder: a failure leaves none
         run_folder = run_store.create_run(record)
         report_path = run_store.write_run_report(record, html)
+        state.record_run(record, history, computed.registry)
     finally:
         tracer.flush()
     logger.info(
@@ -171,4 +185,5 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         snapshot=snapshot,
         report_path=report_path,
         computed=computed,
+        history=history,
     )

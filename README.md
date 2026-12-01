@@ -42,6 +42,16 @@ uv run copilot run --program PRG-ERP --week 3 [--request "Weekly cut"] [--disabl
 
 This starts a Weekly Run: it reads the Program config, starts the MCP server above, loads and validates the week, and creates `runs/<program>/<run_id>/` with a `run.json` record and the Run Report page `review/run-report.html`. The record holds the run ID (`<week>-<UTC timestamp>`), the request word for word, the valid and quarantined record counts per dataset, any data gaps (operations the source could not answer or that were turned off), the effective source config and the SHA-256 of the canonical JSON of the validated Program config (not of the TOML file, so comments and formatting do not change it). The Run Report opens offline (no external links or scripts), is labelled "Synthetic data, fictional company" and "For the DM only", and has a data-gap notice naming each missing or partial source, its datasets, quarantined record count and the sections it affects. `--disable-source <operation>` (repeatable) turns a source operation off for one run, as does `disabled_operations` in the Program config; see `docs/run-report-sections.md`, which also explains how to add a Run Report section. An unknown Program, a week outside the Program, an invalid config or a blank request stops with one error message and creates no folder.
 
+## Finalise a week and see trends
+
+```bash
+uv run copilot finalise --run <run_id> [--program PRG-ERP] [--runs-dir DIR]
+```
+
+Each completed run is recorded in an append-only SQLite database per Program, `runs/<program>/state.sqlite3` (git-ignored with `runs/`): the run, its Signals with their status and every fact, exactly. Nothing in it is ever changed or deleted (its tables refuse UPDATE and DELETE). `copilot finalise` makes a run in review final: it writes `runs/<program>/<run_id>/final/` with the Run Report page, `fact-registry.json`, `signals.json` and a `manifest.json` holding the SHA-256 of each file (all read-only), deletes `review/`, and records the run as final. It refuses an unknown run, a run already final, a second final run of the same week (naming the first) and a run made before its previous week was finalised (start a new run of that week). Without `--program` the Program is found from the state databases.
+
+The next run compares itself with the **previous final week** (the latest final run of an earlier week) and `copilot run` prints which one, or "No previous final week: no trends yet." Its Run Report gains two sections: **Signal status**, where a Signal raised again keeps its ID and is `ongoing`, a new one is `new` and one no longer raised is `closed` (the week in a Signal ID is the week it was first detected); and **Trends**, which shows Margin vs Plan, forecast margin, burn and the EVM figures, then burn per Workstream, last final week and now, with the change.
+
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
 ## Layout

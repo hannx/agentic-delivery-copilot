@@ -14,7 +14,7 @@ from delivery_contracts.facts import (
     FactUnit,
     SourceReference,
 )
-from delivery_copilot.domain.facts import ResolvedFact, resolve_fact
+from delivery_copilot.domain.facts import ResolvedFact, format_change, format_value, resolve_fact
 
 SOURCE = SourceReference(dataset="contract", record_ids=("CTR-001",))
 
@@ -115,3 +115,40 @@ def test_a_resolved_fact_links_the_facts_it_derives_from() -> None:
 def test_resolving_an_unknown_fact_fails() -> None:
     with pytest.raises(FactRegistryError, match=r"eac\.program"):
         resolve_fact(FactRegistry(), "eac.program")
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "currency", "expected"),
+    [
+        ("1234.565", FactUnit.MONEY, "EUR", "EUR 1,234.57"),
+        ("0.12345", FactUnit.PERCENT, None, "12.3%"),
+        ("0.123456", FactUnit.RATIO, None, "0.1235"),
+        ("1.00005", FactUnit.WEEKS, None, "1.0001 weeks"),
+        ("2.25", FactUnit.HOURS, None, "2.3 h"),
+        ("-0.001", FactUnit.MONEY, "EUR", "EUR 0.00"),
+    ],
+)
+def test_format_value_rounds_once_like_resolve_fact(
+    value: str, unit: FactUnit, currency: str | None, expected: str
+) -> None:
+    assert format_value(Decimal(value), unit, currency).text == expected
+
+
+@pytest.mark.parametrize(
+    ("change", "unit", "currency", "expected"),
+    [
+        ("-149.9999", FactUnit.MONEY, "EUR", "EUR -150.00"),
+        ("1234.5", FactUnit.MONEY, "EUR", "EUR +1,234.50"),
+        ("0.004", FactUnit.MONEY, "EUR", "EUR 0.00"),
+        ("0.025", FactUnit.PERCENT, None, "+2.5 pp"),
+        ("-0.0004", FactUnit.PERCENT, None, "0.0 pp"),
+        ("-0.12345", FactUnit.RATIO, None, "-0.1235"),
+        ("0.5", FactUnit.WEEKS, None, "+0.5000 weeks"),
+        ("1", FactUnit.HOURS, None, "+1.0 h"),
+        ("0", FactUnit.RATIO, None, "0.0000"),
+    ],
+)
+def test_format_change_is_signed_and_percent_is_in_percentage_points(
+    change: str, unit: FactUnit, currency: str | None, expected: str
+) -> None:
+    assert format_change(Decimal(change), unit, currency) == expected

@@ -1,0 +1,329 @@
+"""StatePort over SQLite: ``<runs_root>/<program_id>/state.sqlite3``, append-only (AD-4, AD-14).
+
+One database per Program, in WAL mode, opened for each call and holding each transaction
+briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations/NNNN_*.sql``)
+applied in order and counted by ``PRAGMA user_version``. Every table has triggers that abort
+any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
+the exact text of their ``Decimal``.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from collections.abc import Iterable, Iterator
+from contextlib import closing, contextmanager
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Final
+
+from delivery_contracts.facts import Fact, FactUnit
+from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
+from delivery_contracts.signals import Signal
+from delivery_copilot.domain.errors import StateError
+from delivery_copilot.domain.history import (
+    KeyFigure,
+    PreviousWeek,
+    RunHistory,
+    SignalStatus,
+    StoredRun,
+    TrackedSignal,
+)
+from delivery_copilot.domain.runs import RunRecord
+
+STATE_FILE: Final = "state.sqlite3"
+MIGRATIONS_DIR: Final = Path(__file__).parent / "state_migrations"
+_MIGRATION_NAME: Final = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+_SIMPLE_NAME: Final = re.compile(SIMPLE_NAME_PATTERN)
+
+
+def _migrations() -> tuple[tuple[int, str], ...]:
+    """Every migration as (number, SQL), in number order."""
+    found: list[tuple[int, str]] = []
+    for path in sorted(MIGRATIONS_DIR.iterdir()):
+        match = _MIGRATION_NAME.fullmatch(path.name)
+        if match:
+            found.append((int(match.group(1)), path.read_text(encoding="utf-8")))
+    return tuple(found)
+
+
+def _statements(sql: str) -> Iterator[str]:
+    """Split a migration into complete SQL statements (a trigger body stays whole)."""
+    pending = ""
+    for part in sql.split(";"):
+        pending += part + ";"
+        if sqlite3.complete_statement(pending):
+            yield pending
+            pending = ""
+    if pending.rstrip(";").strip():
+        yield pending.rstrip(";")
+
+
+def _user_version(connection: sqlite3.Connection) -> int:
+    (version,) = connection.execute("PRAGMA user_version").fetchone()
+    return int(version)
+
+
+def _migrate(connection: sqlite3.Connection) -> None:
+    """Apply the pending migrations in one transaction, re-reading the version under the lock.
+
+    Another process may have migrated the database since the first read, so the version is
+    read again after ``BEGIN IMMEDIATE`` and migrations already applied are skipped.
+    """
+    migrations = _migrations()
+    if all(number <= _user_version(connection) for number, _ in migrations):
+        return
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        version = _user_version(connection)
+        for number, sql in migrations:
+            if number > version:
+                for statement in _statements(sql):
+                    connection.execute(statement)
+                connection.execute(f"PRAGMA user_version = {number}")
+        connection.execute("COMMIT")
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+
+
+class SqliteState:
+    """The state of every Program under one runs root."""
+
+    def __init__(self, runs_root: Path) -> None:
+        """Keep each Program's state in ``<runs_root>/<program_id>/state.sqlite3``."""
+        self.runs_root = runs_root
+
+    def _path(self, program_id: str) -> Path:
+        if not _SIMPLE_NAME.fullmatch(program_id):
+            msg = f"{program_id!r} is not a simple name"
+            raise ValueError(msg)
+        root = self.runs_root.resolve()
+        path = (root / program_id / STATE_FILE).resolve()
+        if not path.is_relative_to(root):  # pragma: no cover  # a simple name stays inside
+            msg = f"state of {program_id} resolves outside {root}"
+            raise ValueError(msg)
+        return path
+
+    @contextmanager
+    def _connect(self, program_id: str) -> Iterator[sqlite3.Connection]:
+        """Yield a migrated connection to the Program's state, creating it if needed.
+
+        Raises:
+            StateError: If the database cannot be opened, migrated or used.
+        """
+        path = self._path(program_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with closing(sqlite3.connect(path, isolation_level=None)) as connection:
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute("PRAGMA foreign_keys = ON")
+                _migrate(connection)
+                yield connection
+        except sqlite3.Error as error:
+            msg = f"state of Program {program_id} failed: {error}"
+            raise StateError(msg) from error
+
+    @contextmanager
+    def _existing(self, program_id: str) -> Iterator[sqlite3.Connection | None]:
+        """Yield a connection to the Program's state, or None if it has none (nothing created)."""
+        if not self._path(program_id).is_file():
+            yield None
+            return
+        with self._connect(program_id) as connection:
+            yield connection
+
+    @staticmethod
+    @contextmanager
+    def _transaction(connection: sqlite3.Connection) -> Iterator[None]:
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            connection.execute("ROLLBACK")
+            raise
+        connection.execute("COMMIT")
+
+    def record_run(self, record: RunRecord, history: RunHistory, facts: Iterable[Fact]) -> None:
+        """Insert the run, its Signals with status and all its facts in one transaction.
+
+        Raises:
+            StateError: If the run is already recorded or cannot be written.
+        """
+        previous = None if history.previous is None else history.previous.run_id
+        with self._connect(record.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    connection.execute(
+                        "INSERT INTO runs (run_id, program_id, week, previous_run_id, record_json)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        (
+                            record.run_id,
+                            record.program_id,
+                            record.week,
+                            previous,
+                            record.model_dump_json(),
+                        ),
+                    )
+                    connection.executemany(
+                        "INSERT INTO run_signals (run_id, position, signal_id, status, signal_json)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        [
+                            (
+                                record.run_id,
+                                position,
+                                tracked.signal.signal_id,
+                                tracked.status.value,
+                                tracked.signal.model_dump_json(),
+                            )
+                            for position, tracked in enumerate(history.signals)
+                        ],
+                    )
+                    connection.executemany(
+                        "INSERT INTO run_facts"
+                        " (run_id, position, fact_id, value, unit, currency, fact_json)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        [
+                            (
+                                record.run_id,
+                                position,
+                                fact.fact_id,
+                                str(fact.value),
+                                fact.unit.value,
+                                fact.currency,
+                                fact.model_dump_json(),
+                            )
+                            for position, fact in enumerate(facts)
+                        ],
+                    )
+            except sqlite3.IntegrityError as error:
+                msg = f"run {record.run_id} cannot be recorded: {error}"
+                raise StateError(msg) from error
+
+    def record_finalisation(self, record: RunRecord, finalised_at: datetime) -> None:
+        """Record that the run is final.
+
+        Raises:
+            StateError: If the run or its week is already final, or it is not recorded.
+        """
+        with self._connect(record.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    connection.execute(
+                        "INSERT INTO finalisations (run_id, program_id, week, finalised_at)"
+                        " VALUES (?, ?, ?, ?)",
+                        (
+                            record.run_id,
+                            record.program_id,
+                            record.week,
+                            finalised_at.isoformat(),
+                        ),
+                    )
+            except sqlite3.IntegrityError as error:
+                msg = f"run {record.run_id} cannot be recorded as final: {error}"
+                raise StateError(msg) from error
+
+    @staticmethod
+    def _signals(connection: sqlite3.Connection, run_id: str) -> tuple[TrackedSignal, ...]:
+        rows = connection.execute(
+            "SELECT status, signal_json FROM run_signals WHERE run_id = ? ORDER BY position",
+            (run_id,),
+        )
+        return tuple(
+            TrackedSignal(Signal.model_validate_json(payload), SignalStatus(status))
+            for status, payload in rows
+        )
+
+    @staticmethod
+    def _figures(connection: sqlite3.Connection, run_id: str) -> tuple[KeyFigure, ...]:
+        rows = connection.execute(
+            "SELECT fact_id, value, unit, currency FROM run_facts WHERE run_id = ?"
+            " ORDER BY position",
+            (run_id,),
+        )
+        return tuple(
+            KeyFigure(fact_id, Decimal(value), FactUnit(unit), currency)
+            for fact_id, value, unit, currency in rows
+        )
+
+    @staticmethod
+    def _facts(connection: sqlite3.Connection, run_id: str) -> tuple[Fact, ...]:
+        rows = connection.execute(
+            "SELECT fact_json FROM run_facts WHERE run_id = ? ORDER BY position", (run_id,)
+        )
+        return tuple(Fact.model_validate_json(payload) for (payload,) in rows)
+
+    def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
+        """Return the recorded run, or None if the Program has no such run."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return None
+            row = connection.execute(
+                "SELECT r.record_json, r.previous_run_id, f.finalised_at FROM runs r"
+                " LEFT JOIN finalisations f ON f.run_id = r.run_id"
+                " WHERE r.run_id = ? AND r.program_id = ?",
+                (run_id, program_id),
+            ).fetchone()
+            if row is None:
+                return None
+            record_json, previous_run_id, finalised_at = row
+            return StoredRun(
+                record=RunRecord.model_validate_json(record_json),
+                previous_run_id=previous_run_id,
+                signals=self._signals(connection, run_id),
+                figures=self._figures(connection, run_id),
+                finalised_at=None if finalised_at is None else datetime.fromisoformat(finalised_at),
+                facts=self._facts(connection, run_id),
+            )
+
+    def final_run_of_week(self, program_id: str, week: int) -> str | None:
+        """Return the ID of the final run of ``week``, or None."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return None
+            row = connection.execute(
+                "SELECT run_id FROM finalisations WHERE program_id = ? AND week = ?",
+                (program_id, week),
+            ).fetchone()
+            return None if row is None else str(row[0])
+
+    def latest_final_before(self, program_id: str, week: int) -> str | None:
+        """Return the latest final run before ``week``: highest week, then latest finalised."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return None
+            row = connection.execute(
+                "SELECT run_id FROM finalisations WHERE program_id = ? AND week < ?"
+                " ORDER BY week DESC, finalised_at DESC, rowid DESC LIMIT 1",
+                (program_id, week),
+            ).fetchone()
+            return None if row is None else str(row[0])
+
+    def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
+        """Return the previous final week of a run of ``week``, or None."""
+        run_id = self.latest_final_before(program_id, week)
+        if run_id is None:
+            return None
+        stored = self.stored_run(program_id, run_id)
+        if stored is None:  # pragma: no cover  # a finalisation always names a recorded run
+            return None
+        return PreviousWeek(
+            run_id=run_id,
+            week=stored.record.week,
+            signals=stored.signals,
+            figures=stored.figures,
+        )
+
+    def programs_with_run(self, run_id: str) -> tuple[str, ...]:
+        """Return every Program under the runs root whose state records ``run_id``, sorted."""
+        if not self.runs_root.is_dir():
+            return ()
+        programs = sorted(
+            folder.name
+            for folder in self.runs_root.iterdir()
+            if (folder / STATE_FILE).is_file() and _SIMPLE_NAME.fullmatch(folder.name)
+        )
+        return tuple(
+            program for program in programs if self.stored_run(program, run_id) is not None
+        )
