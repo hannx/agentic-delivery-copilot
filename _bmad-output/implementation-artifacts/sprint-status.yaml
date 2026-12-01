@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-26-2026 11:05
-last_updated: 12-01-2026 16:15
+last_updated: 12-01-2026 17:00
 project: agentic-delivery-copilot
 project_key: NOKEY
 tracking_system: file-system
@@ -59,9 +59,9 @@ development_status:
   2-9-finalise-a-week-and-see-trends-against-last-week: done
   epic-2-retrospective: optional
 
-  epic-3: backlog
+  epic-3: in-progress
   3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: done
-  3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: backlog
+  3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: in-progress
   3-3-traces-and-logs-without-personal-data-or-secrets: done
   3-4-source-text-marked-as-untrusted-with-injection-flags: backlog
   3-5-risk-analyst-with-the-raid-skill: backlog
