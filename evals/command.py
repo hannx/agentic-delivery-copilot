@@ -126,6 +126,22 @@ def _anchor_text(anchors: SignalAnchors) -> str:
     return ", ".join(anchor for field in ANCHOR_FIELDS for anchor in getattr(anchors, field))
 
 
+def _precision_line(card: Scorecard) -> str:
+    if card.produced_count == 0:
+        detail = "no produced Signals"
+    elif card.precision is None:
+        detail = f"no Signals left to score: {card.defect_matched_count} matched a data defect"
+    else:
+        scored = card.produced_count - card.defect_matched_count
+        detail = f"{card.matched_produced_count} of {scored} produced Signals matched"
+        if card.defect_matched_count:
+            detail += f"; {card.defect_matched_count} more matched a data defect"
+    return (
+        f"  Precision: {_rate(card.precision)} ({detail}; "
+        f"target ≥ {_rate(card.thresholds.precision)}, provisional)"
+    )
+
+
 def _scorecard_lines(card: Scorecard) -> list[str]:
     thresholds = card.thresholds
     lines = ["  Detection lead time:"]
@@ -134,15 +150,7 @@ def _scorecard_lines(card: Scorecard) -> list[str]:
         f"  {card.on_time_count} of {card.counted_storylines} on time "
         f"(target ≥ {thresholds.storylines_on_time}, provisional)"
     )
-    precision = (
-        "no produced Signals"
-        if card.precision is None
-        else f"{card.matched_produced_count} of {card.produced_count} produced Signals matched"
-    )
-    lines.append(
-        f"  Precision: {_rate(card.precision)} ({precision}; "
-        f"target ≥ {_rate(thresholds.precision)}, provisional)"
-    )
+    lines.append(_precision_line(card))
     recall = (
         "no expected Signals"
         if card.recall is None
@@ -152,6 +160,12 @@ def _scorecard_lines(card: Scorecard) -> list[str]:
         f"  Recall: {_rate(card.recall)} ({recall}; "
         f"target ≥ {_rate(thresholds.recall)}, provisional)"
     )
+    lines.append(
+        f"  Data defects: {card.found_defect_count} of {card.expected_defect_count} found "
+        "(each counted in every week it is listed; scored apart from Signal precision and recall)"
+    )
+    if card.defect_misses:
+        lines.append(f"  Data defects not found: {len(card.defect_misses)} (listed in result.json)")
     lines.append(f"  False positives for manual review: {len(card.false_positives)}")
     lines += [
         f"    week {fp.week} {fp.signal.signal_id} (category {fp.signal.category.value}) "

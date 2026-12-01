@@ -9,7 +9,9 @@ is undefined (EAC without Earned Value, burn without Planned Value, a Milestone 
 contract does not set) is not registered.
 
 Its Signal check raises one category 3 (systemic overspend) Signal per Workstream whose
-burn vs plan is more than the configured threshold over plan.
+burn vs plan is more than the configured threshold over plan. The Signal is anchored to the
+Workstream and to its Work Items at local burn: hours logged up to the run week at least the
+configured ``alert_burn_ratio`` times their Estimate (FR-29).
 """
 
 from __future__ import annotations
@@ -339,9 +341,15 @@ def _overspend(
     if burn_id not in registry or not finance.is_overspent(registry.get(burn_id).value, threshold):
         return None
     limit = f"{(threshold * PERCENT).normalize():f}%"
+    burning = finance.local_burn_work_item_ids(
+        inputs.records("work_items", WorkItem),
+        workstream_id,
+        week=inputs.week,
+        ratio=inputs.config.thresholds.alert_burn_ratio,
+    )
     return SignalProposal(
         category=SignalCategory.SYSTEMIC_OVERSPEND,
-        anchors=SignalAnchors(workstream_ids=(workstream_id,)),
+        anchors=SignalAnchors(work_item_ids=burning, workstream_ids=(workstream_id,)),
         citations=(
             FactCitation(fact_id=burn_id),
             FactCitation(fact_id=fact_id("actual_cost", *scope)),

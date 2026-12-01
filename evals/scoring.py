@@ -3,19 +3,30 @@
 Produced Signals of run week ``w`` are compared with the answer-key Signals of week ``w``,
 only through the eval matcher (the one link function, AD-6). A storyline's first raised week
 is the earliest eval week in which any of its answer-key Signals of that week is matched.
+
+A produced Signal that matches no answer-key Signal but flags a data defect of its week
+(``matches_data_defect``) is not a false positive: it leaves the Signal precision denominator
+and counts towards the data defects found, which are scored apart. Signal recall is unchanged.
 Everything here is plain counting: no I/O and no model.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
 
-from delivery_contracts.answer_key import AnswerKey, ExpectedSignal, Storyline
+from delivery_contracts.answer_key import (
+    AnswerKey,
+    ExpectedDataDefect,
+    ExpectedSignal,
+    Storyline,
+    WeeklyAnswerKey,
+)
 from delivery_contracts.base import ContractModel
 from delivery_contracts.signals import Signal
-from evals.matcher import matches
+from evals.matcher import matches, matches_data_defect
 from evals.settings import Thresholds
 
 
@@ -66,6 +77,13 @@ class Miss(ContractModel):
     expected: ExpectedSignal
 
 
+class DefectMiss(ContractModel):
+    """An answer-key data defect of a week that no produced Signal of that week flagged."""
+
+    week: int
+    expected: ExpectedDataDefect
+
+
 class Scorecard(ContractModel):
     """The scores of one repeat of an eval over ``first_week`` to ``last_week``."""
 
@@ -78,12 +96,21 @@ class Scorecard(ContractModel):
     matched_produced_count: int
     expected_count: int
     matched_expected_count: int
+    defect_matched_count: int = 0
+    """Produced Signals that matched no expected Signal but flagged a data defect.
+
+    The four data-defect fields default to zero and empty, so result files written before
+    data-defect scoring still load (their spend stays in the cost history).
+    """
     precision: Decimal | None
-    """Matched produced / produced; None when nothing was produced."""
+    """Matched produced / (produced - defect matched); None when that is zero."""
     recall: Decimal | None
     """Found expected / expected; None when nothing was expected."""
     false_positives: tuple[FalsePositive, ...]
     misses: tuple[Miss, ...]
+    expected_defect_count: int = 0
+    found_defect_count: int = 0
+    defect_misses: tuple[DefectMiss, ...] = ()
     thresholds: Thresholds
 
 
@@ -99,6 +126,50 @@ def _is_matched(produced: Signal, expected: Sequence[ExpectedSignal], week: int)
 
 def _is_found(expected: ExpectedSignal, produced: Sequence[Signal], week: int) -> bool:
     return any(matches(item, expected, run_week=week) for item in produced)
+
+
+def _flags_defect(produced: Signal, defects: Sequence[ExpectedDataDefect], week: int) -> bool:
+    return any(matches_data_defect(produced, item, run_week=week) for item in defects)
+
+
+def _is_defect_found(defect: ExpectedDataDefect, produced: Sequence[Signal], week: int) -> bool:
+    return any(matches_data_defect(item, defect, run_week=week) for item in produced)
+
+
+@dataclass
+class _Tally:
+    """Running counts and lists over the eval weeks."""
+
+    produced_count: int = 0
+    expected_count: int = 0
+    defect_matched_count: int = 0
+    expected_defect_count: int = 0
+    false_positives: list[FalsePositive] = field(default_factory=list)
+    misses: list[Miss] = field(default_factory=list)
+    defect_misses: list[DefectMiss] = field(default_factory=list)
+
+    def add_week(self, week: int, made: Sequence[Signal], key: WeeklyAnswerKey) -> None:
+        """Score one run week's produced Signals against that week's answer key."""
+        self.produced_count += len(made)
+        self.expected_count += len(key.signals)
+        self.expected_defect_count += len(key.data_defects)
+        for item in made:
+            if _is_matched(item, key.signals, week):
+                continue
+            if _flags_defect(item, key.data_defects, week):
+                self.defect_matched_count += 1
+            else:
+                self.false_positives.append(FalsePositive(week=week, signal=item))
+        self.misses += [
+            Miss(week=week, expected=item)
+            for item in key.signals
+            if not _is_found(item, made, week)
+        ]
+        self.defect_misses += [
+            DefectMiss(week=week, expected=item)
+            for item in key.data_defects
+            if not _is_defect_found(item, made, week)
+        ]
 
 
 def _first_raised(
@@ -148,8 +219,8 @@ def _outcome(
     )
 
 
-def _expected_by_week(key: AnswerKey, weeks: range) -> dict[int, tuple[ExpectedSignal, ...]]:
-    by_week = {weekly.week: weekly.signals for weekly in key.weeks}
+def _keys_by_week(key: AnswerKey, weeks: range) -> dict[int, WeeklyAnswerKey]:
+    by_week = {weekly.week: weekly for weekly in key.weeks}
     for week in weeks:
         if week not in by_week:
             msg = f"week {week} is not in the answer key"
@@ -173,40 +244,32 @@ def score_eval(
     if not weeks:
         msg = "the eval weeks must not be empty"
         raise ValueError(msg)
-    expected = _expected_by_week(key, weeks)
-    false_positives: list[FalsePositive] = []
-    misses: list[Miss] = []
-    produced_count = expected_count = 0
+    keys = _keys_by_week(key, weeks)
+    tally = _Tally()
     for week in weeks:
-        made = produced.get(week, ())
-        produced_count += len(made)
-        expected_count += len(expected[week])
-        false_positives += [
-            FalsePositive(week=week, signal=item)
-            for item in made
-            if not _is_matched(item, expected[week], week)
-        ]
-        misses += [
-            Miss(week=week, expected=item)
-            for item in expected[week]
-            if not _is_found(item, made, week)
-        ]
+        tally.add_week(week, produced.get(week, ()), keys[week])
+    expected = {week: weekly.signals for week, weekly in keys.items()}
     outcomes = tuple(_outcome(item, weeks, produced, expected) for item in key.storylines)
-    matched_produced = produced_count - len(false_positives)
-    matched_expected = expected_count - len(misses)
+    scored = tally.produced_count - tally.defect_matched_count
+    matched_produced = scored - len(tally.false_positives)
+    matched_expected = tally.expected_count - len(tally.misses)
     return Scorecard(
         first_week=weeks.start,
         last_week=weeks[-1],
         storylines=outcomes,
         on_time_count=sum(item.status is StorylineStatus.ON_TIME for item in outcomes),
         counted_storylines=sum(item.status in COUNTED_STATUSES for item in outcomes),
-        produced_count=produced_count,
+        produced_count=tally.produced_count,
         matched_produced_count=matched_produced,
-        expected_count=expected_count,
+        expected_count=tally.expected_count,
         matched_expected_count=matched_expected,
-        precision=_rate(matched_produced, produced_count),
-        recall=_rate(matched_expected, expected_count),
-        false_positives=tuple(false_positives),
-        misses=tuple(misses),
+        defect_matched_count=tally.defect_matched_count,
+        precision=_rate(matched_produced, scored),
+        recall=_rate(matched_expected, tally.expected_count),
+        false_positives=tuple(tally.false_positives),
+        misses=tuple(tally.misses),
+        expected_defect_count=tally.expected_defect_count,
+        found_defect_count=tally.expected_defect_count - len(tally.defect_misses),
+        defect_misses=tuple(tally.defect_misses),
         thresholds=thresholds,
     )

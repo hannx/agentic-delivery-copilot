@@ -74,6 +74,28 @@ def _logged(item: WorkItem) -> Decimal:
     return sum((entry.hours for entry in item.logged_hours), Decimal(0))
 
 
+def local_burn_work_item_ids(view: Snapshot, workstream_id: str) -> tuple[str, ...]:
+    """The Workstream's Work Items at local burn in ``view``, sorted.
+
+    Local burn here is the product's overspend anchor rule (storyline scripts "Local burn",
+    PRD routing matrix row 2, at FR-29's 1.5 times; owner approval 2026-12-01): hours logged
+    so far at least 1.5 times a positive Estimate. A missing or zero Estimate defines no
+    ratio, so it never counts. Each ID is listed once.
+    """
+    return tuple(
+        sorted(
+            {
+                item.work_item_id
+                for item in view.work_items
+                if item.workstream_id == workstream_id
+                and item.estimate_hours is not None
+                and item.estimate_hours > 0
+                and _logged(item) >= LOCAL_BURN_RATIO * item.estimate_hours
+            }
+        )
+    )
+
+
 def local_burn_weeks(views: Sequence[Snapshot]) -> dict[str, int]:
     """First week each Work Item's logged hours reach 1.5 times its Estimate."""
     found: dict[str, int] = {}

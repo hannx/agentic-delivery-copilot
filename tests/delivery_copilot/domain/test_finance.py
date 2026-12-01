@@ -33,6 +33,7 @@ from delivery_copilot.domain.finance import (
     forecast_margin,
     income,
     is_overspent,
+    local_burn_work_item_ids,
     margin_vs_plan,
     milestone_exposure,
     planned_margin,
@@ -319,3 +320,60 @@ def test_overspend_is_strictly_more_than_the_threshold_over_plan(
     burn: str, overspent: bool
 ) -> None:
     assert is_overspent(Decimal(burn), Decimal("0.15")) is overspent
+
+
+# --- local burn ---
+
+
+def _estimated(
+    work_item_id: str, estimate: str | None, hours: dict[int, str], workstream_id: str = "WS-B"
+) -> WorkItem:
+    base = _item(work_item_id, "Developer", hours)
+    return base.model_copy(
+        update={
+            "workstream_id": workstream_id,
+            "estimate_hours": None if estimate is None else Decimal(estimate),
+        }
+    )
+
+
+RATIO = Decimal("1.5")
+
+
+def test_local_burn_items_have_logged_at_least_ratio_times_their_estimate() -> None:
+    items = (
+        _estimated("B-2", "10", {3: "15"}),  # exactly 1.5 x: at local burn
+        _estimated("B-1", "40", {2: "30", 3: "30"}),  # 60 of 40: 1.5 x
+        _estimated("B-3", "40", {3: "59"}),  # 59 of 40: below
+    )
+    assert local_burn_work_item_ids(items, "WS-B", week=3, ratio=RATIO) == ("B-1", "B-2")
+
+
+def test_local_burn_needs_a_positive_estimate() -> None:
+    items = (
+        _estimated("B-1", None, {3: "50"}),
+        _estimated("B-2", "0", {3: "50"}),
+    )
+    assert local_burn_work_item_ids(items, "WS-B", week=3, ratio=RATIO) == ()
+
+
+def test_local_burn_counts_only_hours_up_to_the_week() -> None:
+    items = (_estimated("B-1", "40", {3: "40", 4: "40"}),)
+    assert local_burn_work_item_ids(items, "WS-B", week=3, ratio=RATIO) == ()
+    assert local_burn_work_item_ids(items, "WS-B", week=4, ratio=RATIO) == ("B-1",)
+
+
+def test_local_burn_is_limited_to_the_workstream() -> None:
+    items = (_estimated("A-1", "10", {3: "20"}, workstream_id="WS-A"),)
+    assert local_burn_work_item_ids(items, "WS-B", week=3, ratio=RATIO) == ()
+
+
+def test_local_burn_follows_the_ratio() -> None:
+    items = (_estimated("B-1", "10", {3: "20"}),)  # 2 x its Estimate
+    assert local_burn_work_item_ids(items, "WS-B", week=3, ratio=Decimal(3)) == ()
+    assert local_burn_work_item_ids(items, "WS-B", week=3, ratio=Decimal(2)) == ("B-1",)
+
+
+def test_a_repeated_work_item_record_is_listed_once() -> None:
+    item = _estimated("B-1", "10", {3: "20"})
+    assert local_burn_work_item_ids((item, item), "WS-B", week=3, ratio=RATIO) == ("B-1",)

@@ -15,6 +15,8 @@ the independent check (G-8):
 - Planned margin = income - budgets - contingency reserve.
 - Forecast margin = income - EAC - contingency remaining; Margin vs Plan = forecast - planned.
 - Burn vs plan = AC / PV to date; overspent when more than 1 + threshold.
+- Local burn: a Work Item's hours logged in weeks 1..N are at least ratio x its Estimate
+  (FR-29); undefined without a positive Estimate.
 """
 
 from __future__ import annotations
@@ -224,3 +226,31 @@ def burn_vs_plan(cost: Decimal, planned: Decimal) -> Decimal | None:
 def is_overspent(burn: Decimal, threshold: Decimal) -> bool:
     """Whether burn is more than ``threshold`` (e.g. 0.15) over plan: burn > 1 + threshold."""
     return burn > ONE + threshold
+
+
+def logged_hours_to_date(item: WorkItem, week: int) -> Decimal:
+    """Return the hours logged on ``item`` in weeks 1..``week``."""
+    return sum((logged.hours for logged in item.logged_hours if logged.week <= week), ZERO)
+
+
+def is_local_burn(logged: Decimal, estimate: Decimal | None, ratio: Decimal) -> bool:
+    """Whether ``logged`` hours are at least ``ratio`` x a positive ``estimate`` (FR-29)."""
+    if estimate is None or estimate <= ZERO:
+        return False
+    return logged >= ratio * estimate
+
+
+def local_burn_work_item_ids(
+    items: Iterable[WorkItem], workstream_id: str, *, week: int, ratio: Decimal
+) -> tuple[str, ...]:
+    """Return the sorted, unique IDs of the Workstream's Work Items at local burn by ``week``."""
+    return tuple(
+        sorted(
+            {
+                item.work_item_id
+                for item in items
+                if item.workstream_id == workstream_id
+                and is_local_burn(logged_hours_to_date(item, week), item.estimate_hours, ratio)
+            }
+        )
+    )
