@@ -52,7 +52,7 @@ def _render(inputs: ReportInputs) -> str:
 def test_a_run_without_agents_shows_no_spend_cap_or_agent_notice(config: ProgramConfig) -> None:
     html = _render(_inputs(config))
     assert "Spend cap" not in html
-    assert "Incomplete agent work" not in html
+    assert "missing analysis" not in html
     assert "No check failed in this run." in html
 
 
@@ -68,10 +68,12 @@ def test_spend_cap_and_incomplete_agent_work_are_shown(config: ProgramConfig) ->
     html = _render(replace(_inputs(config), agents=summary))
     assert "<dt>Spend cap</dt>" in html
     assert "Spend cap USD 1.0000; spent USD 1.2000 in 2 agent calls" in html
-    assert html.index("Data-gap notice") < html.index("Incomplete agent work")
+    assert html.index("<h2>Data-gap notice</h2>") < html.index(
+        "<h2>Data-gap notice: missing analysis</h2>"
+    )
     assert (
-        "<strong>scope</strong> (scope_analyst): Not run: the run&#39;s spend cap was reached"
-        in html
+        "<strong>Scope analysis</strong> (scope, scope_analyst): Not run: the run&#39;s spend cap"
+        " was reached" in html
     )
 
 

@@ -180,9 +180,10 @@ def test_week_5_shows_the_analysts_scored_risks_beside_the_code_signal(
     code_raid = [s for s in started.computed.signals if s.anchors.dependency_ids == ("DEP-01",)]
     [code_signal] = code_raid
     assert code_signal.signal_id in raid
-    # Every code Signal of week 5 is new (no previous final week): Risk IDs follow them.
+    # The first Risk shares DEP-01 with the code Signal: it merges into it and its Risk ID
+    # is that Signal's ID. The second is new and numbered after every code Signal.
     count = len(started.computed.signals)
-    risk_ids = [f"SIG-005-{count + 1:03d}", f"SIG-005-{count + 2:03d}"]
+    risk_ids = [code_signal.signal_id, f"SIG-005-{count + 1:03d}"]
     for needle in (
         "Risks proposed by the Risk Analyst, scored by code",
         f"<strong>{risk_ids[0]}</strong>",
@@ -228,8 +229,9 @@ def test_a_failed_analyst_call_keeps_the_code_signal_and_one_note(
     assert any(signal.signal_id in raid for signal in started.computed.signals)
 
 
-def test_the_default_run_stays_code_only(config_dir: Path, tmp_path: Path) -> None:
+def test_an_explicit_code_only_run_calls_no_analyst(config_dir: Path, tmp_path: Path) -> None:
     started = run_weekly(
+        agent_steps=(),
         program_id="PRG-ERP",
         week=5,
         config_dir=config_dir,

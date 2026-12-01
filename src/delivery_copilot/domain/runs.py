@@ -150,6 +150,9 @@ class RunRecord(ContractModel):
     """SHA-256 of the effective Program config's canonical JSON."""
     agent_budget: AgentBudgetRecord | None = None
     """Spend cap, cost and tokens of the run's agent steps; None when it ran none."""
+    finished_at: AwareDatetime | None = None
+    """When the run's pipeline ended (Signals merged, before the page was built); None until
+    then. With ``created_at`` it gives the run's duration."""
 
     @classmethod
     def from_snapshot(  # every part of the record is a keyword

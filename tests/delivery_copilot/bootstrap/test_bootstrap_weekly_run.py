@@ -100,6 +100,7 @@ def test_runs_a_week_into_a_new_run_folder(config_dir: Path, tmp_path: Path) -> 
     spy = _SourceFactorySpy()
     tracers = _TracerSpy()
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=3,
         request="Weekly cut",
@@ -130,6 +131,7 @@ def test_disabled_operations_reach_the_source_the_record_and_the_page(
 ) -> None:
     spy = _SourceFactorySpy()
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=3,
         config_dir=config_dir,
@@ -179,6 +181,7 @@ def test_invalid_config_fails_before_the_source_is_built(config_dir: Path, tmp_p
     spy = _SourceFactorySpy()
     with pytest.raises(ProgramConfigError, match=r"thresholds\.workstream_overspend"):
         run_weekly(
+            agent_steps=(),  # code-only: no model call
             program_id="PRG-ERP",
             week=3,
             config_dir=config_dir,
@@ -197,6 +200,7 @@ def test_unknown_program_fails_before_the_source_is_built(
     spy = _SourceFactorySpy()
     with pytest.raises(UnknownProgramError, match="PRG-ERP"):
         run_weekly(
+            agent_steps=(),  # code-only: no model call
             program_id=program_id,
             week=3,
             config_dir=config_dir,
@@ -245,6 +249,7 @@ def test_week_3_page_shows_finance_figures_linked_to_their_sources(
     config_dir: Path, tmp_path: Path
 ) -> None:
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=3,
         config_dir=config_dir,
@@ -272,6 +277,7 @@ def test_a_finance_gap_skips_the_finance_step_and_the_run_completes(
     config_dir: Path, tmp_path: Path
 ) -> None:
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=4,
         config_dir=config_dir,
@@ -298,6 +304,7 @@ def test_week_4_page_lists_the_overspend_signal_with_its_cited_facts(
     config_dir: Path, tmp_path: Path
 ) -> None:
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=4,
         config_dir=config_dir,
@@ -318,6 +325,7 @@ def test_week_8_page_shows_cd_018_as_a_data_gap_with_its_signal(
     config_dir: Path, tmp_path: Path
 ) -> None:
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=8,
         config_dir=config_dir,
@@ -342,6 +350,7 @@ def test_week_8_page_shows_cd_018_as_a_data_gap_with_its_signal(
 
 def test_week_5_page_shows_the_raid_signal_for_dep_01(config_dir: Path, tmp_path: Path) -> None:
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=5,
         config_dir=config_dir,
@@ -367,6 +376,7 @@ def test_week_7_page_shows_the_evm_section_for_the_program_and_each_workstream(
     config_dir: Path, tmp_path: Path
 ) -> None:
     started = run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=7,
         config_dir=config_dir,
@@ -408,6 +418,7 @@ class _TickingClock:
 
 def _run(config_dir: Path, runs: Path, week: int, clock: _TickingClock) -> StartedRun:
     return run_weekly(
+        agent_steps=(),  # code-only: no model call
         program_id="PRG-ERP",
         week=week,
         config_dir=config_dir,
@@ -582,6 +593,7 @@ def test_the_weekly_run_gets_a_guarded_llm_factory(
     monkeypatch.setattr(bootstrap_weekly_run, "start_weekly_run", fake_start)
     with pytest.raises(UnknownProgramError):
         run_weekly(
+            agent_steps=(),  # code-only: no model call
             program_id="PRG-ERP",
             week=3,
             config_dir=config_dir,

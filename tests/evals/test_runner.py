@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -85,6 +86,7 @@ class _FakeWeekRunner:
             snapshot=snapshot,
             report_path=folder / "review" / "run-report.html",
             computed=ComputeResult(signals=(_signal(week),)),
+            signals=(_signal(week),),
         )
 
     def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:
@@ -341,3 +343,21 @@ def test_without_measured_runs_there_is_no_estimate() -> None:
     estimate = estimate_cost([_measured(None)], planned_runs=10, cap_usd=Decimal(20))
 
     assert (estimate.measured_runs, estimate.mean_usd, estimate.estimate_usd) == (0, None, None)
+
+
+class _MergingRunner(_FakeWeekRunner):
+    """Its runs hold one code Signal and, after the merge, an analyst's Signal as well."""
+
+    def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
+        started = super().run_week(program_id=program_id, week=week, runs_dir=runs_dir)
+        code = _signal(week)
+        analyst = code.model_copy(
+            update={"signal_id": f"SIG-{week:03d}-002", "description": "An analyst's Risk"}
+        )
+        return replace(started, computed=ComputeResult(signals=(code,)), signals=(code, analyst))
+
+
+def test_the_eval_scores_the_runs_merged_signals_not_only_codes(tmp_path: Path) -> None:
+    execution = _execute(_MergingRunner(), tmp_path / "eval", weeks=range(1, 2))
+    [run] = execution.runs
+    assert [s.signal_id for s in run.signals] == ["SIG-001-001", "SIG-001-002"]

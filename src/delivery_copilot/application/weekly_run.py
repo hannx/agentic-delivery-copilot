@@ -1,16 +1,19 @@
 """Start a Weekly Run: check the Program and week, load the week, create the run (FR-9).
 
-This slice of the AD-1 pipeline: the loaded week is validated (quarantine counted, failed
-or turned-off operations recorded as data gaps), the compute step fills the run's Fact
-Registry and raises the code Signals (a step without its data is skipped, never fatal), a
-run folder in review is created with its run record, and the Run Report page is built,
-rendered and written into ``review/`` (FR-17, NFR-4). The Signal IDs are continued from the
-previous final week and the completed run is recorded in the Program's state (FR-73).
-Agent steps, if any, run after compute under the run's spend cap; their budget goes into the
-run record and the Run Report, with the run's Error Log (FR-44, FR-45). Each suspected prompt
-injection in the week's source text writes one ``injection_suspected`` Error Log entry, from
-the same check that raises its Signal (FR-46, AD-7). Later stories add the analysts and the
-gate.
+The AD-1 pipeline, in a fixed order: the loaded week is validated (quarantine counted, failed
+or turned-off operations recorded as data gaps) and its source text marked; the compute step
+fills the run's Fact Registry and raises the code Signals (a step without its data is
+skipped, never fatal), whose IDs are continued from the previous final week so the analysts
+see them; the agent steps (the Risk, Finance and Scope Analysts) then run as parallel,
+independent calls under the run's spend cap, each seeing only the code Signals and facts
+computed before it and the DM's request (FR-44, FR-45). Once every call has ended, code
+merges and links the analysts' Signals with code's and continues them all from the previous
+final week, assigning every ``signal_id`` once (``build_run_signals``, AD-6). The run's end
+time is recorded, a run folder in review is created with its run record, the Run Report
+page is built, rendered and written into ``review/`` (FR-17, NFR-4), and the run and its
+merged Signals are recorded in the Program's state (FR-73). Each suspected prompt injection
+in the week's source text writes one ``injection_suspected`` Error Log entry, from the same
+check that raises its Signal (FR-46, AD-7). Story 3.9 adds the verification gate.
 """
 
 from __future__ import annotations
@@ -18,10 +21,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC
 from pathlib import Path
 
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.signals import Signal
 from delivery_copilot.application.agent_steps import (
     AgentInputs,
     AgentRunContext,
@@ -43,6 +48,7 @@ from delivery_copilot.domain.history import RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.injections import week_injections
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
+from delivery_copilot.domain.run_signals import build_run_signals
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot, make_run_id
 from delivery_copilot.ports.artifact import ArtifactPort
 from delivery_copilot.ports.clock import Clock
@@ -61,16 +67,18 @@ TracerFactory = Callable[[str], TracePort]
 
 @dataclass(frozen=True)
 class StartedRun:
-    """A run created in review: record, folder, loaded week, Run Report page, computed facts."""
+    """A run created in review: record, folder, loaded week, Run Report page, its Signals."""
 
     record: RunRecord
     run_folder: Path
     snapshot: WeekSnapshot
     report_path: Path
     computed: ComputeResult = field(default_factory=ComputeResult.empty)
-    """The run's Fact Registry, code Signals (with continued IDs) and compute failures."""
+    """The run's Fact Registry, code Signals (with their final IDs) and compute failures."""
     history: RunHistory = field(default_factory=RunHistory)
     """The previous final week it was compared with, if any, and its Signals with status."""
+    signals: tuple[Signal, ...] = ()
+    """Every Signal of the run (code and analysts, merged) with its final ID."""
 
 
 def _record_injections(
@@ -148,7 +156,8 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         renderer: Renders the Run Report page.
         sections: The Run Report sections; discovered from the domain if None.
         compute_steps: The compute steps (facts and Signal checks); discovered if None.
-        agent_steps: Agent calls to make after compute, under the run's spend cap.
+        agent_steps: Agent calls to make after compute, in parallel, under the run's spend
+            cap; their Signals are merged with code's once every call has ended.
         llm_factory: Builds the run's guarded LLMPort; needed when there are agent steps.
 
     Raises:
@@ -204,6 +213,17 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             )
             budget = AgentBudgetRecord.from_summary(agents)
             record = record.model_copy(update={"agent_budget": budget})
+        run_signals = build_run_signals(
+            snapshot=snapshot,
+            config=config,
+            computed=computed,
+            agents=agents,
+            previous=previous,
+            request=request,
+        )
+        history = run_signals.history
+        computed = replace(computed, signals=run_signals.code_signals)
+        record = record.model_copy(update={"finished_at": clock.now().astimezone(UTC)})
         _record_injections(snapshot, error_log=state, run_id=run_id, clock=clock)
         inputs = ReportInputs(
             record=record,
@@ -214,6 +234,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             history=history,
             agents=agents,
             error_log=state.error_log(program.program_id, run_id),
+            run_signals=run_signals,
         )
         report = build_run_report(inputs, discover_sections() if sections is None else sections)
         html = renderer.render_run_report(report)  # before the folder: a failure leaves none
@@ -224,12 +245,13 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         tracer.flush()
     logger.info(
         "Run %s created: %d quarantined records, %d data gaps, %d facts, %d code Signals, "
-        "%d compute steps not run",
+        "%d Signals after the merge, %d compute steps not run",
         run_id,
         snapshot.quarantined_count,
         len(snapshot.gaps),
         len(computed.registry),
         len(computed.signals),
+        len(run_signals.signals),
         len(computed.failures),
         extra={
             "run_id": run_id,
@@ -237,6 +259,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             "gap_count": len(snapshot.gaps),
             "fact_count": len(computed.registry),
             "signal_count": len(computed.signals),
+            "merged_signal_count": len(run_signals.signals),
             "compute_failure_count": len(computed.failures),
         },
     )
@@ -247,4 +270,5 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         report_path=report_path,
         computed=computed,
         history=history,
+        signals=run_signals.signals,
     )

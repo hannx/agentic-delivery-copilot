@@ -89,6 +89,7 @@ class _FakeWeekRunner:
             snapshot=WeekSnapshot(program_id=program_id, week=week, datasets={}, gaps=()),
             report_path=folder / "review" / "run-report.html",
             computed=ComputeResult(signals=signals),
+            signals=signals,
         )
 
     def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:
@@ -226,8 +227,8 @@ class _DefectFlaggingRunner(_FakeWeekRunner):
             level=RiskLevel.LOW,
             description="SCM-594 has no Estimate",
         )
-        signals = (*started.computed.signals, flag)
-        return replace(started, computed=ComputeResult(signals=signals))
+        signals = (*started.signals, flag)
+        return replace(started, computed=ComputeResult(signals=signals), signals=signals)
 
 
 def test_a_signal_flagging_a_data_defect_is_scored_apart(tmp_path: Path) -> None:
@@ -257,11 +258,9 @@ class _OnlyDefectRunner(_DefectFlaggingRunner):
     def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
         started = super().run_week(program_id=program_id, week=week, runs_dir=runs_dir)
         signals = tuple(
-            item
-            for item in started.computed.signals
-            if item.category is SignalCategory.DATA_QUALITY
+            item for item in started.signals if item.category is SignalCategory.DATA_QUALITY
         )
-        return replace(started, computed=ComputeResult(signals=signals))
+        return replace(started, computed=ComputeResult(signals=signals), signals=signals)
 
 
 def test_precision_says_so_when_every_produced_signal_flagged_a_data_defect(

@@ -1,18 +1,22 @@
-"""Run a Weekly Run's agent steps under the run's spend cap (FR-44, FR-47, AD-7).
+"""Run a Weekly Run's agent steps in parallel under the run's spend cap (FR-44, FR-47, AD-7).
 
-Steps run one after another (Story 3.8 makes them parallel). Before each step the spend
-so far is read from the run's traces (FR-54) and checked against the cap from config; the
-call gets what is left of the cap. If a call reported no cost, the spend is unknown and the
-cap counts as reached (fail closed). At the cap the run stops gracefully: the step and every
-later step are ``not run`` and one ``budget_exhausted`` entry is written. A step stopped by
-the SDK for its budget or turn limit, or that fails, is recorded; nothing here raises for a
-model failure, so the code-only part of the run is always kept (NFR-4).
+Each step's request is built first, in step order, with the DM's request (if any) appended
+in its markers (FR-9). A build that crashes leaves its step ``failed``. Then the spend so far
+is read from the run's traces (FR-54) and checked against the cap from config: at the cap
+(or with a call that reported no cost, so the spend is unknown: fail closed) no step runs,
+every step that was built is ``not run`` and one ``budget_exhausted`` entry is written.
+Otherwise the steps launched run concurrently, each call getting an even share of what is
+left of the cap; the run-level hook still reads the summed trace cost. Results are kept in
+step order, never in completion order. A step stopped by the SDK for its budget or turn
+limit, that timed out, failed or crashed, is recorded as a status and the other steps'
+results are kept; nothing here raises for a model failure, so the code-only part of the run
+is always kept (NFR-4).
 
 A step may declare output checks (Story 3.6). They run after its call completed; each
 failed check writes one Error Log entry and is kept on the step's result, where the Run
-Report decides what to withhold. The run's :class:`QuerySession` is bound around the steps,
-so a fact a query tool registers during a call is in the run's Fact Registry before the
-checks run.
+Report decides what to withhold. The run's :class:`QuerySession` is bound around the steps
+(their builds included), so a fact a query tool registers during a call is in the run's
+Fact Registry before the checks run.
 """
 
 from __future__ import annotations
@@ -23,11 +27,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
+import anyio
 from pydantic import BaseModel
 
 from delivery_contracts.error_log import ErrorType
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
+from delivery_copilot.agents.dm_request import with_dm_request
 from delivery_copilot.agents.query_tools import bind_query_session
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.checks import CheckResult, error_log_entry
@@ -42,6 +48,7 @@ from delivery_copilot.ports.llm import (
     LLMError,
     LLMPort,
     LLMRequest,
+    LLMTimeoutError,
     LLMTurnLimitError,
 )
 from delivery_copilot.ports.state import ErrorLogPort
@@ -148,6 +155,9 @@ async def _call(
             )
         )
         return AgentPartResult(step.part, step.role, AgentPartStatus.TURN_LIMIT)
+    except LLMTimeoutError:
+        logger.warning("agent step %s timed out", step.part)
+        return AgentPartResult(step.part, step.role, AgentPartStatus.TIMED_OUT)
     except LLMError as error:
         logger.warning("agent step %s failed: %s", step.part, type(error).__name__)
         return AgentPartResult(step.part, step.role, AgentPartStatus.FAILED)
@@ -166,6 +176,46 @@ def _check(
     return replace(result, failed_checks=failed)
 
 
+def _build(step: AgentStep, inputs: AgentInputs) -> LLMRequest[Any] | None:
+    """Build the step's request with the DM's request; None when the build crashed.
+
+    Raises:
+        ValueError: If the request names a role other than the step's.
+    """
+    try:
+        request = step.build(inputs)
+    except Exception as error:  # one broken step must not stop the others (NFR-4)
+        # Type only: the message could hold source text or a local path.
+        logger.warning("agent step %s could not be built: %s", step.part, type(error).__name__)
+        return None
+    if request.role is not step.role:
+        msg = f"step {step.part} is for {step.role.value} but asks as {request.role.value}"
+        raise ValueError(msg)
+    return with_dm_request(request, inputs.record.request)
+
+
+@dataclass(frozen=True)
+class _Runner:
+    """What every concurrent step of a run shares: its inputs, model and recorder."""
+
+    inputs: AgentInputs
+    llm: LLMPort
+    recorder: _Recorder
+
+    async def run(
+        self, step: AgentStep, request: LLMRequest[Any], sink: list[AgentPartResult]
+    ) -> None:
+        """Call and check one step; any crash becomes ``failed``, the other steps go on."""
+        try:
+            result = await _call(step, request, self.llm, self.recorder)
+            result = _check(step, result, self.inputs, self.recorder)
+        except Exception as error:  # a crashing step must not cancel the others (NFR-4)
+            # Type only: the message could hold source text or a local path.
+            logger.warning("agent step %s crashed: %s", step.part, type(error).__name__)
+            result = AgentPartResult(step.part, step.role, AgentPartStatus.FAILED)
+        sink.append(result)
+
+
 async def run_agent_steps(  # noqa: PLR0913  # the steps, the run and every port they use
     steps: Sequence[AgentStep],
     inputs: AgentInputs,
@@ -175,36 +225,38 @@ async def run_agent_steps(  # noqa: PLR0913  # the steps, the run and every port
     error_log: ErrorLogPort,
     clock: Clock,
 ) -> AgentRunSummary:
-    """Run ``steps`` in order under the run's spend cap and return what happened.
+    """Run ``steps`` concurrently under the run's spend cap and return what happened.
 
     Raises:
         ValueError: If a step's request names a role other than the step's.
     """
     cap = inputs.config.run_budget.max_budget_usd
     recorder = _Recorder(context, error_log, clock)
-    llm = llm_factory(context) if steps else None
-    parts: list[AgentPartResult] = []
-    stopped = False
+    if not steps:
+        return AgentRunSummary(max_budget_usd=cap, cost=context.tracer.cost_summary(), parts=())
+    llm = llm_factory(context)
+    sinks: list[list[AgentPartResult]] = [[] for _ in steps]
+    runner = _Runner(inputs, llm, recorder)
     with bind_query_session(QuerySession(inputs.snapshot, inputs.computed.registry)):
-        for step in steps:
-            if stopped or llm is None:
-                parts.append(AgentPartResult(step.part, step.role, AgentPartStatus.NOT_RUN))
-                continue
-            cost = context.tracer.cost_summary()
-            spent = cost.cost_usd
-            spend = check_spend(spent, cap, cost.calls_without_cost)
-            if not spend.passed:
-                recorder.record(replace(spend, detail=f"{_label(step)} not run: {spend.detail}"))
-                stopped = True
-                parts.append(AgentPartResult(step.part, step.role, AgentPartStatus.NOT_RUN))
-                continue
-            request = step.build(inputs)
-            if request.role is not step.role:
-                msg = f"step {step.part} is for {step.role.value} but asks as {request.role.value}"
-                raise ValueError(msg)
-            result = await _call(step, replace(request, max_budget_usd=cap - spent), llm, recorder)
-            stopped = result.status is AgentPartStatus.STOPPED_AT_CAP
-            parts.append(_check(step, result, inputs, recorder))
+        requests = [_build(step, inputs) for step in steps]
+        for step, request, sink in zip(steps, requests, sinks, strict=True):
+            if request is None:
+                sink.append(AgentPartResult(step.part, step.role, AgentPartStatus.FAILED))
+        built = [(s, r, k) for s, r, k in zip(steps, requests, sinks, strict=True) if r is not None]
+        cost = context.tracer.cost_summary()
+        spend = check_spend(cost.cost_usd, cap, cost.calls_without_cost)
+        if not spend.passed:
+            labels = ", ".join(_label(step) for step, _, _ in built)
+            recorder.record(replace(spend, detail=f"{labels} not run: {spend.detail}"))
+            for step, _, sink in built:
+                sink.append(AgentPartResult(step.part, step.role, AgentPartStatus.NOT_RUN))
+            built = []
+        share = (cap - cost.cost_usd) / len(built) if built else cap
+        async with anyio.create_task_group() as group:
+            for step, request, sink in built:
+                group.start_soon(runner.run, step, replace(request, max_budget_usd=share), sink)
     return AgentRunSummary(
-        max_budget_usd=cap, cost=context.tracer.cost_summary(), parts=tuple(parts)
+        max_budget_usd=cap,
+        cost=context.tracer.cost_summary(),
+        parts=tuple(sink[0] for sink in sinks),
     )

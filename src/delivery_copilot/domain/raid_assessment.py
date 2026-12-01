@@ -11,7 +11,8 @@ it applied. Code computes the rest with ``domain/risk.py`` and the Program's ris
   any-5 lift and the evidence strength of its Citations.
 - Each Risk becomes a category 5 Signal whose code-assigned Signal ID is its Risk ID; the
   Signal takes the top of its level range. Risk IDs continue after the highest ordinal of
-  this week's code Signals (Story 3.8 moves this into the merge).
+  this week's code Signals provisionally; the run's merge (``run_signals``) gives the final
+  ID, which is the ID of the Signal it merged into when it links a code Signal.
 - A Risk whose level, or the top of its level range, is Critical is a proposed Escalation.
 
 The analyst's own Signals (for example a contradicted Assumption) get IDs after the Risks;

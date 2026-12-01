@@ -8,6 +8,7 @@ why; otherwise, without a Signal, it says there is no blocked critical-path Depe
 Beside them it shows the Risk Analyst's work, scored by code (``raid_analyst_view``): each
 Risk's Risk ID, Risk Score or range ("DM to decide"), anchors, evidence strength, basis
 labels and Escalation. When the analyst's step did not complete, one note names its status.
+RAG Statuses are gated by code: one whose data is missing reads "Cannot assess" (Story 3.8).
 """
 
 from __future__ import annotations
@@ -19,13 +20,15 @@ from delivery_contracts.answer_key import SignalCategory
 from delivery_contracts.signals import Signal
 from delivery_copilot.domain.compute import ComputeFailure
 from delivery_copilot.domain.compute_raid import DATASETS, KEY, ORDER
-from delivery_copilot.domain.raid_analyst_view import analyst_view, anchor_pairs
+from delivery_copilot.domain.raid_analyst_view import analyst_view, anchor_pairs, rag_status_rows
 from delivery_copilot.domain.risk import EvidenceItem, EvidenceStrength, evidence_strength
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
+from delivery_copilot.domain.run_signals import run_signals_of
 
 NO_SIGNAL_TEXT: Final = "No blocked critical-path Dependency this week."
 NOT_COMPUTED_PREFIX: Final = "Not computed: "
 SIGNALS_NOT_RUN_PREFIX: Final = "Signal check not run: "
+RAG_TITLE: Final = "RAG Status proposals"
 
 
 @dataclass(frozen=True)
@@ -69,7 +72,7 @@ def _build(inputs: ReportInputs) -> SectionData:
     note = _note(computed.failure_of(KEY))
     rows = tuple(
         _row(signal)
-        for signal in computed.signals
+        for signal in run_signals_of(inputs).code_signals
         if signal.category is SignalCategory.RISK_AND_STATUS
     )
     analyst, analyst_note = analyst_view(inputs)
@@ -79,6 +82,8 @@ def _build(inputs: ReportInputs) -> SectionData:
         "empty_text": NO_SIGNAL_TEXT,
         "analyst": analyst,
         "analyst_note": analyst_note,
+        "rag_statuses": rag_status_rows(inputs),
+        "rag_title": RAG_TITLE,
     }
 
 

@@ -1,11 +1,16 @@
 """What the RAID section shows of the Risk Analyst's work, scored by code (FR-12, FR-71).
 
 Built from the ``risk`` part of the run's agent steps. When the step completed, its output
-is scored by :func:`assess_risk_analyst_output` and shown as rows: Risks with their Risk ID,
-Risk Score (or range, with "DM to decide"), anchors, impact from the data against the
-analyst's, evidence strength, basis labels and Escalation; Issues; the analyst's Signals;
-RAG proposals; and source text it suspects of being an injection. When the step did not
-complete, one note names its status and the code Signals stand alone.
+as scored by code and numbered in the run's merge (:func:`run_signals_of`) is shown as rows:
+Risks with their Risk ID (the ID of the Signal it merged into, or its own), Risk Score (or
+range, with "DM to decide"), anchors, impact from the data against the analyst's, evidence
+strength, basis labels and Escalation; Issues; the analyst's Signals; and source text it
+suspects of being an injection. When the step did not complete, one note names its status
+and the code Signals stand alone.
+
+RAG Statuses are gated by code (:func:`gate_rag_statuses`): a proposal whose data is missing
+or not computed is shown as "Cannot assess" naming the gap; without a completed Risk
+Analyst, every configured Workstream and loaded Milestone is.
 """
 
 from __future__ import annotations
@@ -17,23 +22,24 @@ from typing import Final
 from delivery_contracts.analyst_output import Statement
 from delivery_contracts.answer_key import SignalAnchors
 from delivery_contracts.base import ContractModel
-from delivery_contracts.context import Dependency, Milestone
+from delivery_contracts.context import Milestone
 from delivery_contracts.raid import RaidEntryProposal, RiskAnalystOutput
 from delivery_contracts.signals import UtteranceCitation, WorkItemCitation
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
 from delivery_copilot.domain.compute_raid import measured_text
+from delivery_copilot.domain.rag_gate import GatedRag, gate_rag_statuses
 from delivery_copilot.domain.raid_assessment import (
     RANGE_DASH,
     RISK_PART,
     AssessedRisk,
     ImpactComparison,
-    assess_risk_analyst_output,
     level_text,
     score_text,
 )
 from delivery_copilot.domain.raid_rubric import anchor_label
 from delivery_copilot.domain.risk import EvidenceStrength, RatingRange
 from delivery_copilot.domain.run_report import ReportInputs
+from delivery_copilot.domain.run_signals import run_signals_of
 
 ANALYST_NOTE_PREFIX: Final = "Risk Analyst: "
 ANALYST_NOTE_SUFFIX: Final = ". Only the Signals found by code are shown."
@@ -114,7 +120,6 @@ class AnalystView:
     escalations: tuple[str, ...]
     issues: tuple[AnalystItemRow, ...]
     signals: tuple[AnalystItemRow, ...]
-    rag_statuses: tuple[AnalystItemRow, ...]
     suspected_injections: tuple[AnalystItemRow, ...]
     no_risk_text: str = NO_RISK_TEXT
     not_verified_text: str = NOT_VERIFIED_TEXT
@@ -213,15 +218,10 @@ def _records[M: ContractModel](inputs: ReportInputs, name: str, model: type[M]) 
 
 
 def _view(output: RiskAnalystOutput, inputs: ReportInputs) -> AnalystView:
-    assessment = assess_risk_analyst_output(
-        output,
-        week=inputs.record.week,
-        matrix=inputs.config.risk_matrix,
-        milestones={m.milestone_id: m for m in _records(inputs, "milestones", Milestone)},
-        registry=inputs.computed.registry,
-        code_signals=inputs.computed.signals,
-        dependencies={d.dependency_id: d for d in _records(inputs, "dependencies", Dependency)},
-    )
+    assessment = run_signals_of(inputs).risk
+    if assessment is None:  # pragma: no cover - the run's merge scored this completed output
+        msg = "the run's Signals hold no Risk Analyst assessment"
+        raise ValueError(msg)
     return AnalystView(
         risks=tuple(_risk_row(risk) for risk in assessment.risks),
         escalations=tuple(risk.risk_id for risk in assessment.escalations),
@@ -229,12 +229,6 @@ def _view(output: RiskAnalystOutput, inputs: ReportInputs) -> AnalystView:
         signals=tuple(
             _item(f"{s.signal_id} ({s.level.value})", proposed.reason, s.anchors)
             for s, proposed in zip(assessment.signals, output.signals, strict=True)
-        ),
-        rag_statuses=tuple(
-            _item(
-                f"{rag.subject_type.value} {rag.subject_id}: {rag.status.value}", rag.reason, None
-            )
-            for rag in assessment.rag_statuses
         ),
         suspected_injections=tuple(
             AnalystItemRow(
@@ -249,6 +243,40 @@ def _view(output: RiskAnalystOutput, inputs: ReportInputs) -> AnalystView:
 
 def _risk_part(parts: Sequence[AgentPartResult]) -> AgentPartResult | None:
     return next((part for part in parts if part.part == RISK_PART), None)
+
+
+def _rag_row(rag: GatedRag) -> AnalystItemRow:
+    label = f"{rag.subject_type.value} {rag.subject_id}: {rag.status}"
+    if rag.gap is None and rag.proposal is not None:
+        return _item(label, rag.proposal.reason, None)
+    gap = rag.gap or ""
+    return AnalystItemRow(
+        label=label,
+        statement=StatementView(text=f"{gap[:1].upper()}{gap[1:]}.", basis=None),
+        anchors=(),
+    )
+
+
+def rag_status_rows(inputs: ReportInputs) -> tuple[AnalystItemRow, ...]:
+    """The RAG Statuses to show, gated by code on their data; empty for a code-only run."""
+    part = None if inputs.agents is None else _risk_part(inputs.agents.parts)
+    if part is None:
+        return ()
+    completed = part.status is AgentPartStatus.COMPLETED
+    output = part.output if completed else None
+    proposals = output.rag_statuses if isinstance(output, RiskAnalystOutput) else None
+    status = None
+    if proposals is None:
+        status = NO_OUTPUT_STATUS if completed else part.status_text
+    rows = gate_rag_statuses(
+        proposals,
+        missing_datasets={name for gap in inputs.snapshot.gaps for name in gap.datasets},
+        not_computed={failure.key for failure in inputs.computed.failures},
+        workstream_ids=tuple(ws.workstream_id for ws in inputs.config.workstreams),
+        milestone_ids=tuple(m.milestone_id for m in _records(inputs, "milestones", Milestone)),
+        analyst_missing=status,
+    )
+    return tuple(_rag_row(rag) for rag in rows)
 
 
 def analyst_view(inputs: ReportInputs) -> tuple[AnalystView | None, str | None]:

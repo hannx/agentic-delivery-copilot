@@ -1,5 +1,6 @@
 <p>{{ section.data.comparison }}</p>
-{% if section.data.note is not none %}<p class="incomplete-note">{{ section.data.note }}</p>{% endif %}
+{% for note in section.data.notes %}<p class="incomplete-note">{{ note }}</p>
+{% endfor %}
 {% if section.data.rows %}
 <p>{% for status, count in section.data.counts %}{{ count }} {{ status }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
 <div class="table-wrap">

@@ -8,6 +8,10 @@ fails the test that made it.
 The network guard runs for the same session: an internet (AF_INET or AF_INET6)
 ``connect`` or ``connect_ex`` on a socket in this process fails the test. Unix
 sockets and socket pairs stay allowed; subprocesses are out of its scope.
+
+The model-call guard runs for the same session: ``ClaudeSdkLLM``'s default ``query`` (the
+real Claude Agent SDK entry point) is replaced, so an adapter a test builds without a fake
+``query`` fails that test on its first call. Tests use the fake LLM only.
 """
 
 from __future__ import annotations
@@ -21,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -104,12 +110,23 @@ def _guarded_connect_ex(self: _socket.socket, address: Any) -> int:
     return _REAL_CONNECT_EX(self, address)
 
 
+# Any: the SDK's query options type is not needed to refuse the call.
+def _refuse_query(*, prompt: str, options: Any) -> Any:
+    pytest.fail("a test called the real Claude Agent SDK query; use the fake LLM")
+
+
+_KWDEFAULTS = ClaudeSdkLLM.__init__.__kwdefaults__ or {}
+_REAL_QUERY = _KWDEFAULTS.get("query")
+
+
 def pytest_configure(config: pytest.Config) -> None:
-    """Guard secrets and the network for the session.
+    """Guard secrets, the network and the model for the session.
 
     Secrets are removed from the environment and ``os.environ`` is replaced by the
-    guard; internet socket connects are refused.
+    guard; internet socket connects are refused; ``ClaudeSdkLLM``'s default ``query``
+    fails the test.
     """
+    _KWDEFAULTS["query"] = _refuse_query
     socket.socket.connect = _guarded_connect  # type: ignore[method-assign]  # session-wide guard
     socket.socket.connect_ex = _guarded_connect_ex  # type: ignore[method-assign]  # same
     secrets = _secret_names()
@@ -122,7 +139,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
-    """Put the real ``os.environ`` and socket methods back when the session ends."""
+    """Put the real ``os.environ``, socket methods and SDK query back when the session ends."""
+    _KWDEFAULTS["query"] = _REAL_QUERY
     socket.socket.connect = _REAL_CONNECT  # type: ignore[method-assign]  # restoring
     socket.socket.connect_ex = _REAL_CONNECT_EX  # type: ignore[method-assign]  # restoring
     if isinstance(os.environ, SecretGuardedEnviron):

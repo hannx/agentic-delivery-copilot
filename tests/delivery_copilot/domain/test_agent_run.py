@@ -72,3 +72,13 @@ def test_budget_line_says_when_cost_is_incomplete() -> None:
 def test_budget_line_counts_calls_in_words(calls: int, word: str) -> None:
     summary = AgentRunSummary(max_budget_usd=Decimal(5), cost=_cost(calls=calls), parts=())
     assert f"in {calls} {word};" in format_budget_line(summary)
+
+
+def test_a_timed_out_step_has_its_own_status_text() -> None:
+    assert STATUS_TEXTS[AgentPartStatus.TIMED_OUT] == "Stopped: the call timed out"
+
+
+def test_a_call_stopped_at_the_cap_reached_its_share_of_it() -> None:
+    assert STATUS_TEXTS[AgentPartStatus.STOPPED_AT_CAP] == (
+        "Stopped: the call reached its share of the run's spend cap"
+    )

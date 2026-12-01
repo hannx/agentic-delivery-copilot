@@ -38,7 +38,7 @@ Evidence: {{ risk.evidence.independent_citations }} independent Citations ({{ ri
 {% else %}
 <p class="empty">{{ analyst.no_risk_text }}</p>
 {% endif %}
-{% for title, rows in [("Issues", analyst.issues), ("Signals proposed by the Risk Analyst", analyst.signals), ("RAG Status proposals", analyst.rag_statuses), ("Suspected injections reported by the Risk Analyst", analyst.suspected_injections)] %}
+{% for title, rows in [("Issues", analyst.issues), ("Signals proposed by the Risk Analyst", analyst.signals), ("Suspected injections reported by the Risk Analyst", analyst.suspected_injections)] %}
 {% if rows %}
 <h3>{{ title }}</h3>
 <ul>
@@ -49,4 +49,12 @@ Anchors: {% for label, record_id in row.anchors %}{{ label }} {{ record_id }}{% 
 </ul>
 {% endif %}
 {% endfor %}
+{% endif %}
+{% if section.data.rag_statuses %}
+<h3>{{ section.data.rag_title }}</h3>
+<ul>
+{% for row in section.data.rag_statuses %}
+<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}</li>
+{% endfor %}
+</ul>
 {% endif %}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -19,6 +19,7 @@ from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig, RunBudget
 from delivery_copilot.adapters.llm_fake import FakeLLM
+from delivery_copilot.agents.dm_request import DM_REQUEST_RULE
 from delivery_copilot.agents.query_tools import NO_SESSION, hours_tool
 from delivery_copilot.application.agent_steps import (
     AgentInputs,
@@ -31,7 +32,13 @@ from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
-from delivery_copilot.domain.tracing import RunCost, TraceEvent, Usage, summarize_cost
+from delivery_copilot.domain.tracing import (
+    RunCost,
+    TraceEvent,
+    TraceKind,
+    Usage,
+    summarize_cost,
+)
 from delivery_copilot.ports.llm import (
     LLMBudgetExceededError,
     LLMCallError,
@@ -92,10 +99,10 @@ class _Clock:
         return NOW
 
 
-def _inputs(config: ProgramConfig) -> AgentInputs:
+def _inputs(config: ProgramConfig, request: str | None = None) -> AgentInputs:
     snapshot = WeekSnapshot(program_id="PRG-ERP", week=3, datasets={}, gaps=())
     record = RunRecord.from_snapshot(
-        run_id=RUN_ID, snapshot=snapshot, request=None, created_at=NOW, config=config
+        run_id=RUN_ID, snapshot=snapshot, request=request, created_at=NOW, config=config
     )
     return AgentInputs(
         record=record, snapshot=snapshot, config=config, computed=ComputeResult.empty()
@@ -130,6 +137,7 @@ class _Harness:
     error_log: _ErrorLog = field(default_factory=_ErrorLog)
     contexts: list[AgentRunContext] = field(default_factory=list)
     fakes: list[FakeLLM] = field(default_factory=list)
+    request: str | None = None
 
     def factory(self, context: AgentRunContext) -> LLMPort:
         self.contexts.append(context)
@@ -149,7 +157,7 @@ class _Harness:
         async def run() -> AgentRunSummary:
             return await run_agent_steps(
                 steps,
-                _inputs(self.config),
+                _inputs(self.config, self.request),
                 context=context,
                 llm_factory=self.factory,
                 error_log=self.error_log,
@@ -162,46 +170,96 @@ class _Harness:
         return [(part.part, part.status) for part in summary.parts]
 
 
-def test_the_third_step_is_not_run_once_the_cap_is_spent(config: ProgramConfig) -> None:
+def _spent(amount: Decimal | None) -> _Tracer:
+    """A tracer that already holds one call costing ``amount`` (None: no cost reported)."""
+    event = TraceEvent(
+        kind=TraceKind.AGENT_CALL, name="earlier", role="earlier", usage=USAGE, cost_usd=amount
+    )
+    return _Tracer(events=[event])
+
+
+def test_all_steps_complete_in_step_order(config: ProgramConfig) -> None:
     harness = _Harness(config)
     summary = harness.run()
     assert harness.statuses(summary) == [
         ("risk", AgentPartStatus.COMPLETED),
         ("finance", AgentPartStatus.COMPLETED),
-        ("scope", AgentPartStatus.NOT_RUN),
+        ("scope", AgentPartStatus.COMPLETED),
+    ]
+    assert [part.output for part in summary.parts] == [
+        Finding(text="risk"),
+        Finding(text="finance"),
+        Finding(text="scope"),
     ]
     assert summary.max_budget_usd == Decimal("1.00")
-    assert summary.cost.cost_usd == Decimal("1.20")
-    assert summary.cost.usage == USAGE + USAGE
-    assert summary.parts[0].output == Finding(text="risk")
-    [entry] = harness.error_log.entries
-    assert entry == ErrorLogEntry(
-        program_id="PRG-ERP",
-        run_id=RUN_ID,
-        error_type=ErrorType.BUDGET_EXHAUSTED,
-        found_by="spend_cap",
-        caught_by=CaughtBy.CHECK,
-        detail="scope (scope_analyst) not run: spent USD 1.2000 of the USD 1.0000 cap",
-        recorded_at=NOW,
-    )
+    assert summary.cost.cost_usd == Decimal("1.80")
+    assert harness.error_log.entries == []
 
 
-def test_each_call_gets_what_is_left_of_the_cap(config: ProgramConfig) -> None:
-    harness = _Harness(config)
+def test_each_call_gets_an_even_share_of_what_is_left_of_the_cap(config: ProgramConfig) -> None:
+    harness = _Harness(config, tracer=_spent(Decimal("0.40")))
     harness.run()
     [fake] = harness.fakes
-    assert [request.max_budget_usd for request in fake.requests] == [
-        Decimal("1.00"),
-        Decimal("0.40"),
-    ]
+    assert [request.max_budget_usd for request in fake.requests] == [Decimal("0.20")] * 3
 
 
-def test_the_factory_gets_the_runs_context_once(config: ProgramConfig) -> None:
-    harness = _Harness(config)
-    harness.run()
-    [context] = harness.contexts
-    assert (context.program_id, context.run_id) == ("PRG-ERP", RUN_ID)
-    assert context.tracer is harness.tracer
+class _Barrier:
+    """An LLM whose calls wait until every expected call is in flight, then answer."""
+
+    def __init__(self, expected: int, delays: dict[AgentRole, float] | None = None) -> None:
+        self.expected = expected
+        self.in_flight = 0
+        self.most_in_flight = 0
+        self.all_started = anyio.Event()
+        self.delays = delays or {}
+        self.finished: list[AgentRole] = []
+
+    async def call(self, request: LLMRequest[Any]) -> Any:  # Any: the request's schema
+        self.in_flight += 1
+        self.most_in_flight = max(self.most_in_flight, self.in_flight)
+        if self.in_flight == self.expected:
+            self.all_started.set()
+        with anyio.fail_after(5):
+            await self.all_started.wait()
+        await anyio.sleep(self.delays.get(request.role, 0))
+        self.in_flight -= 1
+        self.finished.append(request.role)
+        return Finding(text=request.role.value)
+
+
+def _run_with(
+    config: ProgramConfig, llm: LLMPort, steps: Sequence[AgentStep] = STEPS
+) -> AgentRunSummary:
+    context = AgentRunContext(
+        program_id="PRG-ERP", run_id=RUN_ID, run_folder=Path("runs"), tracer=_Tracer()
+    )
+
+    async def run() -> AgentRunSummary:
+        return await run_agent_steps(
+            steps,
+            _inputs(config),
+            context=context,
+            llm_factory=lambda _: llm,
+            error_log=_ErrorLog(),
+            clock=_Clock(),
+        )
+
+    return anyio.run(run)
+
+
+def test_the_steps_run_concurrently(config: ProgramConfig) -> None:
+    llm = _Barrier(expected=3)
+    summary = _run_with(config, llm)
+    assert llm.most_in_flight == 3
+    assert all(part.status is AgentPartStatus.COMPLETED for part in summary.parts)
+
+
+def test_results_keep_step_order_not_completion_order(config: ProgramConfig) -> None:
+    llm = _Barrier(expected=3, delays={AgentRole.RISK_ANALYST: 0.05})
+    summary = _run_with(config, llm)
+    assert llm.finished[-1] is AgentRole.RISK_ANALYST
+    assert [part.part for part in summary.parts] == ["risk", "finance", "scope"]
+    assert summary.parts[0].output == Finding(text="risk_analyst")
 
 
 def test_no_steps_build_no_model_and_spend_nothing(config: ProgramConfig) -> None:
@@ -212,14 +270,62 @@ def test_no_steps_build_no_model_and_spend_nothing(config: ProgramConfig) -> Non
     assert harness.contexts == []
 
 
-def test_a_sdk_budget_stop_stops_the_run_and_logs_one_entry(config: ProgramConfig) -> None:
-    stop = LLMBudgetExceededError("role risk_analyst: budget")
-    harness = _Harness(config, canned={AgentRole.RISK_ANALYST: [stop]}, cost=Decimal("0.01"))
+def test_the_factory_gets_the_runs_context_once(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+    harness.run()
+    [context] = harness.contexts
+    assert (context.program_id, context.run_id) == ("PRG-ERP", RUN_ID)
+    assert context.tracer is harness.tracer
+
+
+def test_at_the_cap_no_step_runs_and_one_entry_is_written(config: ProgramConfig) -> None:
+    harness = _Harness(config, tracer=_spent(Decimal("1.20")))
+    summary = harness.run()
+    assert harness.statuses(summary) == [
+        ("risk", AgentPartStatus.NOT_RUN),
+        ("finance", AgentPartStatus.NOT_RUN),
+        ("scope", AgentPartStatus.NOT_RUN),
+    ]
+    [fake] = harness.fakes
+    assert fake.requests == []
+    [entry] = harness.error_log.entries
+    assert entry == ErrorLogEntry(
+        program_id="PRG-ERP",
+        run_id=RUN_ID,
+        error_type=ErrorType.BUDGET_EXHAUSTED,
+        found_by="spend_cap",
+        caught_by=CaughtBy.CHECK,
+        detail=(
+            "risk (risk_analyst), finance (finance_analyst), scope (scope_analyst) not run:"
+            " spent USD 1.2000 of the USD 1.0000 cap"
+        ),
+        recorded_at=NOW,
+    )
+
+
+def test_unmeasured_spend_counts_as_the_cap_and_no_step_runs(config: ProgramConfig) -> None:
+    harness = _Harness(config, tracer=_spent(None))
+    summary = harness.run()
+    assert {status for _, status in harness.statuses(summary)} == {AgentPartStatus.NOT_RUN}
+    [entry] = harness.error_log.entries
+    assert entry.error_type is ErrorType.BUDGET_EXHAUSTED
+    assert entry.detail.endswith(
+        "not run: the spend could not be measured: 1 agent calls reported no cost"
+    )
+
+
+def test_a_sdk_budget_stop_stops_that_step_and_keeps_the_others(config: ProgramConfig) -> None:
+    canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = {
+        AgentRole.RISK_ANALYST: [LLMBudgetExceededError("role risk_analyst: budget")],
+        AgentRole.FINANCE_ANALYST: [Finding(text="finance")],
+        AgentRole.SCOPE_ANALYST: [Finding(text="scope")],
+    }
+    harness = _Harness(config, canned=canned, cost=Decimal("0.01"))
     summary = harness.run()
     assert harness.statuses(summary) == [
         ("risk", AgentPartStatus.STOPPED_AT_CAP),
-        ("finance", AgentPartStatus.NOT_RUN),
-        ("scope", AgentPartStatus.NOT_RUN),
+        ("finance", AgentPartStatus.COMPLETED),
+        ("scope", AgentPartStatus.COMPLETED),
     ]
     [entry] = harness.error_log.entries
     assert entry.error_type is ErrorType.BUDGET_EXHAUSTED
@@ -245,15 +351,27 @@ def test_a_turn_stop_leaves_that_step_incomplete_and_the_others_run(config: Prog
     assert entry.found_by == "sdk_max_turns"
 
 
-@pytest.mark.parametrize(
-    "error", [LLMTimeoutError("role finance_analyst: timeout"), LLMCallError("bad output")]
-)
+def test_a_timed_out_call_has_its_own_status(config: ProgramConfig) -> None:
+    canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = {
+        AgentRole.RISK_ANALYST: [Finding(text="risk")],
+        AgentRole.FINANCE_ANALYST: [LLMTimeoutError("role finance_analyst: timeout")],
+        AgentRole.SCOPE_ANALYST: [Finding(text="scope")],
+    }
+    harness = _Harness(config, canned=canned, cost=Decimal("0.01"))
+    summary = harness.run()
+    finance = summary.parts[1]
+    assert finance.status is AgentPartStatus.TIMED_OUT
+    assert finance.status_text == "Stopped: the call timed out"
+    assert harness.statuses(summary)[2] == ("scope", AgentPartStatus.COMPLETED)
+    assert harness.error_log.entries == []
+
+
 def test_a_failed_call_fails_its_step_only_and_writes_no_entry(
-    config: ProgramConfig, error: Exception, caplog: pytest.LogCaptureFixture
+    config: ProgramConfig, caplog: pytest.LogCaptureFixture
 ) -> None:
     canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = {
         AgentRole.RISK_ANALYST: [Finding(text="risk")],
-        AgentRole.FINANCE_ANALYST: [error],
+        AgentRole.FINANCE_ANALYST: [LLMCallError("bad output")],
         AgentRole.SCOPE_ANALYST: [Finding(text="scope")],
     }
     harness = _Harness(config, canned=canned, cost=Decimal("0.01"))
@@ -265,10 +383,49 @@ def test_a_failed_call_fails_its_step_only_and_writes_no_entry(
     assert "finance" in caplog.text
 
 
+def test_a_crashing_call_fails_its_step_only(
+    config: ProgramConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = {
+        AgentRole.RISK_ANALYST: [Finding(text="risk")],
+        AgentRole.FINANCE_ANALYST: [RuntimeError("secret detail /Users/x")],
+        AgentRole.SCOPE_ANALYST: [Finding(text="scope")],
+    }
+    harness = _Harness(config, canned=canned, cost=Decimal("0.01"))
+    with caplog.at_level(logging.WARNING):
+        summary = harness.run()
+    assert harness.statuses(summary)[1] == ("finance", AgentPartStatus.FAILED)
+    assert harness.statuses(summary)[0] == ("risk", AgentPartStatus.COMPLETED)
+    assert "RuntimeError" in caplog.text
+    assert "secret detail" not in caplog.text
+
+
+def test_a_step_whose_build_crashes_fails_and_the_others_run(
+    config: ProgramConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    def crash(inputs: AgentInputs) -> LLMRequest[Any]:
+        raise KeyError("secret record /Users/x")
+
+    broken = AgentStep(part="finance", role=AgentRole.FINANCE_ANALYST, build=crash)
+    harness = _Harness(config)
+    with caplog.at_level(logging.WARNING):
+        summary = harness.run((STEPS[0], broken, STEPS[2]))
+    assert harness.statuses(summary) == [
+        ("risk", AgentPartStatus.COMPLETED),
+        ("finance", AgentPartStatus.FAILED),
+        ("scope", AgentPartStatus.COMPLETED),
+    ]
+    [fake] = harness.fakes
+    # The budget is split over the two steps launched.
+    assert [request.max_budget_usd for request in fake.requests] == [Decimal("0.50")] * 2
+    assert "KeyError" in caplog.text
+    assert "secret record" not in caplog.text
+
+
 def test_an_error_log_failure_is_logged_and_the_run_goes_on(
     config: ProgramConfig, caplog: pytest.LogCaptureFixture
 ) -> None:
-    harness = _Harness(config, error_log=_ErrorLog(fail=True))
+    harness = _Harness(config, tracer=_spent(Decimal("2.00")), error_log=_ErrorLog(fail=True))
     with caplog.at_level(logging.ERROR):
         summary = harness.run()
     assert harness.statuses(summary)[2] == ("scope", AgentPartStatus.NOT_RUN)
@@ -283,22 +440,23 @@ def test_a_step_whose_request_names_another_role_is_refused(config: ProgramConfi
         _Harness(config).run((wrong,))
 
 
-def test_unmeasured_spend_counts_as_the_cap_and_stops_the_run(config: ProgramConfig) -> None:
-    harness = _Harness(config, cost=None)
-    summary = harness.run()
-    assert harness.statuses(summary) == [
-        ("risk", AgentPartStatus.COMPLETED),
-        ("finance", AgentPartStatus.NOT_RUN),
-        ("scope", AgentPartStatus.NOT_RUN),
-    ]
-    [entry] = harness.error_log.entries
-    assert entry.error_type is ErrorType.BUDGET_EXHAUSTED
-    assert entry.detail == (
-        "finance (finance_analyst) not run: the spend could not be measured:"
-        " 1 agent calls reported no cost"
-    )
+def test_the_dm_request_reaches_every_step_in_its_markers(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+    harness.request = "Focus on cutover"
+    harness.run()
     [fake] = harness.fakes
-    assert len(fake.requests) == 1
+    assert len(fake.requests) == 3
+    for request in fake.requests:
+        assert request.user_prompt.endswith("<dm-request>Focus on cutover</dm-request>")
+        assert DM_REQUEST_RULE in request.system_prompt
+
+
+def test_without_a_request_every_step_asks_as_built(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+    harness.run()
+    [fake] = harness.fakes
+    assert [request.user_prompt for request in fake.requests] == ["Week 3."] * 3
+    assert all("dm-request" not in request.system_prompt for request in fake.requests)
 
 
 # --- output checks and the query session (Story 3.6) ---
@@ -380,3 +538,39 @@ def test_the_runs_query_session_is_bound_during_the_steps(config: ProgramConfig)
     # The session answers (its week has no Work Items); without one the tool says so.
     assert llm.answers == ["dataset work_items did not load"]
     assert NO_SESSION not in llm.answers
+
+
+def test_at_the_cap_a_step_whose_build_crashed_is_failed_not_not_run(
+    config: ProgramConfig,
+) -> None:
+    def crash(inputs: AgentInputs) -> LLMRequest[Any]:
+        raise KeyError("x")
+
+    broken = AgentStep(part="finance", role=AgentRole.FINANCE_ANALYST, build=crash)
+    harness = _Harness(config, tracer=_spent(Decimal("1.20")))
+    summary = harness.run((STEPS[0], broken))
+    assert harness.statuses(summary) == [
+        ("risk", AgentPartStatus.NOT_RUN),
+        ("finance", AgentPartStatus.FAILED),
+    ]
+    [entry] = harness.error_log.entries
+    assert entry.detail.startswith("risk (risk_analyst) not run:")
+
+
+def test_requests_are_built_inside_the_runs_query_session(config: ProgramConfig) -> None:
+    answers: list[str] = []
+
+    def build(inputs: AgentInputs) -> LLMRequest[Any]:
+        # The handler never awaits: step it once, in the build's own context.
+        call = hours_tool.handler({"workstream_id": "WS-A"})
+        assert isinstance(call, Coroutine)
+        try:
+            call.send(None)
+        except StopIteration as done:
+            answers.append(done.value["content"][0]["text"])
+        return _step("finance", AgentRole.FINANCE_ANALYST).build(inputs)
+
+    step = AgentStep(part="finance", role=AgentRole.FINANCE_ANALYST, build=build)
+    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [Finding(text="finance")]})
+    harness.run((step,))
+    assert answers == ["dataset work_items did not load"]

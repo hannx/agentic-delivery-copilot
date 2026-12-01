@@ -3,8 +3,9 @@
 Built from the ``finance`` part of the run's agent steps. When the step completed and its
 output passed both number checks, the section shows each explanation with its topic, basis
 label and anchors, every fact token replaced by code with the fact's value from
-``resolve_fact`` and linked to its source list; then the analyst's category 7 Signal
-proposals (level Low, set by code) and the source text it suspects of being an injection.
+``resolve_fact`` and linked to its source list; then the analyst's category 7 Signals
+(level Low, set by code) under their Signal IDs from the run's merge (:func:`run_signals_of`)
+and the source text it suspects of being an injection.
 When a check failed, every statement is withheld and the failing checks are named (each is
 also in the Error Log); the sources of suspected injections are still listed by their
 code-written labels, without the analyst's reasons. When the step did not complete, one
@@ -28,10 +29,11 @@ from delivery_contracts.signals import FactCitation, UtteranceCitation, WorkItem
 from delivery_copilot.domain.agent_run import AgentPartStatus
 from delivery_copilot.domain.facts import ResolvedFact, fact_anchor, resolve_fact
 from delivery_copilot.domain.finance_analyst_inputs import INPUT_DATASETS
-from delivery_copilot.domain.finance_analyst_review import FINANCE_PART, finance_signal_proposals
+from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
 from delivery_copilot.domain.number_checks import FactRef, split_fact_tokens
 from delivery_copilot.domain.raid_analyst_view import anchor_pairs
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
+from delivery_copilot.domain.run_signals import run_signals_of
 
 KEY: Final = "finance_analyst"
 ORDER: Final = 450
@@ -161,10 +163,15 @@ def _view(output: FinanceAnalystOutput, inputs: ReportInputs) -> FinanceAnalystV
     explanations = tuple(
         _row(TOPIC_LABELS[e.topic], e.statement, e.anchors, registry) for e in output.explanations
     )
-    proposals = finance_signal_proposals(output, inputs.record.week)
+    numbered = run_signals_of(inputs).finance_signals
     signals = tuple(
-        _row(f"Category {int(p.category)} ({p.level.value})", s.reason, p.anchors, registry)
-        for p, s in zip(proposals, output.signals, strict=True)
+        _row(
+            f"{p.signal_id} (category {int(p.category)}, {p.level.value})",
+            s.reason,
+            p.anchors,
+            registry,
+        )
+        for p, s in zip(numbered, output.signals, strict=True)
     )
     injections = tuple(
         StatementRow(

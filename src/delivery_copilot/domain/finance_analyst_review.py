@@ -3,7 +3,8 @@
 Both number checks of :mod:`delivery_copilot.domain.number_checks` run over every statement
 of the output against the run's Fact Registry (which by then holds any fact a query tool
 registered during the call). Each analyst Signal becomes a category 7 proposal at level Low,
-as code data-defect Signals have; code adds no Signal ID here (Story 3.8 merges and numbers).
+as code data-defect Signals have; code adds no Signal ID here (the run's merge numbers them,
+``run_signals``).
 """
 
 from __future__ import annotations
