@@ -184,6 +184,8 @@ def test_result_json_holds_request_runs_signals_costs_and_scorecards(tmp_path: P
     ]
     assert [len(run["signals"]) for run in runs] == [0, 2, 0]
     assert [run["cost_usd"] for run in runs] == ["0", "0", "0"]
+    assert result["execution"]["scopes"] == ["dev-r1"]
+    assert result["scorecards"][0]["scope"] == "dev-r1"
     card = result["scorecards"][0]["scorecard"]
     assert (card["on_time_count"], card["counted_storylines"]) == (1, 2)
     assert card["precision"] == "0.5"
@@ -281,12 +283,13 @@ def test_spend_cap_stops_the_eval_reports_the_shortfall_and_exits_1(tmp_path: Pa
     )
 
     assert code == 1
-    assert runner.weeks == [1, 2, 3]
+    # 8 + 8 = 16; a third run of 8 would pass the $20 cap, so it does not start.
+    assert runner.weeks == [1, 2]
     assert "Spend cap reached" in console.text
-    assert "Runs not made: repeat 1 week 4, repeat 1 week 5" in console.text
-    assert "Spend: $24.00 of the $20.00 full-eval cap" in console.text
-    # The runs made are still scored: weeks 1-3.
-    assert "Repeat 1 of 1 (weeks 1-3" in console.text
+    assert "Runs not made: repeat 1 week 3, repeat 1 week 4, repeat 1 week 5" in console.text
+    assert "Spend: $16.00 of the $20.00 full-eval cap" in console.text
+    # The runs made are still scored: weeks 1-2.
+    assert "Repeat 1 of 1 (weeks 1-2" in console.text
 
 
 def test_unknown_cost_counts_as_reaching_the_cap(tmp_path: Path) -> None:
@@ -438,3 +441,32 @@ def test_an_unreadable_earlier_result_is_skipped_for_the_estimate(tmp_path: Path
 
     assert code == 0
     assert "no measured runs yet" in console.text
+
+
+def test_unknown_cost_of_the_only_run_exits_1(tmp_path: Path) -> None:
+    code, console, runner = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-1", assume_yes=True),
+        runner=_FakeWeekRunner(budget=_budget(None)),
+        agent_parts=("risk_analyst",),
+    )
+
+    assert code == 1
+    assert runner.weeks == [1]
+    assert "cost of an agent call was not reported" in console.text
+
+
+def test_a_storyline_raised_in_its_detection_week_shows_no_weeks_early(tmp_path: Path) -> None:
+    # INT-830 (SL-1, detection week 4) is raised first in week 4.
+    _, console, _ = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="1-4"), runner=_FakeWeekRunner(signal_week=4)
+    )
+
+    line = next(line for line in console.lines if "SL-1 Bank Gateway" in line)
+    assert line.endswith("detection week 4, first raised week 4: on time")
+
+
+def test_console_shows_the_full_scope_path(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="1-1"))
+
+    assert f"scope {tmp_path / 'eval_runs' / EVAL_ID / 'dev-r1'})" in console.text

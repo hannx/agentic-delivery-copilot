@@ -10,14 +10,20 @@ import sys
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
+from mcp import Client
 from typer.testing import CliRunner
 
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.source import DATASET_MODELS, WEEK_OPERATIONS, SourceOperation
+from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.bootstrap.eval_run import EvalWeekRunner
+from delivery_copilot.bootstrap.tracing import build_tracer
+from delivery_copilot.cli import main as cli_main
 from delivery_copilot.cli.main import WeekOperation, create_app
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
@@ -33,7 +39,9 @@ from delivery_copilot.domain.errors import (
 )
 from delivery_copilot.domain.history import PreviousWeek, RunHistory
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+from delivery_copilot.ports.source import SourcePort
 from evals.command import EvalRequest
+from mcp_delivery_data.server import create_server
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 RUN_ID = "03-20261127T090507Z"
@@ -542,3 +550,31 @@ def test_default_evaluator_refuses_a_bad_week_range_with_exit_2(tmp_path: Path) 
     assert result.exit_code == 2
     assert "Error: --weeks 5-2" in _plain(result.stderr)
     assert not (tmp_path / "e").exists()
+
+
+def test_default_evaluator_runs_a_week_into_the_given_eval_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def in_process_source(config: SourceConfig) -> SourcePort:
+        server = create_server()
+        return McpSource(lambda: Client(server), timeout_seconds=config.timeout_seconds)
+
+    def in_process_runner(**kwargs: Any) -> EvalWeekRunner:
+        return EvalWeekRunner(
+            **kwargs,
+            source_factory=in_process_source,
+            tracer_factory=lambda run_id: build_tracer(run_id, env={}),
+        )
+
+    monkeypatch.setattr(cli_main, "EvalWeekRunner", in_process_runner)
+    app = create_app(env={}, configure=_LoggingSpy())
+
+    result = CliRunner().invoke(
+        app, ["eval", "--seed", "dev", "--weeks", "1-1", "--eval-root", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, _plain(result.stdout) + _plain(result.stderr)
+    (eval_dir,) = tmp_path.iterdir()
+    assert eval_dir.name.startswith("eval-")
+    assert (eval_dir / "result.json").is_file()
+    assert (eval_dir / "dev-r1").is_dir()

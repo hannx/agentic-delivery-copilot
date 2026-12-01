@@ -36,6 +36,7 @@ class RepeatScore(ContractModel):
 
     repeat: int
     scope: str
+    """Scope folder name, relative to the eval folder."""
     scorecard: Scorecard
 
 

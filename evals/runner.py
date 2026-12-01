@@ -1,11 +1,12 @@
 """Run an eval: each repeat in a fresh state scope, each week run and finalised in order.
 
 Each (seed, repeat) gets its own folder ``<eval_dir>/<seed>-r<n>/`` as its runs root, so its
-SQLite state is fresh and the Program's own ``runs/`` is never touched (AD-12). Each week is
+SQLite state is fresh and the Program's own ``runs/`` is never touched (AD-4). Each week is
 finalised as recorded (no Overrides, no pack checks) before the next, so every run after the
 first has a previous final week. The spend of each run comes from its run record (traces,
-FR-54); a run with calls but unknown cost counts as reaching the cap (fail closed). At the cap
-the eval stops and the runs not made are its shortfall.
+FR-54); a run with calls but unknown cost counts as reaching the cap (fail closed). A run does
+not start when the spend so far plus the costliest run so far would pass the cap; the runs not
+made are the eval's shortfall.
 """
 
 from __future__ import annotations
@@ -74,6 +75,7 @@ class EvalExecution(ContractModel):
 
     runs: tuple[EvalRun, ...]
     scopes: tuple[str, ...]
+    """Scope folder names, relative to the eval folder (``dev-r1``, ...)."""
     spent_usd: Decimal
     """Sum of the known costs."""
     spend_unknown: bool
@@ -160,6 +162,8 @@ def _cost(record: RunRecord) -> tuple[Decimal | None, int]:
 class _Spend:
     cap_usd: Decimal
     spent_usd: Decimal = Decimal(0)
+    largest_usd: Decimal = Decimal(0)
+    """The largest single-run cost measured so far: what the next run may cost."""
     unknown: bool = False
 
     def add(self, cost: Decimal | None) -> None:
@@ -167,10 +171,16 @@ class _Spend:
             self.unknown = True
         else:
             self.spent_usd += cost
+            self.largest_usd = max(self.largest_usd, cost)
 
     @property
     def reached(self) -> bool:
         return self.unknown or self.spent_usd >= self.cap_usd
+
+    @property
+    def next_run_blocked(self) -> bool:
+        """At the cap, or a run as costly as the costliest so far would go past it (FR-53)."""
+        return self.reached or self.spent_usd + self.largest_usd > self.cap_usd
 
 
 def _run_one(runner: WeekRunner, *, program_id: str, plan: PlannedRun, scope: Path) -> EvalRun:
@@ -212,7 +222,7 @@ def execute_eval(  # noqa: PLR0913  # every part of the eval plan is a keyword
     spend = _Spend(cap_usd=cap_usd)
     runs: list[EvalRun] = []
     for index, planned in enumerate(plan):
-        if spend.reached:
+        if spend.next_run_blocked:
             shortfall = tuple(plan[index:])
             break
         scope = scopes[planned.repeat - 1]
@@ -225,11 +235,11 @@ def execute_eval(  # noqa: PLR0913  # every part of the eval plan is a keyword
         shortfall = ()
     return EvalExecution(
         runs=tuple(runs),
-        scopes=tuple(str(scope) for scope in scopes if scope.exists()),
+        scopes=tuple(scope.name for scope in scopes if scope.exists()),
         spent_usd=spend.spent_usd,
         spend_unknown=spend.unknown,
         cap_usd=cap_usd,
-        cap_reached=spend.reached,
+        cap_reached=spend.reached or bool(shortfall),
         shortfall=shortfall,
     )
 

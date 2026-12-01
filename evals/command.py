@@ -114,7 +114,7 @@ def _outcome_line(outcome: StorylineOutcome) -> str:
         else f"first raised week {outcome.first_raised_week}"
     )
     status = outcome.status.value
-    if outcome.weeks_early is not None:
+    if outcome.weeks_early:
         status += f", {outcome.weeks_early} {_weeks_word(outcome.weeks_early)} early"
     elif outcome.status is StorylineStatus.LATE and outcome.first_raised_week is not None:
         late = outcome.first_raised_week - outcome.detection_week
@@ -224,13 +224,13 @@ def _spend_lines(execution: EvalExecution) -> list[str]:
     return lines
 
 
-def _report(result: EvalResult, echo: Callable[[str], None]) -> None:
+def _report(result: EvalResult, eval_dir: Path, echo: Callable[[str], None]) -> None:
     repeats = result.request.repeats
     for score in result.scorecards:
         card = score.scorecard
         echo(
             f"Repeat {score.repeat} of {repeats} (weeks {card.first_week}-{card.last_week}, "
-            f"scope {score.scope})"
+            f"scope {eval_dir / score.scope})"
         )
         for line in _scorecard_lines(card):
             echo(line)
@@ -290,9 +290,9 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         execution=execution,
         scorecards=_scores(execution, loaded, settings),
     )
-    _report(result, echo)
+    _report(result, eval_dir, echo)
     echo(f"Result: {write_result(result, eval_dir)}")
-    return EXIT_FAILED if execution.shortfall else EXIT_OK
+    return EXIT_FAILED if execution.shortfall or execution.spend_unknown else EXIT_OK
 
 
 def run_eval_command(request: EvalRequest, collaborators: EvalCollaborators) -> int:

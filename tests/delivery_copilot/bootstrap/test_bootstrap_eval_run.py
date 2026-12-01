@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mcp import Client
@@ -14,6 +15,7 @@ from delivery_contracts.program_config import SourceConfig
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap import weekly_run as bootstrap_weekly_run
 from delivery_copilot.bootstrap.eval_run import (
     DEFAULT_EVAL_ROOT,
@@ -23,6 +25,7 @@ from delivery_copilot.bootstrap.eval_run import (
 )
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import weekly_agent_steps
+from delivery_copilot.domain.errors import UnknownProgramError
 from delivery_copilot.ports.source import SourcePort
 from delivery_copilot.ports.trace import TracePort
 from mcp_delivery_data.server import create_server
@@ -95,25 +98,28 @@ def test_the_weekly_run_has_no_agent_steps_yet(config_dir: Path) -> None:
 def test_the_weekly_run_and_the_eval_read_one_agent_step_list(
     config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[object] = []
+    sentinel: tuple[Any, ...] = (object(),)
+    passed: dict[str, Any] = {}
 
-    def spy(config: object) -> tuple[()]:
-        seen.append(config)
-        return ()
+    async def fake_start(**kwargs: Any) -> StartedRun:
+        passed.update(kwargs)
+        raise UnknownProgramError("stop here")
 
-    monkeypatch.setattr(bootstrap_weekly_run, "weekly_agent_steps", spy)
-    bootstrap_weekly_run.run_weekly(
-        program_id="PRG-ERP",
-        week=1,
-        config_dir=config_dir,
-        runs_dir=tmp_path / "runs",
-        env={},
-        source_factory=_in_process_source,
-        clock=_TickingClock(),
-        tracer_factory=_tracer,
-    )
+    monkeypatch.setattr(bootstrap_weekly_run, "weekly_agent_steps", lambda config: sentinel)
+    monkeypatch.setattr(bootstrap_weekly_run, "start_weekly_run", fake_start)
+    with pytest.raises(UnknownProgramError):
+        bootstrap_weekly_run.run_weekly(
+            program_id="PRG-ERP",
+            week=1,
+            config_dir=config_dir,
+            runs_dir=tmp_path / "runs",
+            env={},
+            source_factory=_in_process_source,
+            clock=_TickingClock(),
+            tracer_factory=_tracer,
+        )
 
-    assert len(seen) == 1
+    assert passed["agent_steps"] is sentinel
 
 
 def _git(cwd: Path, *args: str) -> None:

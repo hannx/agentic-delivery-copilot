@@ -1,4 +1,4 @@
-"""Composition-root parts of ``copilot eval``: Weekly Runs in a throwaway runs root (AD-12).
+"""Composition-root parts of ``copilot eval``: Weekly Runs in a throwaway runs root (AD-4).
 
 The eval runs each week through the same ``run_weekly`` and ``finalise_weekly`` as the
 product, with the runs root pointed at the eval's own scope folder, so its SQLite state is

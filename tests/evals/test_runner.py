@@ -196,6 +196,7 @@ def test_each_repeat_gets_its_own_fresh_scope(tmp_path: Path) -> None:
         (1, 2, "02-20261201T090000Z"),
         (2, 2, "02-20261201T090000Z"),
     ]
+    assert execution.scopes == ("dev-r1", "dev-r2")
 
 
 def test_an_existing_scope_is_refused_before_anything_runs(tmp_path: Path) -> None:
@@ -230,7 +231,7 @@ def test_runs_keep_their_signals_and_costs(tmp_path: Path) -> None:
 
 
 def test_the_eval_stops_at_the_spend_cap_and_lists_the_shortfall(tmp_path: Path) -> None:
-    runner = _FakeWeekRunner({1: _budget("6"), 2: _budget("4"), 3: _budget("1")})
+    runner = _FakeWeekRunner({1: _budget("4"), 2: _budget("6"), 3: _budget("1")})
 
     execution = execute_eval(
         runner=runner,
@@ -253,6 +254,26 @@ def test_the_eval_stops_at_the_spend_cap_and_lists_the_shortfall(tmp_path: Path)
         PlannedRun(repeat=2, week=3),
     )
     assert not (tmp_path / "dev-r2").exists()
+
+
+def test_a_run_that_would_pass_the_cap_does_not_start(tmp_path: Path) -> None:
+    # Two runs of 8 spend 16; a third like the costliest so far would reach 24, over 20.
+    runner = _FakeWeekRunner({1: _budget("8"), 2: _budget("8"), 3: _budget("8")})
+
+    execution = execute_eval(
+        runner=runner,
+        program_id="PRG-ERP",
+        seed="dev",
+        weeks=range(1, 4),
+        repeats=1,
+        eval_dir=tmp_path,
+        cap_usd=Decimal(20),
+    )
+
+    assert [run.week for run in execution.runs] == [1, 2]
+    assert execution.spent_usd == Decimal(16)
+    assert execution.cap_reached
+    assert execution.shortfall == (PlannedRun(repeat=1, week=3),)
 
 
 def test_unknown_cost_counts_as_reaching_the_cap(tmp_path: Path) -> None:
