@@ -47,7 +47,7 @@ development_status:
   1-9-read-only-mcp-server-over-the-synthetic-program: done
   epic-1-retrospective: optional
 
-  epic-2: in-progress
+  epic-2: done
   2-1-program-configuration-and-a-weekly-run-command-that-loads-a: done
   2-2-run-report-page-with-data-gap-notices: done
   2-3-signal-model-identity-and-the-link-function-eval-matcher: done
@@ -56,7 +56,7 @@ development_status:
   2-6-contingency-drawdown-with-its-causes: done
   2-7-risk-matrix-banding-and-code-detected-raid-signals: done
   2-8-data-defects-and-reopened-work-items-found-by-code: done
-  2-9-finalise-a-week-and-see-trends-against-last-week: in-progress
+  2-9-finalise-a-week-and-see-trends-against-last-week: done
   epic-2-retrospective: optional
 
   epic-3: backlog
