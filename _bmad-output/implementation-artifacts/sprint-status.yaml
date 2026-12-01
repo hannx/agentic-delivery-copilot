@@ -65,8 +65,8 @@ development_status:
   3-3-traces-and-logs-without-personal-data-or-secrets: done
   3-4-source-text-marked-as-untrusted-with-injection-flags: done
   3-5-risk-analyst-with-the-raid-skill: done
-  3-6-finance-analyst-explains-the-numbers-without-writing-any: in-progress
-  3-7-scope-analyst-proposes-cr-candidates: in-progress
+  3-6-finance-analyst-explains-the-numbers-without-writing-any: done
+  3-7-scope-analyst-proposes-cr-candidates: done
   3-8-analysts-run-in-parallel-and-their-signals-are-merged: backlog
   3-9-verification-gate-with-revise-then-unverified: backlog
   3-10-citation-support-verifier-for-non-quote-claims: backlog
