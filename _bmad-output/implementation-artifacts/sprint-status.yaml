@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-26-2026 11:05
-last_updated: 12-01-2026 19:10
+last_updated: 12-01-2026 20:35
 project: agentic-delivery-copilot
 project_key: NOKEY
 tracking_system: file-system
@@ -67,7 +67,7 @@ development_status:
   3-5-risk-analyst-with-the-raid-skill: done
   3-6-finance-analyst-explains-the-numbers-without-writing-any: done
   3-7-scope-analyst-proposes-cr-candidates: done
-  3-8-analysts-run-in-parallel-and-their-signals-are-merged: backlog
+  3-8-analysts-run-in-parallel-and-their-signals-are-merged: in-progress
   3-9-verification-gate-with-revise-then-unverified: backlog
   3-10-citation-support-verifier-for-non-quote-claims: backlog
   epic-3-retrospective: optional
