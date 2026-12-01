@@ -3,7 +3,7 @@
 The Fact Registry holds unrounded ``Decimal`` values. Every renderer (the Run Report now,
 the SteerCo Pack later) shows a fact through :func:`resolve_fact`, so a figure is rounded
 once, the same way everywhere (G-8): money half up to 0.01, ratios and weeks to 0.0001,
-percentages (held as ratios, shown times 100) and hours to 0.1.
+percentages (held as ratios, shown times 100) and hours to 0.1, counts as whole numbers.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ QUANTUM: Final[dict[FactUnit, Decimal]] = {
     FactUnit.PERCENT: Decimal("0.1"),
     FactUnit.HOURS: Decimal("0.1"),
     FactUnit.WEEKS: Decimal("0.0001"),
+    FactUnit.COUNT: Decimal(1),
 }
 """How finely each unit is shown; the answer key rounds money and ratios the same way."""
 

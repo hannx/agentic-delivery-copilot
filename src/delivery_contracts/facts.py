@@ -41,6 +41,7 @@ class FactUnit(StrEnum):
     PERCENT = "percent"
     HOURS = "hours"
     WEEKS = "weeks"
+    COUNT = "count"
 
 
 _INTERNAL = FactAudience.INTERNAL
@@ -78,6 +79,19 @@ FACT_NAMESPACES: Final[Mapping[str, FactAudience]] = MappingProxyType(
         "contingency_drawdown": _INTERNAL,
         "contingency_linked": _INTERNAL,
         "contingency_unlinked": _INTERNAL,
+        # Story 6.1: Follow-up query tools.
+        "uat_blocked_scenarios": _CLIENT_SAFE,
+        "sku_count": _CLIENT_SAFE,
+        "sku_blocked_scenarios": _CLIENT_SAFE,
+        "sku_cumulative_share": _CLIENT_SAFE,
+        "pareto_sku_count": _CLIENT_SAFE,
+        "pareto_sku_share": _CLIENT_SAFE,
+        "pareto_scenario_share": _CLIENT_SAFE,
+        "dependency_work_items": _CLIENT_SAFE,
+        "dependency_critical_work_items": _CLIENT_SAFE,
+        "work_item_logged_hours": _INTERNAL,
+        "work_item_estimate_hours": _INTERNAL,
+        "workstream_logged_hours": _INTERNAL,
     }
 )
 """The audience rule: each fact namespace and its audience (G-7, FR-42).

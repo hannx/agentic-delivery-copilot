@@ -64,6 +64,7 @@ def test_money_is_rounded_half_up_to_cents_with_its_currency(
         (FactUnit.PERCENT, "1.13285", "113.3", "113.3%"),
         (FactUnit.HOURS, "764.85", "764.9", "764.9 h"),
         (FactUnit.WEEKS, "2.48515", "2.4852", "2.4852 weeks"),
+        (FactUnit.COUNT, "5", "5", "5"),
     ],
 )
 def test_other_units_are_rounded_once_and_labelled(
@@ -126,6 +127,7 @@ def test_resolving_an_unknown_fact_fails() -> None:
         ("1.00005", FactUnit.WEEKS, None, "1.0001 weeks"),
         ("2.25", FactUnit.HOURS, None, "2.3 h"),
         ("-0.001", FactUnit.MONEY, "EUR", "EUR 0.00"),
+        ("40", FactUnit.COUNT, None, "40"),
     ],
 )
 def test_format_value_rounds_once_like_resolve_fact(
@@ -146,6 +148,7 @@ def test_format_value_rounds_once_like_resolve_fact(
         ("0.5", FactUnit.WEEKS, None, "+0.5000 weeks"),
         ("1", FactUnit.HOURS, None, "+1.0 h"),
         ("0", FactUnit.RATIO, None, "0.0000"),
+        ("-3", FactUnit.COUNT, None, "-3"),
     ],
 )
 def test_format_change_is_signed_and_percent_is_in_percentage_points(
