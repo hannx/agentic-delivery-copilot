@@ -98,6 +98,7 @@ max_turns = 12
 [model_roles.roles.finance_analyst]
 model = "claude-sonnet-5-5"
 effort = "medium"
+allowed_tools = ["hours_by_work_item"] # hours by Work Item of a Workstream (Story 3.6)
 max_turns = 12
 
 [model_roles.roles.scope_analyst]

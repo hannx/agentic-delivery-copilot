@@ -16,6 +16,7 @@ from typing import Final
 from pydantic import BaseModel
 
 from delivery_contracts.model_roles import AgentRole
+from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.tracing import RunCost
 
 USD_QUANTUM: Final = Decimal("0.0001")
@@ -51,12 +52,15 @@ class AgentPartResult:
         role: The agent role that made the call.
         status: How the step ended.
         output: The validated structured output, when the step completed.
+        failed_checks: The step's output checks that failed (each also an Error Log
+            entry); the call still completed, and the Run Report decides what to withhold.
     """
 
     part: str
     role: AgentRole
     status: AgentPartStatus
     output: BaseModel | None = field(default=None, compare=False)
+    failed_checks: tuple[CheckResult, ...] = ()
 
     @property
     def status_text(self) -> str:

@@ -80,7 +80,11 @@ TOOLBOX = (get_facts, list_work_items, get_milestones)
 
 
 def _roles() -> ModelRoles:
-    roles = dict(DEFAULT_MODEL_ROLES.roles)
+    # The test toolbox holds only fake tools, so no role keeps a product tool.
+    roles = {
+        role: settings.model_copy(update={"allowed_tools": ()})
+        for role, settings in DEFAULT_MODEL_ROLES.roles.items()
+    }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
         model="claude-sonnet-5-5",
         effort="high",

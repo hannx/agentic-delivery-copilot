@@ -19,6 +19,7 @@ from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig, RunBudget
 from delivery_copilot.adapters.llm_fake import FakeLLM
+from delivery_copilot.agents.query_tools import NO_SESSION, hours_tool
 from delivery_copilot.application.agent_steps import (
     AgentInputs,
     AgentRunContext,
@@ -26,6 +27,7 @@ from delivery_copilot.application.agent_steps import (
     run_agent_steps,
 )
 from delivery_copilot.domain.agent_run import AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
@@ -297,3 +299,84 @@ def test_unmeasured_spend_counts_as_the_cap_and_stops_the_run(config: ProgramCon
     )
     [fake] = harness.fakes
     assert len(fake.requests) == 1
+
+
+# --- output checks and the query session (Story 3.6) ---
+
+
+def _checked(results: Sequence[CheckResult]) -> AgentStep:
+    def checks(inputs: AgentInputs, output: BaseModel) -> Sequence[CheckResult]:
+        assert inputs.record.run_id == RUN_ID
+        assert output == Finding(text="finance")
+        return results
+
+    plain = _step("finance", AgentRole.FINANCE_ANALYST)
+    return AgentStep(part=plain.part, role=plain.role, build=plain.build, checks=checks)
+
+
+def test_each_failed_output_check_writes_one_entry_and_stays_on_the_part(
+    config: ProgramConfig,
+) -> None:
+    literal = CheckResult.failed(
+        "no_literal_numbers", ErrorType.NUMBER_MISMATCH, "literal numbers in: a"
+    )
+    unknown = CheckResult.failed("fact_ids_known", ErrorType.WRONG_CITATION, "unknown: x.y")
+    step = _checked((literal, CheckResult.ok("other"), unknown))
+    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [Finding(text="finance")]})
+
+    [part] = harness.run((step,)).parts
+
+    assert part.status is AgentPartStatus.COMPLETED
+    assert part.failed_checks == (literal, unknown)
+    assert [(e.error_type, e.found_by, e.detail) for e in harness.error_log.entries] == [
+        (ErrorType.NUMBER_MISMATCH, "no_literal_numbers", "literal numbers in: a"),
+        (ErrorType.WRONG_CITATION, "fact_ids_known", "unknown: x.y"),
+    ]
+
+
+def test_passing_checks_write_nothing(config: ProgramConfig) -> None:
+    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [Finding(text="finance")]})
+    [part] = harness.run((_checked((CheckResult.ok("a"),)),)).parts
+    assert part.failed_checks == ()
+    assert harness.error_log.entries == []
+
+
+def test_checks_do_not_run_on_a_failed_call(config: ProgramConfig) -> None:
+    harness = _Harness(config, canned={AgentRole.FINANCE_ANALYST: [LLMCallError("bad")]})
+    [part] = harness.run((_checked(()),)).parts
+    assert part.status is AgentPartStatus.FAILED
+    assert part.failed_checks == ()
+
+
+class _ToolCallingLLM:
+    """Calls the hours tool during the call, as the model would, and keeps its answer."""
+
+    def __init__(self) -> None:
+        self.answers: list[str] = []
+
+    async def call(self, request: LLMRequest[Any]) -> Any:  # Any: the request's schema
+        result = await hours_tool.handler({"workstream_id": "WS-A"})
+        self.answers.append(result["content"][0]["text"])
+        return Finding(text="finance")
+
+
+def test_the_runs_query_session_is_bound_during_the_steps(config: ProgramConfig) -> None:
+    llm = _ToolCallingLLM()
+    context = AgentRunContext(
+        program_id="PRG-ERP", run_id=RUN_ID, run_folder=Path("runs"), tracer=_Tracer()
+    )
+
+    async def run() -> AgentRunSummary:
+        return await run_agent_steps(
+            (_step("finance", AgentRole.FINANCE_ANALYST),),
+            _inputs(config),
+            context=context,
+            llm_factory=lambda _: llm,
+            error_log=_ErrorLog(),
+            clock=_Clock(),
+        )
+
+    anyio.run(run)
+    # The session answers (its week has no Work Items); without one the tool says so.
+    assert llm.answers == ["dataset work_items did not load"]
+    assert NO_SESSION not in llm.answers
