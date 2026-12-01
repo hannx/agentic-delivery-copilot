@@ -1,0 +1,472 @@
+"""The eval command: what it prints, what it writes to result.json and how it exits.
+
+The dev answer key is the real one (Program PRG-ERP, six storylines, weeks 1-10). The fake
+week runner raises, in week 3 only, one Signal on INT-830 in Signal Category 2: the answer
+key expects exactly that Signal for SL-1 (Bank Gateway overrun) from week 3, so SL-1 is raised
+one week before its detection week 4. It also raises one Signal on WI-NONE, which the key
+does not expect: a false positive.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.signals import Signal, WorkItemCitation
+from delivery_copilot.application.finalise import FinalisedRun
+from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.domain.compute import ComputeResult
+from delivery_copilot.domain.errors import SourceUnavailableError
+from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot
+from evals.command import EvalCollaborators, EvalRequest, run_eval_command
+
+NOW = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
+EVAL_ID = "eval-20261201T090000Z"
+
+
+def _signal(week: int, work_item_id: str, ordinal: int) -> Signal:
+    return Signal(
+        signal_id=f"SIG-{week:03d}-{ordinal:03d}",
+        category=SignalCategory.LOCAL_BURN,
+        anchors=SignalAnchors(work_item_ids=(work_item_id,)),
+        citations=(WorkItemCitation(work_item_id=work_item_id),),
+        week=week,
+        level=RiskLevel.HIGH,
+        description=f"Burn above plan on {work_item_id}",
+    )
+
+
+def _record(program_id: str, week: int, budget: AgentBudgetRecord | None = None) -> RunRecord:
+    return RunRecord(
+        run_id=f"{week:02d}-20261201T090000Z",
+        program_id=program_id,
+        week=week,
+        request=None,
+        created_at=NOW,
+        datasets=(),
+        gaps=(),
+        source=SourceConfig(module="mcp_delivery_data.server"),
+        config_sha256="0" * 64,
+        agent_budget=budget,
+    )
+
+
+class _FakeWeekRunner:
+    def __init__(
+        self,
+        budget: AgentBudgetRecord | None = None,
+        error: Exception | None = None,
+        signal_week: int = 3,
+    ) -> None:
+        self.budget = budget
+        self.error = error
+        self.signal_week = signal_week
+        self.weeks: list[int] = []
+        self.scopes: set[Path] = set()
+
+    def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
+        if self.error is not None:
+            raise self.error
+        self.weeks.append(week)
+        self.scopes.add(runs_dir)
+        signals = (
+            (_signal(week, "INT-830", 1), _signal(week, "WI-NONE", 2))
+            if week == self.signal_week
+            else ()
+        )
+        folder = runs_dir / program_id / f"{week:02d}"
+        return StartedRun(
+            record=_record(program_id, week, self.budget),
+            run_folder=folder,
+            snapshot=WeekSnapshot(program_id=program_id, week=week, datasets={}, gaps=()),
+            report_path=folder / "review" / "run-report.html",
+            computed=ComputeResult(signals=signals),
+        )
+
+    def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:
+        record = _record(program_id, int(run_id[:2]))
+        return FinalisedRun(record=record, final_folder=runs_dir / "final", finalised_at=NOW)
+
+
+class _Console:
+    def __init__(self, answer: bool = True) -> None:
+        self.answer = answer
+        self.lines: list[str] = []
+        self.prompts: list[str] = []
+
+    def echo(self, line: str) -> None:
+        self.lines.append(line)
+
+    def confirm(self, prompt: str) -> bool:
+        self.prompts.append(prompt)
+        return self.answer
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.lines)
+
+
+def _collaborators(
+    tmp_path: Path,
+    runner: _FakeWeekRunner,
+    console: _Console,
+    *,
+    agent_parts: Sequence[str] = (),
+    tagged: bool = False,
+) -> EvalCollaborators:
+    return EvalCollaborators(
+        week_runner=runner,
+        agent_parts=lambda program_id: tuple(agent_parts),
+        head_is_tagged=lambda: tagged,
+        now=lambda: NOW,
+        eval_root=tmp_path / "eval_runs",
+        echo=console.echo,
+        confirm=console.confirm,
+    )
+
+
+def _run(
+    tmp_path: Path,
+    request: EvalRequest,
+    runner: _FakeWeekRunner | None = None,
+    console: _Console | None = None,
+    **options: object,
+) -> tuple[int, _Console, _FakeWeekRunner]:
+    runner = runner or _FakeWeekRunner()
+    console = console or _Console()
+    collaborators = _collaborators(tmp_path, runner, console, **options)  # type: ignore[arg-type]  # options are the keyword-only flags
+    return run_eval_command(request, collaborators), console, runner
+
+
+def test_full_dev_eval_prints_the_scorecard_and_exits_0(tmp_path: Path) -> None:
+    code, console, runner = _run(tmp_path, EvalRequest(seed="dev", weeks="1-10"))
+
+    assert code == 0
+    assert runner.weeks == list(range(1, 11))
+    assert runner.scopes == {tmp_path / "eval_runs" / EVAL_ID / "dev-r1"}
+    text = console.text
+    assert "This eval makes no model calls and costs nothing" in text
+    assert (
+        "SL-1 Bank Gateway overrun (Integrations): detection week 4, first raised week 3: "
+        "on time, 1 week early"
+    ) in text
+    assert "SL-2 Master Data readiness: 6 of 14 critical tables: detection week 3, " in text
+    assert "not raised: missed" in text
+    assert "1 of 6 on time (target ≥ 5, provisional)" in text
+    # Week 3 produced 2 Signals, 1 matched. Expected Signals over weeks 1-10 in the key:
+    # 1 + 1 + 5 + 9 + 17 + 21 + 24 + 29 + 34 + 35 = 176, of which 1 was found.
+    assert "Precision: 0.50 (1 of 2 produced Signals matched; target ≥ 0.80, provisional)" in text
+    assert "Recall: 0.01 (1 of 176 expected Signals found; target ≥ 0.70, provisional)" in text
+    assert "False positives for manual review: 1" in text
+    assert "week 3 SIG-003-002 (category 2) WI-NONE: Burn above plan on WI-NONE" in text
+    assert "Spend: $0.00 of the $20.00 full-eval cap" in text
+
+
+def test_result_json_holds_request_runs_signals_costs_and_scorecards(tmp_path: Path) -> None:
+    _run(tmp_path, EvalRequest(seed="dev", weeks="2-4"))
+
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["eval_id"] == EVAL_ID
+    assert result["program_id"] == "PRG-ERP"
+    assert result["request"] == {"seed": "dev", "first_week": 2, "last_week": 4, "repeats": 1}
+    runs = result["execution"]["runs"]
+    assert [run["run_id"] for run in runs] == [
+        "02-20261201T090000Z",
+        "03-20261201T090000Z",
+        "04-20261201T090000Z",
+    ]
+    assert [len(run["signals"]) for run in runs] == [0, 2, 0]
+    assert [run["cost_usd"] for run in runs] == ["0", "0", "0"]
+    assert result["execution"]["scopes"] == ["dev-r1"]
+    assert result["scorecards"][0]["scope"] == "dev-r1"
+    card = result["scorecards"][0]["scorecard"]
+    assert (card["on_time_count"], card["counted_storylines"]) == (1, 2)
+    assert card["precision"] == "0.5"
+
+
+def test_partial_weeks_show_not_due_and_not_covered(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="4-5"))
+
+    text = console.text
+    assert "SL-2 Master Data readiness: 6 of 14 critical tables: detection week 3, " in text
+    assert "not covered" in text
+    assert "SL-3 Scope Creep: three new reports and a reopened Work Item: detection week 6" in text
+    assert "not due" in text
+    # Counted: SL-1 (detection 4) and SL-5 (detection 5), both missed.
+    assert "0 of 2 on time (target ≥ 5, provisional)" in text
+
+
+def test_no_produced_signals_shows_precision_n_a(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="1-2"))
+
+    assert "Precision: n/a (no produced Signals; target ≥ 0.80, provisional)" in console.text
+
+
+def test_repeats_get_their_own_scope_and_scorecard(tmp_path: Path) -> None:
+    code, console, runner = _run(tmp_path, EvalRequest(seed="dev", weeks="3-3", repeats=2))
+
+    assert code == 0
+    eval_dir = tmp_path / "eval_runs" / EVAL_ID
+    assert runner.scopes == {eval_dir / "dev-r1", eval_dir / "dev-r2"}
+    assert "Repeat 1 of 2" in console.text
+    assert "Repeat 2 of 2" in console.text
+
+
+@pytest.mark.parametrize("weeks", ["0-3", "5-2", "x", "1-11"])
+def test_bad_weeks_exit_2_and_run_nothing(tmp_path: Path, weeks: str) -> None:
+    code, console, runner = _run(tmp_path, EvalRequest(seed="dev", weeks=weeks))
+
+    assert code == 2
+    assert runner.weeks == []
+    assert console.lines[-1].startswith("Error: --weeks")
+    assert not (tmp_path / "eval_runs").exists()
+
+
+@pytest.mark.parametrize(
+    ("allow", "tagged", "message"),
+    [
+        (False, True, "needs --allow-heldout"),
+        (True, False, "runs only against a tagged commit"),
+        (True, True, "held-out Program does not exist yet: it is created only at prompt freeze"),
+    ],
+)
+def test_heldout_is_refused_and_creates_nothing(
+    tmp_path: Path, allow: bool, tagged: bool, message: str
+) -> None:
+    code, console, runner = _run(
+        tmp_path, EvalRequest(seed="heldout", allow_heldout=allow), tagged=tagged
+    )
+
+    assert code == 1
+    assert message in console.text
+    assert runner.weeks == []
+    assert not (tmp_path / "eval_runs").exists()
+
+
+def test_an_existing_eval_folder_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "eval_runs" / EVAL_ID / "dev-r1").mkdir(parents=True)
+
+    code, console, runner = _run(tmp_path, EvalRequest(seed="dev", weeks="1-2"))
+
+    assert code == 1
+    assert "already exists" in console.text
+    assert runner.weeks == []
+
+
+def _budget(cost: str | None) -> AgentBudgetRecord:
+    return AgentBudgetRecord(
+        max_budget_usd=Decimal(5),
+        cost_usd=None if cost is None else Decimal(cost),
+        calls=1,
+        calls_without_cost=0 if cost is not None else 1,
+        input_tokens=0,
+        output_tokens=0,
+        total_tokens=0,
+    )
+
+
+def test_spend_cap_stops_the_eval_reports_the_shortfall_and_exits_1(tmp_path: Path) -> None:
+    runner = _FakeWeekRunner(budget=_budget("8"))
+
+    code, console, _ = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-5", assume_yes=True),
+        runner=runner,
+        agent_parts=("risk_analyst",),
+    )
+
+    assert code == 1
+    # 8 + 8 = 16; a third run of 8 would pass the $20 cap, so it does not start.
+    assert runner.weeks == [1, 2]
+    assert "Spend cap reached" in console.text
+    assert "Runs not made: repeat 1 week 3, repeat 1 week 4, repeat 1 week 5" in console.text
+    assert "Spend: $16.00 of the $20.00 full-eval cap" in console.text
+    # The runs made are still scored: weeks 1-2.
+    assert "Repeat 1 of 1 (weeks 1-2" in console.text
+
+
+def test_unknown_cost_counts_as_reaching_the_cap(tmp_path: Path) -> None:
+    runner = _FakeWeekRunner(budget=_budget(None))
+
+    code, console, _ = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-3", assume_yes=True),
+        runner=runner,
+        agent_parts=("risk_analyst",),
+    )
+
+    assert code == 1
+    assert runner.weeks == [1]
+    assert "cost of an agent call was not reported" in console.text
+
+
+def test_agent_steps_show_the_estimate_and_wait_for_confirmation(tmp_path: Path) -> None:
+    console = _Console(answer=False)
+
+    code, _, runner = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="1-10"), console=console, agent_parts=("risk",)
+    )
+
+    assert code == 1
+    assert runner.weeks == []
+    assert "no measured runs yet; worst case is the $20.00 full-eval cap" in console.text
+    assert console.prompts == ["Run the eval (10 week runs)?"]
+    assert console.lines[-1] == "Eval cancelled; nothing was run."
+    assert not (tmp_path / "eval_runs").exists()
+
+
+def test_the_estimate_uses_earlier_measured_runs_of_the_same_seed(tmp_path: Path) -> None:
+    first = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-2", assume_yes=True),
+        runner=_FakeWeekRunner(budget=_budget("1.50")),
+        agent_parts=("risk",),
+    )
+    assert first[0] == 0
+    later = datetime(2026, 12, 2, 9, 0, 0, tzinfo=UTC)
+    console = _Console(answer=True)
+    collaborators = _collaborators(
+        tmp_path, _FakeWeekRunner(budget=_budget("1.50")), console, agent_parts=("risk",)
+    )
+    collaborators = EvalCollaborators(**{**collaborators.__dict__, "now": lambda: later})
+
+    code = run_eval_command(EvalRequest(seed="dev", weeks="1-4"), collaborators)
+
+    assert code == 0
+    assert (
+        "Estimated cost: $6.00 for 4 week runs ($1.50 per run, mean of 2 measured runs); "
+        "spend cap $20.00"
+    ) in console.text
+    assert console.prompts == ["Run the eval (4 week runs)?"]
+
+
+def test_yes_skips_the_prompt(tmp_path: Path) -> None:
+    console = _Console(answer=False)
+
+    code, _, _ = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-1", assume_yes=True),
+        console=console,
+        agent_parts=("risk",),
+    )
+
+    assert code == 0
+    assert console.prompts == []
+
+
+def test_additions_are_printed_with_their_reasons(tmp_path: Path) -> None:
+    keys = tmp_path / "keys"
+    (keys / "42").mkdir(parents=True)
+    source = Path(__file__).resolve().parents[2] / "evals" / "answer_keys" / "42"
+    (keys / "42" / "answer_key.json").write_text(
+        (source / "answer_key.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    addition = {
+        "reason": "Owner review: WI-NONE burn is a real finding",
+        "weeks": {"first": 3, "last": 3},
+        "signal": {
+            "category": 2,
+            "anchors": {"work_item_ids": ["WI-NONE"]},
+            "level": "High",
+            "detection_week": 3,
+            "description": "Burn above plan on WI-NONE",
+        },
+    }
+    (keys / "42" / "additions.json").write_text(json.dumps({"additions": [addition]}))
+    console = _Console()
+    collaborators = _collaborators(tmp_path, _FakeWeekRunner(), console)
+    collaborators = EvalCollaborators(**{**collaborators.__dict__, "answer_keys_dir": keys})
+
+    run_eval_command(EvalRequest(seed="dev", weeks="3-3"), collaborators)
+
+    assert (
+        "Answer-key addition, weeks 3-3: Burn above plan on WI-NONE. "
+        "Reason: Owner review: WI-NONE burn is a real finding"
+    ) in console.text
+    assert "Precision: 1.00 (2 of 2 produced Signals matched" in console.text
+
+
+def test_a_bad_addition_exits_1_naming_the_file(tmp_path: Path) -> None:
+    keys = tmp_path / "keys"
+    (keys / "42").mkdir(parents=True)
+    (keys / "42" / "answer_key.json").write_text("{}")
+    console = _Console()
+    collaborators = _collaborators(tmp_path, _FakeWeekRunner(), console)
+    collaborators = EvalCollaborators(**{**collaborators.__dict__, "answer_keys_dir": keys})
+
+    code = run_eval_command(EvalRequest(seed="dev"), collaborators)
+
+    assert code == 1
+    assert str(keys / "42" / "answer_key.json") in console.text
+
+
+def test_a_failing_run_exits_1_with_one_message(tmp_path: Path) -> None:
+    runner = _FakeWeekRunner(error=SourceUnavailableError("the source could not be reached"))
+
+    code, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="1-2"), runner=runner)
+
+    assert code == 1
+    assert console.lines[-1] == "Error: the source could not be reached"
+
+
+def test_a_storyline_raised_after_its_detection_week_is_late(tmp_path: Path) -> None:
+    # INT-830 (SL-1, detection week 4) is raised only in week 5.
+    _, console, _ = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="1-5"), runner=_FakeWeekRunner(signal_week=5)
+    )
+
+    assert (
+        "SL-1 Bank Gateway overrun (Integrations): detection week 4, first raised week 5: "
+        "late, 1 week late"
+    ) in console.text
+
+
+def test_an_unreadable_earlier_result_is_skipped_for_the_estimate(tmp_path: Path) -> None:
+    broken = tmp_path / "eval_runs" / "eval-20261130T090000Z"
+    broken.mkdir(parents=True)
+    (broken / "result.json").write_text("{", encoding="utf-8")
+
+    code, console, _ = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-1", assume_yes=True),
+        agent_parts=("risk",),
+    )
+
+    assert code == 0
+    assert "no measured runs yet" in console.text
+
+
+def test_unknown_cost_of_the_only_run_exits_1(tmp_path: Path) -> None:
+    code, console, runner = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-1", assume_yes=True),
+        runner=_FakeWeekRunner(budget=_budget(None)),
+        agent_parts=("risk_analyst",),
+    )
+
+    assert code == 1
+    assert runner.weeks == [1]
+    assert "cost of an agent call was not reported" in console.text
+
+
+def test_a_storyline_raised_in_its_detection_week_shows_no_weeks_early(tmp_path: Path) -> None:
+    # INT-830 (SL-1, detection week 4) is raised first in week 4.
+    _, console, _ = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="1-4"), runner=_FakeWeekRunner(signal_week=4)
+    )
+
+    line = next(line for line in console.lines if "SL-1 Bank Gateway" in line)
+    assert line.endswith("detection week 4, first raised week 4: on time")
+
+
+def test_console_shows_the_full_scope_path(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="1-1"))
+
+    assert f"scope {tmp_path / 'eval_runs' / EVAL_ID / 'dev-r1'})" in console.text

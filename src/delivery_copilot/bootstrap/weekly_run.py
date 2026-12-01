@@ -58,6 +58,16 @@ def build_source(config: SourceConfig) -> SourcePort:
     )
 
 
+def weekly_agent_steps(config: ProgramConfig) -> tuple[AgentStep, ...]:
+    """Return the agent steps of the Weekly Run of ``config``'s Program.
+
+    The Weekly Run and the eval read this one list, so the eval knows whether a run makes
+    model calls. It is empty until the analysts are wired in (Story 3.8).
+    """
+    del config  # the analysts will be built from the Program config
+    return ()
+
+
 def with_disabled_operations(
     config: ProgramConfig, operations: Sequence[SourceOperation]
 ) -> ProgramConfig:
@@ -160,7 +170,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             clock=run_clock,
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
-            agent_steps=agent_steps,
+            agent_steps=tuple(agent_steps) or weekly_agent_steps(config),
             llm_factory=run_llm_factory,
         )
 

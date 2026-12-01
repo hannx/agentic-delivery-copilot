@@ -1,4 +1,4 @@
-"""The ``copilot`` command line (AD-13): ``copilot run`` and ``copilot finalise``.
+"""The ``copilot`` command line (AD-13): ``copilot run``, ``copilot finalise``, ``copilot eval``.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it
 was compared with; ``copilot finalise --run <run_id>`` makes a run final. The CLI parses
@@ -6,6 +6,10 @@ arguments, configures logging and calls the composition root; it never builds ad
 itself. Known failures end with one message on stderr and exit code 1.
 ``--disable-source <operation>`` (repeatable) turns a week operation off for this run, so
 its data becomes a data gap; any other value is a usage error (exit code 2).
+``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
+state scopes and scores them against the answer key. This module is the one declared place
+where product code imports ``evals`` (``evals.command``): it wires the composition root's
+week runner into the eval, so ``evals`` never imports adapters.
 """
 
 from __future__ import annotations
@@ -20,8 +24,16 @@ import typer
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.bootstrap.eval_run import (
+    DEFAULT_EVAL_ROOT,
+    EvalWeekRunner,
+    head_is_tagged,
+    system_clock,
+    weekly_agent_parts,
+)
 from delivery_copilot.bootstrap.weekly_run import configure_logging, finalise_weekly, run_weekly
 from delivery_copilot.domain.errors import CopilotError
+from evals.command import EvalCollaborators, EvalRequest, run_eval_command
 
 EXIT_FAILED: Final = 1
 NO_PREVIOUS_TEXT: Final = "No previous final week: no trends yet."
@@ -38,7 +50,38 @@ class WeekOperation(StrEnum):
     GET_TRANSCRIPTS = SourceOperation.GET_TRANSCRIPTS.value
 
 
+class EvalSeed(StrEnum):
+    """The seeds ``copilot eval --seed`` accepts."""
+
+    DEV = "dev"
+    HELDOUT = "heldout"
+
+
 LoggingSetup = Callable[[Mapping[str, str] | None], None]
+
+
+def _echo_error(line: str) -> None:
+    typer.echo(line, err=True)
+
+
+def _confirm(prompt: str) -> bool:
+    return typer.confirm(prompt, default=False)
+
+
+def evaluate(*, request: EvalRequest, env: Mapping[str, str] | None, eval_root: Path | None) -> int:
+    """Run ``copilot eval`` with the composition root's week runner; return the exit code."""
+    clock = system_clock()
+    collaborators = EvalCollaborators(
+        week_runner=EvalWeekRunner(env=env, clock=clock),
+        agent_parts=weekly_agent_parts,
+        head_is_tagged=head_is_tagged,
+        now=clock.now,
+        eval_root=eval_root or DEFAULT_EVAL_ROOT,
+        echo=typer.echo,
+        confirm=_confirm,
+        echo_error=_echo_error,
+    )
+    return run_eval_command(request, collaborators)
 
 
 def _comparison(started: StartedRun) -> str:
@@ -53,12 +96,14 @@ def create_app(
     env: Mapping[str, str] | None = None,
     configure: LoggingSetup = configure_logging,
     finaliser: Callable[..., FinalisedRun] = finalise_weekly,
+    evaluator: Callable[..., int] = evaluate,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
     Args:
         runner: Starts the Weekly Run; replaced by a fake in tests.
         finaliser: Finalises a run; replaced by a fake in tests.
+        evaluator: Runs an eval and returns its exit code; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
@@ -144,6 +189,41 @@ def create_app(
             typer.echo(f"Error: {error}", err=True)
             raise typer.Exit(EXIT_FAILED) from error
         typer.echo(f"Run {finalised.record.run_id} finalised: {finalised.final_folder}")
+
+    @app.command("eval")
+    def eval_(  # noqa: PLR0913, PLR0917  # one parameter per CLI option
+        seed: Annotated[EvalSeed, typer.Option("--seed", help="Seed to evaluate.")],
+        weeks: Annotated[
+            str | None,
+            typer.Option(
+                "--weeks", help="Weeks a-b, e.g. 1-10; every answer-key week if not given."
+            ),
+        ] = None,
+        repeats: Annotated[
+            int, typer.Option("--repeats", min=1, help="Repeats, each in its own fresh state.")
+        ] = 1,
+        allow_heldout: Annotated[
+            bool, typer.Option("--allow-heldout", help="Allow the held-out seed.")
+        ] = False,
+        yes: Annotated[
+            bool, typer.Option("--yes", help="Do not ask before an eval that calls the model.")
+        ] = False,
+        eval_root: Annotated[
+            Path | None, typer.Option("--eval-root", help="Root of the eval folders.")
+        ] = None,
+    ) -> None:
+        """Run a seed's weeks in fresh state and score the Signals against the answer key."""
+        configure(env)
+        request = EvalRequest(
+            seed=seed.value,
+            weeks=weeks,
+            repeats=repeats,
+            allow_heldout=allow_heldout,
+            assume_yes=yes,
+        )
+        code = evaluator(request=request, env=env, eval_root=eval_root)
+        if code:
+            raise typer.Exit(code)
 
     return app
 

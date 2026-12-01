@@ -1,0 +1,110 @@
+"""Composition-root parts of ``copilot eval``: Weekly Runs in a throwaway runs root (AD-4).
+
+The eval runs each week through the same ``run_weekly`` and ``finalise_weekly`` as the
+product, with the runs root pointed at the eval's own scope folder, so its SQLite state is
+fresh and the Program's ``runs/`` is never touched. Nothing here imports ``evals``: the CLI
+passes these parts to the eval command.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from delivery_copilot.adapters.clock import SystemClock
+from delivery_copilot.adapters.config_toml import load_program_config
+from delivery_copilot.application.finalise import FinalisedRun
+from delivery_copilot.application.weekly_run import StartedRun, TracerFactory
+from delivery_copilot.bootstrap.llm import LLMMode
+from delivery_copilot.bootstrap.weekly_run import (
+    DEFAULT_CONFIG_DIR,
+    REPO_ROOT,
+    SourceFactory,
+    build_source,
+    finalise_weekly,
+    run_weekly,
+    weekly_agent_steps,
+)
+from delivery_copilot.ports.clock import Clock
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_EVAL_ROOT: Final = REPO_ROOT / "eval_runs"
+"""Root of the eval folders ``eval_runs/<eval_id>/`` (git-ignored)."""
+GIT_TIMEOUT_SECONDS: Final = 10
+
+
+@dataclass(frozen=True)
+class EvalWeekRunner:
+    """Runs and finalises one Program week with a given runs root (the eval's state scope)."""
+
+    config_dir: Path = DEFAULT_CONFIG_DIR
+    env: Mapping[str, str] | None = None
+    source_factory: SourceFactory = build_source
+    clock: Clock | None = None
+    tracer_factory: TracerFactory | None = None
+    llm_mode: LLMMode = "live"
+
+    def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
+        """Start the Weekly Run of ``week`` with ``runs_dir`` as its runs root."""
+        return run_weekly(
+            program_id=program_id,
+            week=week,
+            config_dir=self.config_dir,
+            runs_dir=runs_dir,
+            env=self.env,
+            source_factory=self.source_factory,
+            clock=self.clock,
+            tracer_factory=self.tracer_factory,
+            llm_mode=self.llm_mode,
+        )
+
+    def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:
+        """Finalise run ``run_id`` as recorded: no Overrides, no pack checks."""
+        return finalise_weekly(
+            run_id=run_id, program_id=program_id, runs_dir=runs_dir, clock=self.clock
+        )
+
+
+def weekly_agent_parts(program_id: str, config_dir: Path = DEFAULT_CONFIG_DIR) -> tuple[str, ...]:
+    """Return the parts of the Program's Weekly Run that call the model; empty for none.
+
+    Raises:
+        ProgramConfigError: If the Program config is missing or invalid.
+        UnknownProgramError: If the Program is not configured.
+    """
+    config = load_program_config(config_dir, program_id)
+    return tuple(step.part for step in weekly_agent_steps(config))
+
+
+def head_is_tagged(repo_root: Path = REPO_ROOT) -> bool:
+    """Whether the checked-out commit of ``repo_root`` carries a tag ("frozen", AD-12).
+
+    Anything that stops git from answering (no git, no repository) counts as not tagged.
+    """
+    git = shutil.which("git")
+    if git is None or not repo_root.is_dir():
+        return False
+    try:
+        result = subprocess.run(  # noqa: S603  # fixed arguments, no shell, no caller text
+            [git, "tag", "--points-at", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        logger.warning("Could not read the tags of HEAD: %s", type(error).__name__)
+        return False
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+def system_clock() -> Clock:
+    """Return the wall clock the eval names its folder with."""
+    return SystemClock()
