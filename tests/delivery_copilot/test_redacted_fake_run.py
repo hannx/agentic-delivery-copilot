@@ -189,7 +189,11 @@ def test_fake_run_leaks_nothing_to_traces_or_logs(
     client = FakeLangfuse()
     tracer = build_tracer("run-ac", env=ENV, client_factory=lambda **_: client)
     install_log_redaction(build_redactor(ENV), logging.getLogger("delivery_copilot"))
-    roles = dict(DEFAULT_MODEL_ROLES.roles)
+    # The test toolbox holds only fake tools, so no role keeps a product tool.
+    roles = {
+        role: settings.model_copy(update={"allowed_tools": ()})
+        for role, settings in DEFAULT_MODEL_ROLES.roles.items()
+    }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
         model="claude-sonnet-5-5", effort="medium", allowed_tools=("get_facts",)
     )

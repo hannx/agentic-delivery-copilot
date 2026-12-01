@@ -36,7 +36,7 @@ A story that needs a new input adds a field **with a default** to `ReportInputs`
 
 `ReportInputs.agents` (Story 3.2) holds the run's agent steps, the spend cap and the cost from trace data; it is None for a code-only run. The page shows the spend cap line in the header and an "Incomplete agent work" notice after the data-gap notice for every step that did not complete. `ReportInputs.error_log` holds the Error Log entries written during the run.
 
-An agent step's validated output is in `ReportInputs.agents.parts[*].output`, under the step's part. The RAID section reads the `risk` part (Story 3.5): it scores the Risk Analyst's proposal with code (`domain/raid_assessment.py`) and shows each Risk's Risk ID, Risk Score or range ("DM to decide"), anchors, evidence strength, basis labels and Escalation beside the code Signals; when the step did not complete, one note names its status. A section never shows a number an agent wrote.
+An agent step's validated output is in `ReportInputs.agents.parts[*].output`, under the step's part. The RAID section reads the `risk` part (Story 3.5): it scores the Risk Analyst's proposal with code (`domain/raid_assessment.py`) and shows each Risk's Risk ID, Risk Score or range ("DM to decide"), anchors, evidence strength, basis labels and Escalation beside the code Signals; when the step did not complete, one note names its status. The Finance Analyst section reads the `finance` part (Story 3.6): it shows each explanation with its topic, basis label and anchors, every `[[fact:<id>]]` token replaced by code with the fact's value from `resolve_fact` and linked to its source list, then the analyst's category 7 proposals; when an output check failed (`AgentPartResult.failed_checks`), it withholds every statement and names the failing checks. The scope section reads the `scope` part (Story 3.7): code turns the Scope Analyst's proposals and its judgements on code's reopened Work Items into CR Candidates (`domain/scope_assessment.py`), each a category 4 Signal whose Signal ID is its CR Candidate ID, numbered after the code Signals and the Risk Analyst's, and shown as proposals for the DM. A section never shows a number an agent wrote.
 
 `ReportInputs.computed` already holds the run's Fact Registry, its code Signals and any compute step that was skipped or failed (Story 2.4). A section never computes a figure itself: it shows facts through `resolve_fact` (the only place values are rounded) and links each to its sources. To add facts or a Signal check, see [Adding facts and a Signal check](adding-facts-and-signal-checks.md).
 
@@ -53,9 +53,11 @@ Transcript and Work Item free text arrives marked as untrusted data (`<untrusted
 | 200 | Finance (Margin vs Plan, burn) | 2.4 |
 | 300 | EVM and Earned Schedule | 2.5 |
 | 400 | Contingency | 2.6 |
+| 450 | Finance Analyst (explanations of the numbers, checked by code) | 3.6 |
 | 500 | RAID | 2.7 |
 | 600 | Data defects | 2.8 |
 | 650 | Reopened Work Items | 2.8 |
+| 660 | Scope Creep and CR Candidates (Scope Analyst) | 3.7 |
 | 700 | Suspected injections (keyword check on source text) | 3.4 |
 | 800 | Unowned problems (Phase 2: not collected yet) | 2.2 |
 | 810 | Client-caused delays (Phase 2: not collected yet) | 2.2 |

@@ -93,7 +93,11 @@ async def get_facts(args: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.mark.parametrize("mode", ["live", "record"])
 def test_custom_roles_and_tools_reach_the_sdk_adapter(mode: LLMMode, tmp_path: Path) -> None:
-    roles = dict(DEFAULT_MODEL_ROLES.roles)
+    # The test toolbox holds only fake tools, so no role keeps a product tool.
+    roles = {
+        role: settings.model_copy(update={"allowed_tools": ()})
+        for role, settings in DEFAULT_MODEL_ROLES.roles.items()
+    }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
         model="claude-opus-5-5", effort="max", allowed_tools=("get_facts",)
     )
@@ -126,7 +130,11 @@ def test_tracer_reaches_the_sdk_adapter(
     monkeypatch.setattr(llm_claude_sdk, "create_sdk_mcp_server", spy)
     sink = InMemoryTraceSink()
     tracer = RunTracer(sink, Redactor.from_name_pools())
-    roles = dict(DEFAULT_MODEL_ROLES.roles)
+    # The test toolbox holds only fake tools, so no role keeps a product tool.
+    roles = {
+        role: settings.model_copy(update={"allowed_tools": ()})
+        for role, settings in DEFAULT_MODEL_ROLES.roles.items()
+    }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
         model="claude-opus-5-5", effort="max", allowed_tools=("get_facts",)
     )

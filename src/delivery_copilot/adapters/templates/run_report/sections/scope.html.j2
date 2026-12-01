@@ -1,0 +1,35 @@
+{% if section.data.note is not none %}
+<p class="incomplete-note">{{ section.data.note }}</p>
+{% endif %}
+{% set view = section.data.view %}
+{% if view is not none %}
+<h3>CR Candidates proposed by the Scope Analyst</h3>
+<p class="notice">{{ view.dm_decides_text }}</p>
+<p class="incomplete-note">{{ view.not_verified_text }}</p>
+{% if view.cr_candidates %}
+<ul>
+{% for candidate in view.cr_candidates %}
+<li><strong>{{ candidate.cr_candidate_id }}</strong> ({{ candidate.source_type }}): {{ candidate.reason.text }} <span class="basis">[{{ candidate.reason.basis }}]</span>
+<br>Citations: {{ candidate.citations | join(", ") }}.
+<br>Signal level {{ candidate.level }}. Anchors: {% for label, record_id in candidate.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% endfor %}.</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="empty">{{ view.no_candidate_text }}</p>
+{% endif %}
+{% if view.unjudged %}
+<h3>Reopened Work Items the Scope Analyst did not judge</h3>
+<p>{{ view.unjudged | join(", ") }}</p>
+{% endif %}
+{% for title, rows in [("Reopened Work Items judged within scope", view.within_scope), ("Judgements ignored: not a reopened Work Item listed by code", view.ignored), ("Signals proposed by the Scope Analyst", view.signals), ("Suspected injections reported by the Scope Analyst", view.suspected_injections)] %}
+{% if rows %}
+<h3>{{ title }}</h3>
+<ul>
+{% for row in rows %}
+<li><strong>{{ row.label }}</strong>: {{ row.statement.text }}{% if row.statement.basis is not none %} <span class="basis">[{{ row.statement.basis }}]</span>{% endif %}{% if row.citations %}
+Citations: {{ row.citations | join(", ") }}.{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{% endif %}

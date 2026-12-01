@@ -46,10 +46,11 @@ def test_defaults_follow_ad9() -> None:
     assert DEFAULT_MODEL_ROLES.settings(AgentRole.SUPPORT_VERIFIER).model == "claude-haiku-5-5"
 
 
-def test_defaults_grant_no_tools_and_only_the_risk_analyst_a_skill() -> None:
+def test_defaults_grant_the_finance_analyst_its_tool_and_the_risk_analyst_a_skill() -> None:
     for role in AgentRole:
         settings = DEFAULT_MODEL_ROLES.settings(role)
-        assert settings.allowed_tools == ()
+        tools = ("hours_by_work_item",) if role is AgentRole.FINANCE_ANALYST else ()
+        assert settings.allowed_tools == tools
         expected = ("raid-rubric",) if role is AgentRole.RISK_ANALYST else ()
         assert settings.skills == expected
 

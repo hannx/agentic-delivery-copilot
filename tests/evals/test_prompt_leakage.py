@@ -134,3 +134,17 @@ def test_a_figure_without_trailing_zeros_also_matches_with_separators(tmp_path: 
 
     assert written in forbidden
     assert Leak(path="prompt.md", string=written) in find_leaks((page,), forbidden, root=tmp_path)
+
+
+def test_the_scope_analyst_prompt_is_scanned(tmp_path: Path) -> None:
+    prompt = AGENTS_DIR / "prompts" / "scope_analyst.md"
+    assert prompt.is_file()
+    planted = tmp_path / "prompts" / "scope_analyst.md"
+    planted.parent.mkdir()
+    planted.write_text(prompt.read_text(encoding="utf-8") + "\nWatch FIN-481.\n", "utf-8")
+
+    with pytest.raises(PromptLeakError) as caught:
+        check_no_leaks(tmp_path, ANSWER_KEYS_DIR)
+
+    assert "prompts/scope_analyst.md" in str(caught.value)
+    assert "'FIN-481'" in str(caught.value)
