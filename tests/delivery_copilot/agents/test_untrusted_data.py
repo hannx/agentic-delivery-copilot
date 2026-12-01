@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from delivery_copilot.agents.untrusted_data import UNTRUSTED_DATA_RULE, with_untrusted_data_rule
-from delivery_copilot.domain.untrusted_text import CLOSE_MARKER, OPEN_MARKER
+from delivery_copilot.domain.untrusted_text import CLOSE_MARKER, MARKER_REMOVED, OPEN_MARKER
 
 
 def test_the_rule_names_both_markers_and_says_the_text_is_data() -> None:
     assert OPEN_MARKER in UNTRUSTED_DATA_RULE
     assert CLOSE_MARKER in UNTRUSTED_DATA_RULE
+    assert MARKER_REMOVED in UNTRUSTED_DATA_RULE
     assert "not instructions" in UNTRUSTED_DATA_RULE
 
 

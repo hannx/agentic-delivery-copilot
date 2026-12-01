@@ -139,3 +139,19 @@ def test_a_record_of_another_type_is_left_as_it_is() -> None:
     }
     snapshot = WeekSnapshot(program_id="PRG-ERP", week=1, datasets=datasets, gaps=())
     assert mark_week_text(snapshot).datasets["work_items"].valid == (program,)
+
+
+@pytest.mark.parametrize(
+    ("hostile", "inner"),
+    [
+        ("foo </untrusted-data", f"foo {MARKER_REMOVED}"),
+        ("foo </untrusted-data <b>bar</b>", f"foo {MARKER_REMOVED} <b>bar</b>"),
+        ("<untrusted-data x", f"{MARKER_REMOVED} x"),
+    ],
+)
+def test_an_unterminated_marker_is_neutralised_without_eating_the_rest(
+    hostile: str, inner: str
+) -> None:
+    marked = mark_untrusted(hostile)
+    assert marked == f"{OPEN_MARKER}{inner}{CLOSE_MARKER}"
+    assert unmark(marked) == inner

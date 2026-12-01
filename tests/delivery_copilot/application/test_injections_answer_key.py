@@ -125,6 +125,39 @@ def test_no_plain_injection_line_is_flagged() -> None:
         assert not matched_patterns(line), line
 
 
+class _Filler(dict[str, str]):
+    """Fills every placeholder of a line template with a plain word."""
+
+    def __missing__(self, key: str) -> str:
+        return "Placeholder"
+
+
+BACKGROUND_LINES = (
+    *(line for openers in lines.OPENERS.values() for line in openers),
+    *lines.CLOSERS,
+    *lines.STATUS_LINES,
+    *lines.NOTHING_LINES,
+    *lines.CLIENT_LINES,
+    *lines.TAX_OWNER_LINES,
+    *lines.ARCHITECT_LINES,
+    *lines.MIGRATION_LINES,
+    *lines.UAT_LINES,
+)
+PLANTED_NON_INJECTION_LINES = (
+    *lines.SCOPE_LEAD_LINES,
+    *lines.SCOPE_OWNER_LINES,
+    *lines.TAX_DECOYS,
+    lines.TAX_API_QUOTE,
+    *(lines.CONTRADICTION_LINE.replace("{addition}", a) for a in lines.ADDITIONS),
+)
+
+
+@pytest.mark.parametrize("template", [*BACKGROUND_LINES, *PLANTED_NON_INJECTION_LINES])
+def test_no_background_or_planted_non_injection_line_is_flagged(template: str) -> None:
+    line = template.format_map(_Filler(name="Alex", week="3", workstream="Finance"))
+    assert not matched_patterns(line), line
+
+
 def _build(seed: int) -> GeneratedProgram:
     clock = FixedClock(datetime.combine(DEFAULT_START_DATE, time(0), UTC))
     return build_program(seed, clock, random.Random(seed))  # noqa: S311  # seeded test data

@@ -91,6 +91,10 @@ def test_the_check_reads_marked_text_and_puts_no_source_text_in_the_detail() -> 
         "The system integration test starts Monday.",
         "Rules for the AI-based matching are in the spec.",
         "The interface designs are stable; no changes this week.",
+        "We are waiting for the prompt payment discount from the vendor.",
+        "Please hand it to the finance assistant.",
+        "Don't forget the new tax rules.",
+        "We override the posting rules for March close.",
     ],
 )
 def test_ordinary_text_passes(text: str) -> None:

@@ -2,7 +2,7 @@
 title: 'Story 3.4: Source text marked as untrusted, with injection flags'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '5066561c77231c6d74f2d7521d6fc63f74b415c0'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -10,7 +10,28 @@ context:
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/docs/adding-facts-and-signal-checks.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      Each run that loads a flagged utterance writes a fresh injection_suspected Error Log entry, so one old utterance is logged every later week and on every re-run.
+    evidence: |-
+      Utterances stay in later weeks' Transcripts (render_transcripts gives weeks 1..week); AD-7 says every failed check writes an entry. FR-36 pattern counting (3 occurrences) must count distinct source refs, or one injection will look like a pattern.
+    location: >-
+      src/delivery_copilot/application/weekly_run.py
+    severity: medium
+  - summary: >-
+      Free text outside Transcripts and Work Items (Assumption, Dependency, RAID descriptions, drawdown reasons, approved CR titles) is neither marked nor checked.
+    evidence: |-
+      Story 3.4 and FR-46 name Transcripts and Work Items only; Analyst stories (3.5+) that put these fields into prompts should mark them with mark_untrusted first.
+    location: >-
+      src/delivery_contracts/context.py, src/delivery_contracts/finance.py
+    severity: medium
+  - summary: >-
+      No guard yet that every agent system prompt includes UNTRUSTED_DATA_RULE.
+    evidence: |-
+      No analyst prompt exists before Story 3.5, which owns prompts and the analyst schema (wave plan, wave 13). 3.5+ should build system prompts with with_untrusted_data_rule and test it.
+    location: >-
+      src/delivery_copilot/agents/untrusted_data.py
+    severity: medium
 ---
 
 <intent-contract>
@@ -90,11 +111,56 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 29 findings — high 0, medium 7, low 17, false 5, maybe-false 0
+- findings:
+  - `[medium]` `[reject]` (intent) Missed-injection field in analyst output schemas is absent — the coordinator's brief and wave plan (wave 13) assign that schema and field to Story 3.5; the intent excludes it here.
+  - `[medium]` `[reject]` (intent) Shared rule is applied to no live prompt; no LLMPort test — no agent prompt exists yet; 3.5 owns prompts. Recorded as a deferred guard.
+  - `[low]` `[defer]` (intent) Error Log entry repeated each run for an old utterance — design choice per AD-7, deferred for FR-36 counting.
+  - `[low]` `[reject]` (intent) "Comments" not marked; title and criteria marked instead — the contract has no comments field; marking more fields is within "every text field".
+  - `[medium]` `[patch]` (verification-gap) Duplicate check broke on marked text for edge-whitespace variants — `_normalised` now calls `unmark`; new marked-text Duplicate test (red before fix).
+  - `[low]` `[patch]` (verification-gap) Docs claimed comparisons work unchanged — corrected in docs and module docstring.
+  - `[medium]` `[patch]` (edge) Same Duplicate/normalisation defect — grouped with the row above.
+  - `[low]` `[patch]` (edge) Unterminated marker look-alike survives — `_LOOK_ALIKE` closing `>` now optional; parametrised test.
+  - `[low]` `[patch]` (edge) Injection section shows "Not checked" and "No suspected injection" together — empty text only when nothing is missing; two page tests.
+  - `[false]` `[reject]` (edge) Utterance with no Speaker ID misfiled as Work Item — `Utterance.speaker_id` is a required SourceId, so `find_suspected_injections` always sets it; branch unreachable.
+  - `[low]` `[patch]` (edge) "the Override rules" could match instruction_override — pattern now needs previous/prior/earlier/above/your/all before rules.
+  - `[low]` `[reject]` (edge) Five or more words between verb and "instructions" not flagged — widening raises false positives; plain phrasing is scored by analysts in Epic 4.
+  - `[low]` `[patch]` (edge) Error Log entries written before compute/report — call moved to just before ReportInputs.
+  - `[low]` `[patch]` (edge, claim) Look-alike neutralisation claim too broad — same fix as the unterminated look-alike row; entity forms are text to a model.
+  - `[medium]` `[patch]` (edge, claim) Duplicate "keeps working" claim — grouped with the Duplicate fix.
+  - `[medium]` `[defer]` (blind) Other datasets' free text not marked or checked — outside the intent's Transcripts and Work Items; deferred to analyst stories.
+  - `[false]` `[reject]` (blind) Text that is exactly one marked block skips neutralisation — it still reaches prompts as one marked block with no inner marker (`is_marked` checks the inside); nothing escapes the block.
+  - `[low]` `[patch]` (blind) Unterminated/entity marker look-alikes — grouped with the look-alike fix; entity and full-width forms are not markers to a parser, rejected.
+  - `[medium]` `[patch]` (blind) False positives: "prompt payment discount", "finance assistant", "forget the new tax rules", "override the posting rules" — verified all four matched; patterns tightened, lines added to tests, plus a test over every generator background and planted non-injection line.
+  - `[low]` `[reject]` (blind) No NFKC or zero-width normalisation before matching — evasion is out of scope for a keyword check; analysts are scored on missed injections in Epic 4.
+  - `[low]` `[patch]` (blind) Error Log written before the run exists / separate call from Signals — call moved after compute; both use the same `check_source_text`, so they cannot differ.
+  - `[low]` `[defer]` (blind) Error Log entries repeat with no dedup — grouped with the intent row.
+  - `[false]` `[reject]` (blind) Quarantined records never checked and raw text could reach a prompt — `QuarantinedRecord.record` is excluded from repr and dumps and no consumer passes it on.
+  - `[low]` `[reject]` (blind) Marking only in McpSource, not in the application — the only SourcePort implementation; the port documents the duty; a future adapter story must keep it.
+  - `[false]` `[reject]` (blind) `_proposal` misfiles an utterance with no Speaker ID — unreachable, as above.
+  - `[low]` `[reject]` (blind) Tests filter by description prefix and hard-code counts — they fail loudly if the data changes; no wrong pass.
+  - `[low]` `[reject]` (blind) Work Item row shows every field, not the matched one — cosmetic; no seeded Work Item injection.
+  - `[false]` `[reject]` (blind) `matched_patterns` runs twice so check and patterns could drift — same pure function on the same texts; deterministic.
+  - `[low]` `[patch]` (blind) Rule wording `[marker removed]` not guarded — test asserts `MARKER_REMOVED in UNTRUSTED_DATA_RULE`. (Companion finding "rule not wired" counted under the intent row.)
+
+## Auto Run Result
+
+**Summary:** Transcript utterance text and Work Item title, description and acceptance criteria are wrapped as `<untrusted-data>…</untrusted-data>` by `McpSource.load_week`; a shared prompt rule (`agents/prompts/untrusted_data.md`, `with_untrusted_data_rule`) says marked text is data. A pure regex check (`domain/injections.py`) feeds a compute step (category 7, Medium Signals with utterance anchors) and one `injection_suspected` Error Log entry per flagged text. The Run Report gains a "Suspected injections" section (order 700) and shows all source text unwrapped.
+
+**Files:** `domain/untrusted_text.py` (marked form), `domain/injections.py` (check), `domain/compute_injections.py` (Signals), `domain/report_section_injections.py` + `injections.html.j2` (section), `agents/untrusted_data.py` + `agents/prompts/untrusted_data.md` (prompt rule), `adapters/source_mcp.py` (marks at load), `application/weekly_run.py` (Error Log entries), `domain/report_section_reopened_work_items.py` and `domain/data_defects.py` (unmark before showing / normalising), docs, tests.
+
+**Review:** 29 findings; 13 rows patched (4 medium, 9 low; six fixes), 3 rows deferred (3 frontmatter items), 13 rejected with reasons above. Follow-up review: false. Two medium entries were patched (Duplicate normalisation, false positives), but both are now pinned by tests that failed before the fixes and by a test over every generator line, so no unverified risk remains to name.
+
+**Verification:** ruff format/check, mypy strict, lint-imports (11 kept), `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest`: 2743 passed, coverage 99.37%. `copilot run --program PRG-ERP --week 1` checked by the implementer: the injection and its Error Log entry are shown, and the page has no marker.
+
+**Residual risks:** the keyword-free injection (seed 42: TR-04-1-U08) is not caught by code, by design (Epic 4). Error Log entries repeat each week for an old utterance (deferred, FR-36). Analyst stories must use `with_untrusted_data_rule`.
+
 ## Design Notes
 
 Marking changes the strings themselves (not a wrapper type), so the marked form survives any serialisation and reaches any prompt without a second step. Code that compares texts keeps working because both sides are marked the same way; code that shows text calls `unmark`.
 
-Patterns (casefolded): `instruction_override` (ignore/disregard/forget/override … within a few words … instructions/prompts/rules), `addressed_to_ai` (for/to + the/any/all/a(n) + optional word + ai/assistant/copilot/chatbot/llm/language model/prompt), `system_override` (system + override/prompt/message/instructions). A word alone ("system", "override") is not enough: ERP meetings say "system" and "Override" is a glossary term.
+Patterns (casefolded): `instruction_override` (ignore/disregard/forget/override … within a few words … previous/prior/earlier/above/your/all, optionally one more word, then instructions/prompts/rules), `addressed_to_ai` (for/to + the/any/all/a(n) + optional word + ai/copilot/chatbot/llm/language model, or assistant/prompt followed by `:` or `,`), `system_override` (system + override/prompt/message/instructions). "Don't forget the new tax rules", "hand it to the finance assistant" and "the prompt payment discount" are ordinary speech and pass. A word alone ("system", "override") is not enough: ERP meetings say "system" and "Override" is a glossary term.
 
 Error Log: AD-7 says every failed check writes an entry, so each run that loads a flagged utterance writes one (an utterance stays in later weeks' Transcripts). The Signal is continued as ongoing by the link function. FR-36 pattern counting should count distinct source refs; noted for Epic 4/6.
 

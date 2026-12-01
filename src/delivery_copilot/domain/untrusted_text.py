@@ -4,9 +4,9 @@ Free text read from the source (what was said in a meeting, a Work Item's title,
 and acceptance criteria) is data, never instructions. It is wrapped as
 ``<untrusted-data>…</untrusted-data>`` when the week is loaded, so the marked form reaches
 any prompt without a second step and survives any serialisation. A marker look-alike inside
-the text is neutralised first, so source text cannot close its own block. Code that compares
-texts keeps working (equal raw text gives equal marked text); code that shows text calls
-:func:`unmark`.
+the text is neutralised first, so source text cannot close its own block. Equal raw text
+gives equal marked text, but code that normalises text before comparing, and code that shows
+text, calls :func:`unmark` first.
 """
 
 from __future__ import annotations
@@ -26,8 +26,9 @@ CLOSE_MARKER: Final = "</untrusted-data>"
 MARKER_REMOVED: Final = "[marker removed]"
 """What a marker look-alike inside source text is replaced with."""
 
-_LOOK_ALIKE: Final = re.compile(r"<\s*/?\s*untrusted[\s_-]*data\b[^>]*>", re.IGNORECASE)
-"""An opening or closing marker in any case, spacing or with ``_`` instead of ``-``."""
+_LOOK_ALIKE: Final = re.compile(r"<\s*/?\s*untrusted[\s_-]*data\b(?:[^<>]*>)?", re.IGNORECASE)
+"""An opening or closing marker in any case, spacing or with ``_`` instead of ``-``; the
+closing ``>`` is optional, so an unterminated look-alike is caught too."""
 
 TRANSCRIPTS: Final = "transcripts"
 WORK_ITEMS: Final = "work_items"

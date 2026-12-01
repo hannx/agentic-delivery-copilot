@@ -176,7 +176,6 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
     try:
         snapshot = await source.load_week(program.program_id, week)
         check_id_collisions(snapshot)  # before any compute or run folder
-        _record_injections(snapshot, error_log=state, run_id=run_id, clock=clock)
         record = RunRecord.from_snapshot(
             run_id=run_id,
             snapshot=snapshot,
@@ -205,6 +204,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             )
             budget = AgentBudgetRecord.from_summary(agents)
             record = record.model_copy(update={"agent_budget": budget})
+        _record_injections(snapshot, error_log=state, run_id=run_id, clock=clock)
         inputs = ReportInputs(
             record=record,
             snapshot=snapshot,

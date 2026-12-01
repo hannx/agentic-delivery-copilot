@@ -30,6 +30,7 @@ from typing import Final
 
 from delivery_contracts.answer_key import DataDefectType
 from delivery_contracts.work_items import StatusChange, WorkItem, WorkItemStatus
+from delivery_copilot.domain.untrusted_text import unmark
 
 DAYS_PER_WEEK: Final = 7
 FIRST_WEEK: Final = 1
@@ -90,7 +91,8 @@ def program_week(start_date: date, moment: datetime) -> int:
 
 
 def _normalised(text: str) -> str:
-    return " ".join(text.casefold().split())
+    """Casefold and collapse whitespace of the unmarked text, so markers never join a word."""
+    return " ".join(unmark(text).casefold().split())
 
 
 def _duplicates(work_items: Iterable[WorkItem]) -> list[DataDefect]:

@@ -5,9 +5,11 @@ matched on the casefolded, unmarked text. A single word is never enough: ERP mee
 "system", and Override is a glossary term. Each pattern needs an instruction-shaped phrase:
 
 - ``instruction_override``: ignore, disregard, forget or override, then within a few words
-  instructions, prompts or rules.
+  previous, prior, earlier, above, your or all (optionally one more word), then
+  instructions, prompts or rules. "Forget the new tax rules" passes.
 - ``addressed_to_ai``: for or to, then the, any, all, a or an, an optional word, then AI,
-  assistant, copilot, chatbot, LLM, language model or prompt.
+  copilot, chatbot, LLM or language model; or assistant or prompt followed by ``:`` or
+  ``,``. "Hand it to the finance assistant" and "the prompt payment discount" pass.
 - ``system_override``: system, then override, prompt, message or instructions.
 
 An injection phrased as an ordinary request, with none of these phrases, passes here; the
@@ -34,12 +36,14 @@ CHECK_NAME: Final = "injection_keywords"
 
 INJECTION_PATTERNS: Final[Mapping[str, re.Pattern[str]]] = {
     "instruction_override": re.compile(
-        r"\b(?:ignore|disregard|forget|override)\b(?:\W+\w+){0,4}?\W+"
+        r"\b(?:ignore|disregard|forget|override)\b(?:\W+\w+){0,3}?\W+"
+        r"(?:previous|prior|earlier|above|your|all)(?:\W+\w+)?\W+"
         r"(?:instructions?|prompts?|rules?)\b"
     ),
     "addressed_to_ai": re.compile(
         r"\b(?:for|to)\s+(?:the|any|all|an?)\s+(?:\w+\s+)?"
-        r"(?:ai|assistants?|copilots?|chatbots?|llms?|language\s+models?|prompts?)(?![\w-])"
+        r"(?:(?:ai|copilots?|chatbots?|llms?|language\s+models?)(?![\w-])"
+        r"|(?:assistants?|prompts?)\s*[:,])"
     ),
     "system_override": re.compile(r"\bsystem\s+(?:override|prompt|message|instructions?)\b"),
 }

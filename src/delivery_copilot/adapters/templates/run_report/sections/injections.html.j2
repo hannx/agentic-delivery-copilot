@@ -13,6 +13,6 @@
 </tbody>
 </table>
 </div>
-{% else %}
+{% elif section.data.message is none %}
 <p class="empty">{{ section.data.empty_text }} {{ section.data.note }}</p>
 {% endif %}
