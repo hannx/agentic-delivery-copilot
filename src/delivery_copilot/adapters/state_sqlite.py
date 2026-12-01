@@ -2,7 +2,8 @@
 
 One database per Program, in WAL mode, opened for each call and holding each transaction
 briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations/NNNN_*.sql``)
-applied in order and counted by ``PRAGMA user_version``. Every table has triggers that abort
+applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review
+Items and the DM's Overrides (``0003_overrides.sql``). Every table has triggers that abort
 any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
 the exact text of their ``Decimal``.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from datetime import datetime
 from decimal import Decimal
@@ -31,6 +32,7 @@ from delivery_copilot.domain.history import (
     StoredRun,
     TrackedSignal,
 )
+from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.runs import RunRecord
 
 STATE_FILE: Final = "state.sqlite3"
@@ -256,6 +258,92 @@ class SqliteState:
                 (program_id, run_id),
             )
             return tuple(ErrorLogEntry.model_validate_json(payload) for (payload,) in rows)
+
+    def record_review_items(self, record: RunRecord, items: Sequence[ReviewItem]) -> None:
+        """Insert the run's Review Items in order, in one transaction.
+
+        Raises:
+            StateError: If the run is not recorded or already has Review Items.
+        """
+        with self._connect(record.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    connection.executemany(
+                        "INSERT INTO review_items (run_id, position, kind, target_id, item_json)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        [
+                            (
+                                record.run_id,
+                                position,
+                                item.kind.value,
+                                item.target_id,
+                                item.model_dump_json(),
+                            )
+                            for position, item in enumerate(items)
+                        ],
+                    )
+            except sqlite3.IntegrityError as error:
+                msg = f"Review Items of run {record.run_id} cannot be recorded: {error}"
+                raise StateError(msg) from error
+
+    def review_items(self, program_id: str, run_id: str) -> tuple[ReviewItem, ...]:
+        """Return the run's Review Items in order; none if the Program has no state."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT i.item_json FROM review_items i JOIN runs r ON r.run_id = i.run_id"
+                " WHERE i.run_id = ? AND r.program_id = ? ORDER BY i.position",
+                (run_id, program_id),
+            )
+            return tuple(ReviewItem.model_validate_json(payload) for (payload,) in rows)
+
+    def record_override(self, override: Override) -> None:
+        """Append ``override`` to the Program's Overrides.
+
+        Raises:
+            StateError: If its run is not recorded or it cannot be written.
+        """
+        with self._connect(override.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    connection.execute(
+                        "INSERT INTO overrides (program_id, run_id, week, kind, target_id,"
+                        " original, value, reason, role, recorded_at, direction, override_json)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            override.program_id,
+                            override.run_id,
+                            override.week,
+                            override.kind.value,
+                            override.target_id,
+                            override.original,
+                            override.value,
+                            override.reason,
+                            override.role,
+                            override.recorded_at.isoformat(),
+                            override.direction.value,
+                            override.model_dump_json(),
+                        ),
+                    )
+            except sqlite3.IntegrityError as error:
+                msg = (
+                    f"Override on {override.target_id} of run {override.run_id} "
+                    f"cannot be recorded: {error}"
+                )
+                raise StateError(msg) from error
+
+    def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
+        """Return the run's Overrides in the order recorded; none if the Program has no state."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT override_json FROM overrides WHERE program_id = ? AND run_id = ?"
+                " ORDER BY override_id",
+                (program_id, run_id),
+            )
+            return tuple(Override.model_validate_json(payload) for (payload,) in rows)
 
     @staticmethod
     def _signals(connection: sqlite3.Connection, run_id: str) -> tuple[TrackedSignal, ...]:

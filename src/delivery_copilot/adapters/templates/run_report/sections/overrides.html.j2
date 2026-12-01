@@ -1,0 +1,33 @@
+<!-- overrides:begin -->
+{% if section.data.rows %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Item</th><th>Copilot original &rarr; DM value</th><th>Reason</th><th>Direction</th><th>Recorded</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td><strong>{{ row.target_id }}</strong> ({{ row.kind }})<br><span class="basis">{{ row.label }}</span></td><td>{{ row.original }} → {{ row.value }}</td><td>{{ row.reason }}</td><td>{{ row.direction }}</td><td>{{ row.recorded }}, {{ row.role }}{% if row.carried_from is not none %}<br><span class="basis">Carried from final week {{ row.carried_from }}</span>{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}
+<p>{{ section.data.counts_text }}</p>
+{% if section.data.lapsed %}
+<h3>Lapsed Overrides</h3>
+<ul>
+{% for row in section.data.lapsed %}
+<li><strong>{{ row.target_id }}</strong> ({{ row.kind }}): {{ row.original }} → {{ row.value }} from final week {{ row.week }} ({{ row.reason }}) lapsed: {{ row.why }}.</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if section.data.targets %}
+<h3>Can be overridden</h3>
+<ul>
+{% for target in section.data.targets %}
+<li>{{ target.kind }} (<code>copilot override {{ target.command }}</code>): {{ target.ids }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<!-- overrides:end -->

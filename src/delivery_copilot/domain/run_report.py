@@ -36,6 +36,7 @@ from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost
 
 if TYPE_CHECKING:
+    from delivery_copilot.domain.overrides import RunReview
     from delivery_copilot.domain.run_signals import RunSignals
 
 SECTION_KEY_PATTERN: Final = r"^[a-z][a-z0-9_]*$"
@@ -87,6 +88,9 @@ class ReportInputs:
     run_signals: RunSignals | None = None
     """The run's merged Signals with their final IDs (Story 3.8); built from the other
     inputs when None (see ``run_signals_of``)."""
+    review: RunReview | None = None
+    """The run's Review Items and Overrides: own, carried from the previous final week and
+    lapsed (Story 5.1); the Overrides section shows the run's own items when None."""
 
 
 @dataclass(frozen=True)

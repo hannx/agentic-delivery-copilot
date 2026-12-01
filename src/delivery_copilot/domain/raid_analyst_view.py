@@ -257,8 +257,8 @@ def _rag_row(rag: GatedRag) -> AnalystItemRow:
     )
 
 
-def rag_status_rows(inputs: ReportInputs) -> tuple[AnalystItemRow, ...]:
-    """The RAG Statuses to show, gated by code on their data; empty for a code-only run."""
+def gated_rag_statuses(inputs: ReportInputs) -> tuple[GatedRag, ...]:
+    """The RAG Statuses of the run, gated by code on their data; empty for a code-only run."""
     part = None if inputs.agents is None else _risk_part(inputs.agents.parts)
     if part is None:
         return ()
@@ -268,7 +268,7 @@ def rag_status_rows(inputs: ReportInputs) -> tuple[AnalystItemRow, ...]:
     status = None
     if proposals is None:
         status = NO_OUTPUT_STATUS if completed else part.status_text
-    rows = gate_rag_statuses(
+    return gate_rag_statuses(
         proposals,
         missing_datasets={name for gap in inputs.snapshot.gaps for name in gap.datasets},
         not_computed={failure.key for failure in inputs.computed.failures},
@@ -276,7 +276,11 @@ def rag_status_rows(inputs: ReportInputs) -> tuple[AnalystItemRow, ...]:
         milestone_ids=tuple(m.milestone_id for m in _records(inputs, "milestones", Milestone)),
         analyst_missing=status,
     )
-    return tuple(_rag_row(rag) for rag in rows)
+
+
+def rag_status_rows(inputs: ReportInputs) -> tuple[AnalystItemRow, ...]:
+    """The RAG Statuses to show, gated by code on their data; empty for a code-only run."""
+    return tuple(_rag_row(rag) for rag in gated_rag_statuses(inputs))
 
 
 def analyst_view(inputs: ReportInputs) -> tuple[AnalystView | None, str | None]:

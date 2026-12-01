@@ -42,6 +42,14 @@ class RunStorePort(Protocol):
         """
         ...
 
+    def read_run_report(self, record: RunRecord) -> str:
+        """Return the run's Run Report page in review, to regenerate one section of it.
+
+        Raises:
+            RunNotInReviewError: If the run has no Run Report page in review.
+        """
+        ...
+
     def finalise_run(
         self,
         record: RunRecord,

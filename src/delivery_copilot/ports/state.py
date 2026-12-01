@@ -1,19 +1,20 @@
 """StatePort: the append-only memory of a Program's runs across weeks (FR-73, AD-4, AD-14).
 
 It only inserts and queries; nothing recorded is ever changed or deleted. It also holds the
-Program's Error Log (AD-17). A run's status is
+Program's Error Log (AD-17) and each run's Review Items and Overrides (FR-25). A run's status is
 ``final`` when a finalisation is recorded for it, else ``review``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Protocol
 
 from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
+from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.runs import RunRecord
 
 
@@ -72,4 +73,28 @@ class StatePort(ErrorLogPort, Protocol):
         Raises:
             StateError: If the run or its week is already final.
         """
+        ...
+
+    def record_review_items(self, record: RunRecord, items: Sequence[ReviewItem]) -> None:
+        """Insert the Review Items of a recorded run, in order, in one go.
+
+        Raises:
+            StateError: If the run is not recorded or already has Review Items.
+        """
+        ...
+
+    def review_items(self, program_id: str, run_id: str) -> tuple[ReviewItem, ...]:
+        """Return the Review Items of run ``run_id`` in order; none if it has none."""
+        ...
+
+    def record_override(self, override: Override) -> None:
+        """Append ``override`` to its run's Overrides.
+
+        Raises:
+            StateError: If its run is not recorded or it cannot be written.
+        """
+        ...
+
+    def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
+        """Return the Overrides of run ``run_id`` in the order recorded."""
         ...

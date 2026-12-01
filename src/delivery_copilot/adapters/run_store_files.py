@@ -104,6 +104,20 @@ class FileRunStore:
         path.write_text(html, encoding="utf-8")
         return path
 
+    def read_run_report(self, record: RunRecord) -> str:
+        """Return the run's Run Report page in review.
+
+        Raises:
+            ValueError: If a name is not simple or the folder would lie outside the root.
+            RunNotInReviewError: If ``review/run-report.html`` does not exist.
+        """
+        path = self._folder(record) / REVIEW_FOLDER / RUN_REPORT_FILE
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError as error:
+            msg = f"run {record.run_id} has no Run Report page in review"
+            raise RunNotInReviewError(msg) from error
+
     def finalise_run(
         self,
         record: RunRecord,
