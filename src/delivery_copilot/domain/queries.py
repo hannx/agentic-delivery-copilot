@@ -170,12 +170,12 @@ def hours_by_work_item(
     return WorkstreamHours(workstream_id=workstream_id, rows=tuple(rows))
 
 
-# --- Work Items blocked by a Dependency ---
+# --- Work Items linked to a Dependency ---
 
 
 @dataclass(frozen=True)
 class DependentWorkItem:
-    """A Work Item that waits on a Dependency, with its latest status."""
+    """A Work Item linked to a Dependency, with its latest status."""
 
     work_item_id: str
     status: WorkItemStatus
@@ -184,7 +184,7 @@ class DependentWorkItem:
 
 @dataclass(frozen=True)
 class DependencyWorkItems:
-    """A Dependency and the Work Items that wait on it, by Work Item ID."""
+    """A Dependency and the Work Items linked to it, by Work Item ID."""
 
     dependency_id: str
     status: DependencyStatus
@@ -227,9 +227,10 @@ def work_items_blocked_by_dependency(
     work_items: Iterable[WorkItem],
     dependency_id: str | None,
 ) -> tuple[DependencyWorkItems, ...]:
-    """Return the Work Items waiting on a Dependency, or on every Blocked one when no ID is given.
+    """Return the Work Items linked to a Dependency, or to every Blocked one when no ID is given.
 
-    A Work Item waits on a Dependency when the Dependency lists it or it lists the Dependency.
+    A Work Item is linked when the Dependency lists it or it lists the Dependency; it is
+    returned whatever its status (Done included).
 
     Raises:
         QueryError: If ``dependency_id`` is given and no such Dependency is in the data.

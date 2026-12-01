@@ -4,8 +4,9 @@ Each tool calls the :class:`QuerySession` bound to the current run with
 :func:`bind_query_session`, which registers every number of the result as a fact and returns
 it as JSON. The tools are static ``SdkMcpTool``s (the product toolbox is a fixed list), so the
 per-run session lives in a ``ContextVar``: the SDK runs in-process tool handlers in tasks
-started inside the call, which inherit the context. A handler never raises: no bound session,
-invalid arguments or a :class:`QueryError` come back as an error result with a fixed reason.
+started inside the call, which inherit the context. Every data problem (no bound session,
+invalid arguments, a :class:`QueryError`) comes back as an error result with a fixed reason; a
+``FactRegistryError`` is a programming error and propagates.
 """
 
 from __future__ import annotations
@@ -132,13 +133,13 @@ async def hours_tool(args: Any) -> dict[str, Any]:  # Any: untyped JSON
 
 @tool(
     DEPENDENCY,
-    "Work Items waiting on a Dependency (listed by it or listing it), with latest status and "
-    "critical-path flag; without a Dependency ID, every Blocked Dependency. Counts are fact IDs "
-    "with their value text.",
+    "Work Items linked to a Dependency (listed by it or listing it), each with its latest status "
+    "and critical-path flag, and the Dependency's status; without a Dependency ID, every Blocked "
+    "Dependency. Counts are fact IDs with their value text.",
     _schema(_DependencyArgs),
 )
 async def dependency_tool(args: Any) -> dict[str, Any]:  # Any: untyped JSON
-    """Answer the Work Items waiting on a Dependency in the bound week."""
+    """Answer the Work Items linked to a Dependency in the bound week."""
     return _answer(
         DEPENDENCY,
         _DependencyArgs,

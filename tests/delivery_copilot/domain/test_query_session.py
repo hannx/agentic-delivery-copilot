@@ -73,22 +73,23 @@ def _scenarios(counts: dict[str, int], unblocked: int = 0) -> list[UatScenario]:
     return scenarios
 
 
-def _skus(count: int) -> list[Sku]:
-    return [
-        Sku(
-            sku_id=f"SKU-{n:02d}",
-            table_id="MD-1",
-            description="A SKU",
-            cleansing_status=CleansingStatus.CLEANSED,
-        )
-        for n in range(count)
-    ]
+def _sku(sku_id: str) -> Sku:
+    return Sku(
+        sku_id=sku_id,
+        table_id="MD-1",
+        description="A SKU",
+        cleansing_status=CleansingStatus.CLEANSED,
+    )
+
+
+def _skus(count: int, *named: str) -> list[Sku]:
+    return [_sku(sku_id) for sku_id in named] + [_sku(f"SKU-{n:02d}") for n in range(count)]
 
 
 def test_the_ranking_registers_every_number_as_a_fact() -> None:
     session, registry = _session(
         uat_scenarios=_scenarios({"SKU-A": 5, "SKU-B": 3, "SKU-C": 1, "SKU-D": 1}, unblocked=2),
-        skus=_skus(40),
+        skus=_skus(36, "SKU-A", "SKU-B", "SKU-C", "SKU-D"),
     )
     result = session.rank_skus_by_blocked_uat_scenarios()
     assert [row.sku_id for row in result.rows] == ["SKU-A", "SKU-B", "SKU-C", "SKU-D"]
@@ -123,6 +124,27 @@ def test_the_ranking_registers_every_number_as_a_fact() -> None:
     share = _value(registry, first.cumulative_share)
     assert share.value == Decimal("0.5")
     assert share.unit is FactUnit.PERCENT
+    assert share.derived_from == (
+        "uat_blocked_scenarios.program",
+        "sku_blocked_scenarios.sku.sku_a",
+    )
+    assert _value(registry, result.rows[2].cumulative_share).derived_from == (
+        "uat_blocked_scenarios.program",
+        "sku_blocked_scenarios.sku.sku_a",
+        "sku_blocked_scenarios.sku.sku_b",
+        "sku_blocked_scenarios.sku.sku_c",
+    )
+    assert result.pareto_scenario_share is not None
+    assert _value(registry, result.pareto_scenario_share).derived_from == (
+        "uat_blocked_scenarios.program",
+        "sku_blocked_scenarios.sku.sku_a",
+        "sku_blocked_scenarios.sku.sku_b",
+    )
+    assert result.pareto_sku_share is not None
+    assert _value(registry, result.pareto_sku_share).derived_from == (
+        "pareto_sku_count.program",
+        "sku_count.program",
+    )
     assert _value(registry, result.sku_count).sources == (SourceReference(dataset="skus"),)
     assert len(registry) == 4 * 2 + 5
 
@@ -143,6 +165,62 @@ def test_with_no_skus_loaded_the_pareto_sku_share_is_not_defined() -> None:
     assert result.pareto_sku_share is None
     assert result.pareto_scenario_share is not None
     assert "pareto_sku_share.program" not in registry
+
+
+def test_a_pareto_sku_that_did_not_load_leaves_the_pareto_sku_share_undefined() -> None:
+    session, registry = _session(
+        uat_scenarios=_scenarios({"SKU-A": 4, "SKU-B": 1}), skus=_skus(0, "SKU-B")
+    )
+    result = session.rank_skus_by_blocked_uat_scenarios()
+    assert result.pareto_sku_ids == ("SKU-A",)
+    assert result.pareto_sku_share is None
+    assert "pareto_sku_share.program" not in registry
+
+
+@pytest.mark.parametrize(
+    ("datasets", "query"),
+    [
+        (
+            {"uat_scenarios": _scenarios({"--": 1}), "skus": _skus(1)},
+            lambda s: s.rank_skus_by_blocked_uat_scenarios(),
+        ),
+        ({"work_items": [], "workstreams": []}, lambda s: s.hours_by_work_item("--")),
+    ],
+)
+def test_an_id_with_no_letters_or_digits_is_a_query_error(
+    datasets: dict[str, list[Any]], query: Callable[[QuerySession], object]
+) -> None:
+    session, registry = _session(**datasets)
+    with pytest.raises(QueryError, match="ID -- has no letters or digits"):
+        query(session)
+    assert len(registry) == 0
+
+
+def test_two_facts_with_one_id_and_different_values_in_one_batch_add_nothing() -> None:
+    session, registry = _session()
+    source = SourceReference(dataset="skus")
+    first = Fact.model_validate(
+        {
+            "fact_id": "sku_count.program",
+            "value": Decimal(1),
+            "unit": FactUnit.COUNT,
+            "sources": (source,),
+        }
+    )
+    other = first.model_copy(update={"value": Decimal(2)})
+    before = Fact.model_validate(
+        {
+            "fact_id": "pareto_sku_count.program",
+            "value": Decimal(0),
+            "unit": FactUnit.COUNT,
+            "sources": (source,),
+        }
+    )
+    with pytest.raises(FactRegistryError, match=r"sku_count\.program"):
+        session._register([before, first, other])  # the batch rule itself
+    assert len(registry) == 0
+    session._register([first, first])
+    assert len(registry) == 1
 
 
 def test_nothing_blocked_registers_counts_but_no_share() -> None:
@@ -382,3 +460,31 @@ def test_dependencies_without_the_dataset_is_a_query_error(
     session, _ = _session(work_items=dependency_items)
     with pytest.raises(QueryError, match="dataset dependencies did not load"):
         session.work_items_blocked_by_dependency(None)
+
+
+@pytest.mark.parametrize(
+    ("datasets", "query"),
+    [
+        (
+            {"uat_scenarios": _scenarios({"SKU-1": 2, "sku_1": 1}), "skus": _skus(2)},
+            lambda s: s.rank_skus_by_blocked_uat_scenarios(),
+        ),
+        (
+            {
+                "dependencies": [
+                    _dependency("DEP-1", "Blocked", ()),
+                    _dependency("dep_1", "Blocked", ()),
+                ],
+                "work_items": [],
+            },
+            lambda s: s.work_items_blocked_by_dependency(None),
+        ),
+    ],
+)
+def test_sku_and_dependency_ids_that_give_one_fact_id_are_a_query_error(
+    datasets: dict[str, list[Any]], query: Callable[[QuerySession], object]
+) -> None:
+    session, registry = _session(**datasets)
+    with pytest.raises(QueryError, match="give the same fact ID"):
+        query(session)
+    assert len(registry) == 0

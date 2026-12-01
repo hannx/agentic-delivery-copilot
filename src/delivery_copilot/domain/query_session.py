@@ -91,7 +91,7 @@ class WorkstreamHoursResult(ContractModel):
 
 
 class DependentWorkItemRow(ContractModel):
-    """A Work Item waiting on a Dependency, with its latest status."""
+    """A Work Item linked to a Dependency, with its latest status."""
 
     work_item_id: str
     status: WorkItemStatus
@@ -99,7 +99,7 @@ class DependentWorkItemRow(ContractModel):
 
 
 class DependencyResult(ContractModel):
-    """A Dependency, the Work Items waiting on it and how many are on the critical path."""
+    """A Dependency, the Work Items linked to it and how many are on the critical path."""
 
     dependency_id: str
     status: DependencyStatus
@@ -116,9 +116,21 @@ class DependencyQueryResult(ContractModel):
     dependencies: tuple[DependencyResult, ...]
 
 
-def _fact(identifier: str, value: Decimal, unit: FactUnit, *sources: SourceReference) -> Fact:
+def _fact(
+    identifier: str,
+    value: Decimal,
+    unit: FactUnit,
+    *sources: SourceReference,
+    derived_from: tuple[str, ...] = (),
+) -> Fact:
     return Fact.model_validate(
-        {"fact_id": identifier, "value": value, "unit": unit, "sources": sources}
+        {
+            "fact_id": identifier,
+            "value": value,
+            "unit": unit,
+            "sources": sources,
+            "derived_from": derived_from,
+        }
     )
 
 
@@ -133,7 +145,11 @@ def _count(identifier: str, value: int, *sources: SourceReference) -> Fact:
 def _check_unique_slugs(kind: str, namespace: str, scope: str, ids: Iterable[str]) -> None:
     seen: dict[str, str] = {}
     for identifier in ids:
-        slug = fact_id(namespace, scope, identifier)
+        try:
+            slug = fact_id(namespace, scope, identifier)
+        except ValueError:
+            msg = f"{kind} ID {identifier} has no letters or digits to name a fact"
+            raise QueryError(msg) from None
         if slug in seen and seen[slug] != identifier:
             msg = f"{kind} {seen[slug]} and {identifier} give the same fact ID"
             raise QueryError(msg)
@@ -158,15 +174,23 @@ class QuerySession:
     def _register(self, facts: Sequence[Fact]) -> None:
         """Register ``facts``, reusing any already registered unchanged; all or nothing.
 
+        Each ID is added once; nothing is added unless every fact can be.
+
         Raises:
-            FactRegistryError: If a fact ID is registered with another value, unit or sources.
+            FactRegistryError: If a fact ID is registered, or given twice in ``facts``, with
+                another value, unit or sources.
         """
+        batch: dict[str, Fact] = {}
         for fact in facts:
-            if fact.fact_id in self._registry and self._registry.get(fact.fact_id) != fact:
+            known = batch.get(fact.fact_id)
+            if known is None and fact.fact_id in self._registry:
+                known = self._registry.get(fact.fact_id)
+            if known is not None and known != fact:
                 msg = f"fact {fact.fact_id} is already registered with another value or sources"
                 raise FactRegistryError(msg)
-        for fact in facts:
-            if fact.fact_id not in self._registry:
+            batch.setdefault(fact.fact_id, fact)
+        for identifier, fact in batch.items():
+            if identifier not in self._registry:
                 self._registry.add(fact)
 
     # --- SKUs ranked by blocked UAT scenarios ---
@@ -179,7 +203,8 @@ class QuerySession:
                 primary blocker, or two SKU IDs give one fact ID.
         """
         ranking = rank_skus_by_blocked_scenarios(self._records("uat_scenarios", UatScenario))
-        sku_total = len(self._records("skus", Sku))
+        sku_ids = {sku.sku_id for sku in self._records("skus", Sku)}
+        sku_total = len(sku_ids)
         _check_unique_slugs("SKUs", "sku_blocked_scenarios", SKU, (r.sku_id for r in ranking.rows))
         blocked = SourceReference(dataset="uat_scenarios", record_ids=ranking.blocked_scenario_ids)
         pareto_ids = tuple(sorted(s for r in ranking.rows if r.in_pareto for s in r.scenario_ids))
@@ -190,7 +215,7 @@ class QuerySession:
             _count(fact_id("sku_count", PROGRAM), sku_total, skus),
             _count(fact_id("pareto_sku_count", PROGRAM), len(ranking.pareto_sku_ids), pareto),
         )
-        rows = self._ranking_rows(ranking, blocked)
+        rows = self._ranking_rows(ranking, blocked, totals[0].fact_id)
         scenario_share = sku_share = None
         if ranking.pareto_scenario_share is not None:
             scenario_share = _fact(
@@ -198,11 +223,20 @@ class QuerySession:
                 ranking.pareto_scenario_share,
                 FactUnit.PERCENT,
                 blocked,
+                derived_from=(
+                    totals[0].fact_id,
+                    *(count.fact_id for row, count, _ in rows if row.in_pareto),
+                ),
             )
-            if sku_total:
+            if set(ranking.pareto_sku_ids) <= sku_ids:  # a Pareto SKU that did not load: undefined
                 share = Decimal(len(ranking.pareto_sku_ids)) / Decimal(sku_total)
                 sku_share = _fact(
-                    fact_id("pareto_sku_share", PROGRAM), share, FactUnit.PERCENT, pareto, skus
+                    fact_id("pareto_sku_share", PROGRAM),
+                    share,
+                    FactUnit.PERCENT,
+                    pareto,
+                    skus,
+                    derived_from=(totals[2].fact_id, totals[1].fact_id),
                 )
         shares = tuple(fact for fact in (sku_share, scenario_share) if fact is not None)
         self._register([*totals, *(fact for row in rows for fact in row[1:]), *shares])
@@ -226,25 +260,26 @@ class QuerySession:
 
     @staticmethod
     def _ranking_rows(
-        ranking: SkuRanking, blocked: SourceReference
+        ranking: SkuRanking, blocked: SourceReference, total_id: str
     ) -> list[tuple[SkuRankRow, Fact, Fact]]:
-        return [
-            (
-                row,
-                _count(
-                    fact_id("sku_blocked_scenarios", SKU, row.sku_id),
-                    row.blocked_scenarios,
-                    SourceReference(dataset="uat_scenarios", record_ids=row.scenario_ids),
-                ),
-                _fact(
-                    fact_id("sku_cumulative_share", SKU, row.sku_id),
-                    row.cumulative_share,
-                    FactUnit.PERCENT,
-                    blocked,
-                ),
+        rows: list[tuple[SkuRankRow, Fact, Fact]] = []
+        counts: list[str] = []
+        for row in ranking.rows:
+            count = _count(
+                fact_id("sku_blocked_scenarios", SKU, row.sku_id),
+                row.blocked_scenarios,
+                SourceReference(dataset="uat_scenarios", record_ids=row.scenario_ids),
             )
-            for row in ranking.rows
-        ]
+            counts.append(count.fact_id)
+            cumulative = _fact(
+                fact_id("sku_cumulative_share", SKU, row.sku_id),
+                row.cumulative_share,
+                FactUnit.PERCENT,
+                blocked,
+                derived_from=(total_id, *counts),
+            )
+            rows.append((row, count, cumulative))
+        return rows
 
     # --- hours by Work Item in a Workstream ---
 
@@ -256,6 +291,7 @@ class QuerySession:
                 Item IDs give one fact ID.
         """
         work_items = self._records("work_items", WorkItem)
+        _check_unique_slugs("Workstream", "workstream_logged_hours", WORKSTREAM, (workstream_id,))
         known = self._snapshot.datasets.get("workstreams")
         known_ids = (
             ()
@@ -314,10 +350,12 @@ class QuerySession:
             ),
         )
 
-    # --- Work Items blocked by a Dependency ---
+    # --- Work Items linked to a Dependency ---
 
     def work_items_blocked_by_dependency(self, dependency_id: str | None) -> DependencyQueryResult:
-        """List the Work Items waiting on a Dependency, or on every Blocked one if no ID is given.
+        """List the Work Items linked to a Dependency, or to every Blocked one if no ID is given.
+
+        Each Work Item comes with its latest status, whatever it is (Done included).
 
         Raises:
             QueryError: If Dependencies or Work Items did not load, the Dependency is unknown,
