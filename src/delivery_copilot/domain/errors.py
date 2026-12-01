@@ -82,3 +82,19 @@ class StaleComparisonError(CopilotError):
     A week was finalised after the run was made, so its Signal IDs and trends are out of date:
     start a new run of the week.
     """
+
+
+class MissingReasonError(CopilotError):
+    """An Override was given no reason, or a blank one; nothing is recorded (FR-25)."""
+
+
+class InvalidOverrideError(CopilotError):
+    """An Override command is malformed, e.g. a likelihood outside 1 to 5; nothing is recorded."""
+
+
+class UnknownOverrideTargetError(CopilotError):
+    """The Override's target is not one of the run's Review Items of that kind."""
+
+
+class RunReportRegenerationError(CopilotError):
+    """The review Run Report page has no Overrides section to update, so nothing is recorded."""

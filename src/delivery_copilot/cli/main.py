@@ -1,7 +1,8 @@
-"""The ``copilot`` command line (AD-13): ``copilot run``, ``copilot finalise``, ``copilot eval``.
+"""The ``copilot`` command line (AD-13): ``run``, ``finalise``, ``override``, ``eval``.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it
-was compared with; ``copilot finalise --run <run_id>`` makes a run final. The CLI parses
+was compared with; ``copilot finalise --run <run_id>`` makes a run final; ``copilot override
+<kind>`` records the DM's Override on a run in review (``cli/override.py``). The CLI parses
 arguments, configures logging and calls the composition root; it never builds adapters
 itself. Known failures end with one message on stderr and exit code 1.
 ``--disable-source <operation>`` (repeatable) turns a week operation off for this run, so
@@ -31,7 +32,13 @@ from delivery_copilot.bootstrap.eval_run import (
     system_clock,
     weekly_agent_parts,
 )
-from delivery_copilot.bootstrap.weekly_run import configure_logging, finalise_weekly, run_weekly
+from delivery_copilot.bootstrap.weekly_run import (
+    configure_logging,
+    finalise_weekly,
+    override_weekly,
+    run_weekly,
+)
+from delivery_copilot.cli.override import Overrider, build_override_app
 from delivery_copilot.domain.errors import CopilotError
 from evals.command import EvalCollaborators, EvalRequest, run_eval_command
 
@@ -91,12 +98,13 @@ def _comparison(started: StartedRun) -> str:
     return f"Compared with final week {previous.week} (run {previous.run_id})."
 
 
-def create_app(
+def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable for tests
     runner: Callable[..., StartedRun] = run_weekly,
     env: Mapping[str, str] | None = None,
     configure: LoggingSetup = configure_logging,
     finaliser: Callable[..., FinalisedRun] = finalise_weekly,
     evaluator: Callable[..., int] = evaluate,
+    overrider: Overrider = override_weekly,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
@@ -104,10 +112,12 @@ def create_app(
         runner: Starts the Weekly Run; replaced by a fake in tests.
         finaliser: Finalises a run; replaced by a fake in tests.
         evaluator: Runs an eval and returns its exit code; replaced by a fake in tests.
+        overrider: Records an Override on a run in review; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
     app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
+    app.add_typer(build_override_app(overrider, env, configure), name="override")
 
     @app.callback()
     def main() -> None:

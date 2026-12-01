@@ -28,6 +28,7 @@ from delivery_copilot.domain.history import (
     TrackedSignal,
     key_figures,
 )
+from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.runs import RunRecord
 
 CREATED = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -80,6 +81,18 @@ class _MemoryState:
     def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
         raise NotImplementedError  # pragma: no cover  # finalising never compares
 
+    def record_review_items(self, record: RunRecord, items: Sequence[ReviewItem]) -> None:
+        raise NotImplementedError  # pragma: no cover  # finalising records no item
+
+    def review_items(self, program_id: str, run_id: str) -> tuple[ReviewItem, ...]:
+        raise NotImplementedError  # pragma: no cover
+
+    def record_override(self, override: Override) -> None:
+        raise NotImplementedError  # pragma: no cover
+
+    def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
+        raise NotImplementedError  # pragma: no cover
+
     def record_finalisation(self, record: RunRecord, finalised_at: datetime) -> None:
         stored = self.runs[record.run_id]
         self.runs[record.run_id] = StoredRun(
@@ -108,6 +121,9 @@ class _FakeRunStore:
         raise NotImplementedError  # pragma: no cover
 
     def write_run_report(self, record: RunRecord, html: str) -> Path:
+        raise NotImplementedError  # pragma: no cover
+
+    def read_run_report(self, record: RunRecord) -> str:
         raise NotImplementedError  # pragma: no cover
 
     def finalise_run(

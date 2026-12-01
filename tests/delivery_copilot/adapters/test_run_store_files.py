@@ -244,3 +244,19 @@ def test_a_failed_write_leaves_no_temporary_folder_and_keeps_review(
     with pytest.raises(OSError, match="disk full"):
         _finalise(store, record)
     assert sorted(path.name for path in folder.iterdir()) == ["review", RUN_RECORD_FILE]
+
+
+def test_the_review_page_is_read_back_exactly(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    store.write_run_report(_record(), "<!DOCTYPE html>\n<p>café</p>\n")
+    assert store.read_run_report(_record()) == "<!DOCTYPE html>\n<p>café</p>\n"
+
+
+def test_a_run_without_a_review_page_has_none_to_read(tmp_path: Path) -> None:
+    store, record, _ = _in_review(tmp_path)
+    with pytest.raises(RunNotInReviewError, match="no Run Report page in review"):
+        FileRunStore(tmp_path / "elsewhere").read_run_report(record)
+    _finalise(store, record)
+    with pytest.raises(RunNotInReviewError):
+        store.read_run_report(record)

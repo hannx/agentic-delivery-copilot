@@ -54,6 +54,25 @@ Each completed run is recorded in an append-only SQLite database per Program, `r
 
 The next run compares itself with the **previous final week** (the latest final run of an earlier week) and `copilot run` prints which one, or "No previous final week: no trends yet." Its Run Report gains two sections: **Signal status**, where a Signal raised again keeps its ID and is `ongoing`, a new one is `new` and one no longer raised is `closed` (the week in a Signal ID is the week it was first detected); and **Trends**, which shows Margin vs Plan, forecast margin, burn and the EVM figures, then burn per Workstream, last final week and now, with the change.
 
+## Override what the copilot proposed
+
+```bash
+uv run copilot override rag-status --run <run_id> --target WS-FIN --status Red --reason "Cutover rehearsal slipped"
+uv run copilot override risk-score --run <run_id> --target <Risk ID> --likelihood 2 --impact 3
+uv run copilot override false-positive --run <run_id> --target <Signal ID>
+uv run copilot override cr-candidate --run <run_id> --target <CR Candidate ID> --decision accepted
+```
+
+While a run is in review, the DM can override four kinds of proposal, each by its ID: a RAG Status (Workstream or Milestone ID), a Risk Score (Risk ID; code computes the score as likelihood times impact), a Signal (dismissed as a false positive) and a CR Candidate (accepted or rejected). Every Override needs a reason: without `--reason` the command asks for one, and an empty answer records nothing. Each Override is stored, append-only, in the Program's state with the copilot's original, the DM's value, the reason, her role (Delivery Manager), the time and its direction (softening, hardening, unchanged or not comparable, worked out by code). The Run Report's **Overrides (DM review)** section at the top of `review/run-report.html` is updated at once: the original next to the DM's value with the reason, the count of directions, and the IDs that can be overridden. The other sections keep showing the copilot's proposals. A target that is not in the run is refused with the valid IDs; a final run, an unknown run and a page made before this feature are refused too, and nothing is recorded.
+
+Overrides carry forward: when the week is finalised, the next week's run shows them as "Carried from final week N", unless the evidence changed (the Signal gained an anchor, the Risk Score range changed, the copilot's RAG proposal changed, or the item is gone); then the page lists the Override as lapsed with the reason.
+
+To try this without an API key, run a week with canned (fake) analyst outputs, then follow the commands it prints (runs go to `runs/demo`):
+
+```bash
+uv run python scripts/demo_fake_run.py --week 5
+```
+
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
 ## Layout
@@ -67,4 +86,4 @@ Program configs live in `config/programs/<program_id>.toml` (Workstreams, source
 - `data/synthetic/` — generated delivery data
 - `evals/` — answer key, golden dataset, rubrics, eval runner
 - `tests/` — mirrors `src/` and `evals/`
-- `scripts/` — repository tooling (domain coverage gate)
+- `scripts/` — repository tooling (domain coverage gate, Langfuse smoke check, fake-analyst demo run)

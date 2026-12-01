@@ -13,7 +13,10 @@ time is recorded, a run folder in review is created with its run record, the Run
 page is built, rendered and written into ``review/`` (FR-17, NFR-4), and the run and its
 merged Signals are recorded in the Program's state (FR-73). Each suspected prompt injection
 in the week's source text writes one ``injection_suspected`` Error Log entry, from the same
-check that raises its Signal (FR-46, AD-7). Story 3.9 adds the verification gate.
+check that raises its Signal (FR-46, AD-7). The run's Review Items (what the DM can
+override) are built from the same inputs, the Overrides carried from the previous final
+week are shown on the page, and the items are recorded with the run (FR-25, Story 5.1).
+Story 3.9 adds the verification gate.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from delivery_copilot.application.agent_steps import (
     run_agent_steps,
 )
 from delivery_copilot.application.compute import discover_compute_steps
+from delivery_copilot.application.overrides import run_review
 from delivery_copilot.application.run_report import discover_sections
 from delivery_copilot.domain.agent_run import AgentRunSummary
 from delivery_copilot.domain.checks import error_log_entry
@@ -47,6 +51,7 @@ from delivery_copilot.domain.errors import (
 from delivery_copilot.domain.history import RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.injections import week_injections
+from delivery_copilot.domain.overrides import review_items
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
 from delivery_copilot.domain.run_signals import build_run_signals
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot, make_run_id
@@ -236,11 +241,21 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             error_log=state.error_log(program.program_id, run_id),
             run_signals=run_signals,
         )
+        items = review_items(inputs)
+        review = run_review(
+            state,
+            program_id=program.program_id,
+            run_id=run_id,
+            previous_run_id=None if previous is None else previous.run_id,
+            items=items,
+        )
+        inputs = replace(inputs, review=review)
         report = build_run_report(inputs, discover_sections() if sections is None else sections)
         html = renderer.render_run_report(report)  # before the folder: a failure leaves none
         run_folder = run_store.create_run(record)
         report_path = run_store.write_run_report(record, html)
         state.record_run(record, history, computed.registry)
+        state.record_review_items(record, items)
     finally:
         tracer.flush()
     logger.info(

@@ -52,6 +52,7 @@ from delivery_copilot.domain.history import (
     TrackedSignal,
 )
 from delivery_copilot.domain.id_collisions import IdCollisionError
+from delivery_copilot.domain.overrides import Override, ReviewItem, RunReview
 from delivery_copilot.domain.report_section_injections import InjectionRow
 from delivery_copilot.domain.run_report import ReportInputs, RunReport, SectionData, SectionSpec
 from delivery_copilot.domain.runs import (
@@ -118,6 +119,9 @@ class _FakeRunStore:
         self.reports.append((record, html))
         return Path("runs") / record.program_id / record.run_id / "review" / "run-report.html"
 
+    def read_run_report(self, record: RunRecord) -> str:
+        raise NotImplementedError  # pragma: no cover  # a Weekly Run writes its page only
+
     def finalise_run(
         self,
         record: RunRecord,
@@ -174,6 +178,8 @@ class _MemoryState:
     asked: list[tuple[str, int]] = field(default_factory=list)
     recorded: list[tuple[RunRecord, RunHistory, tuple[str, ...]]] = field(default_factory=list)
     errors: list[ErrorLogEntry] = field(default_factory=list)
+    items: list[tuple[str, tuple[ReviewItem, ...]]] = field(default_factory=list)
+    chain_asked: list[str] = field(default_factory=list)
 
     def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
         self.asked.append((program_id, week))
@@ -189,7 +195,20 @@ class _MemoryState:
         self.recorded.append((record, history, tuple(fact.fact_id for fact in facts)))
 
     def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
-        raise NotImplementedError  # pragma: no cover  # a Weekly Run never reads a stored run
+        self.chain_asked.append(run_id)
+        return None  # the previous final week's own record is not kept here
+
+    def record_review_items(self, record: RunRecord, items: Sequence[ReviewItem]) -> None:
+        self.items.append((record.run_id, tuple(items)))
+
+    def review_items(self, program_id: str, run_id: str) -> tuple[ReviewItem, ...]:
+        raise NotImplementedError  # pragma: no cover  # the chain stops at an unknown run
+
+    def record_override(self, override: Override) -> None:
+        raise NotImplementedError  # pragma: no cover  # a Weekly Run records no Override
+
+    def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
+        return ()
 
     def final_run_of_week(self, program_id: str, week: int) -> str | None:
         raise NotImplementedError  # pragma: no cover
@@ -573,11 +592,43 @@ def test_the_report_inputs_carry_the_history(config: ProgramConfig) -> None:
     assert [history.previous for history in seen] == [previous]
 
 
+def test_the_runs_review_items_are_recorded_after_the_run_and_shown_to_sections(
+    config: ProgramConfig,
+) -> None:
+    step = ComputeStep(key="budget", order=1, datasets=(), facts=_program_budget, signals=_defects)
+    reviews: list[RunReview | None] = []
+
+    def remember(inputs: ReportInputs) -> SectionData:
+        reviews.append(inputs.review)
+        return {}
+
+    previous = PreviousWeek(run_id="02-20261120T090507Z", week=2, signals=(), figures=())
+    harness = _Harness(
+        config,
+        state=_MemoryState(previous=previous),
+        compute_steps=(step,),
+        sections=(SectionSpec("seen", "Seen", 1, (), remember),),
+    )
+    started = harness.start()
+    [(run_id, items)] = harness.state.items
+    assert run_id == started.record.run_id
+    assert [(item.kind.value, item.target_id) for item in items] == [
+        ("signal", "SIG-003-001"),
+        ("signal", "SIG-003-002"),
+    ]
+    [review] = reviews
+    assert review is not None
+    assert review.items == items
+    assert (review.overrides, review.carried, review.lapsed) == ((), (), ())
+    assert harness.state.chain_asked == ["02-20261120T090507Z"]
+
+
 def test_nothing_is_recorded_when_the_run_folder_exists(config: ProgramConfig) -> None:
     harness = _Harness(config, store=_FakeRunStore(exists=True))
     with pytest.raises(RunFolderExistsError):
         harness.start()
     assert harness.state.recorded == []
+    assert harness.state.items == []
 
 
 # --- agent steps under the spend cap (Story 3.2) ---

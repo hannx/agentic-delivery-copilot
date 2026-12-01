@@ -27,12 +27,14 @@ from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.application.finance_analyst import finance_analyst_step
+from delivery_copilot.application.overrides import RecordedOverride, handle_override
 from delivery_copilot.application.risk_analyst import risk_analyst_step
 from delivery_copilot.application.scope_analyst import scope_analyst_step
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer, install_log_redaction
 from delivery_copilot.domain.errors import StateError, UnknownProgramError, UnknownRunError
+from delivery_copilot.domain.override_commands import OverrideCommand
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.source import SourcePort
 from delivery_copilot.ports.trace import TracePort
@@ -195,6 +197,14 @@ def _program_of_run(state: SqliteState, run_id: str) -> str:
     return programs[0]
 
 
+def _program(state: SqliteState, run_id: str, program_id: str | None) -> str:
+    """The Program given, checked to be a Program ID, or the one whose state records the run."""
+    if program_id is not None and not _SIMPLE_NAME.fullmatch(program_id):
+        msg = f"Program {program_id!r} is not a valid Program ID"
+        raise UnknownProgramError(msg)
+    return program_id if program_id is not None else _program_of_run(state, run_id)
+
+
 def finalise_weekly(
     *,
     run_id: str,
@@ -214,14 +224,42 @@ def finalise_weekly(
         RunFolderExistsError: If the run already has a ``final/`` folder.
     """
     state = SqliteState(runs_dir)
-    if program_id is not None and not _SIMPLE_NAME.fullmatch(program_id):
-        msg = f"Program {program_id!r} is not a valid Program ID"
-        raise UnknownProgramError(msg)
-    program = program_id if program_id is not None else _program_of_run(state, run_id)
+    program = _program(state, run_id, program_id)
     return finalise_run(
         program_id=program,
         run_id=run_id,
         state=state,
         run_store=FileRunStore(runs_dir),
+        clock=clock or SystemClock(),
+    )
+
+
+def override_weekly(
+    *,
+    command: OverrideCommand,
+    program_id: str | None = None,
+    runs_dir: Path = DEFAULT_RUNS_DIR,
+    clock: Clock | None = None,
+) -> RecordedOverride:
+    """Record the Override ``command`` on its run in review and update its Run Report page.
+
+    Without ``program_id`` the run's Program is found from the state.
+
+    Raises:
+        UnknownProgramError: If ``program_id`` is not a valid Program ID.
+        UnknownRunError: If the run is not recorded (for the Program, or for any Program).
+        StateError: If several Programs record the run, or the state cannot be used.
+        RunAlreadyFinalError: If the run is already final.
+        UnknownOverrideTargetError: If the target is not one of the run's Review Items.
+        RunNotInReviewError: If the run has no Run Report page in review.
+        RunReportRegenerationError: If the page has no Overrides section to update.
+    """
+    state = SqliteState(runs_dir)
+    return handle_override(
+        command,
+        program_id=_program(state, command.run_id, program_id),
+        state=state,
+        run_store=FileRunStore(runs_dir),
+        renderer=HtmlRunReportRenderer(),
         clock=clock or SystemClock(),
     )
