@@ -12,10 +12,11 @@ from typing import Annotated, Final, Literal
 
 from pydantic import AwareDatetime, Field
 
-from delivery_contracts.base import ContractModel, Text, Week
+from delivery_contracts.base import ContractModel, NonNegativeMoney, PositiveMoney, Text, Week
 from delivery_contracts.boundary import ValidationResult
 from delivery_contracts.program_config import ProgramConfig, SimpleName, SourceConfig
 from delivery_contracts.source import SourceOperation
+from delivery_copilot.domain.agent_run import AgentRunSummary
 
 RUN_TIMESTAMP_FORMAT: Final = "%Y%m%dT%H%M%SZ"
 """UTC timestamp part of a run ID, to the second."""
@@ -97,6 +98,40 @@ class WeekSnapshot:
         return sum(result.quarantined_count for result in self.datasets.values())
 
 
+Count = Annotated[int, Field(ge=0)]
+
+
+class AgentBudgetRecord(ContractModel):
+    """The spend cap of a run's agent calls and what they used, from trace data (FR-54).
+
+    ``cost_usd`` is None when a call reported no cost, so the sum would be too low.
+    """
+
+    max_budget_usd: PositiveMoney
+    cost_usd: NonNegativeMoney | None
+    calls: Count
+    calls_without_cost: Count
+    input_tokens: Count
+    output_tokens: Count
+    total_tokens: Count
+    incomplete_parts: tuple[Text, ...] = ()
+
+    @classmethod
+    def from_summary(cls, summary: AgentRunSummary) -> AgentBudgetRecord:
+        """Return the budget record of the agent steps in ``summary``."""
+        cost = summary.cost
+        return cls(
+            max_budget_usd=summary.max_budget_usd,
+            cost_usd=None if cost.calls_without_cost else cost.cost_usd,
+            calls=cost.calls,
+            calls_without_cost=cost.calls_without_cost,
+            input_tokens=cost.usage.input_tokens,
+            output_tokens=cost.usage.output_tokens,
+            total_tokens=cost.usage.total_tokens,
+            incomplete_parts=tuple(part.part for part in summary.incomplete_parts),
+        )
+
+
 class RunRecord(ContractModel):
     """What a run is: identity, request, status and what was loaded (``run.json``)."""
 
@@ -113,6 +148,8 @@ class RunRecord(ContractModel):
     """The effective source config of the run, with any operations turned off for it."""
     config_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     """SHA-256 of the effective Program config's canonical JSON."""
+    agent_budget: AgentBudgetRecord | None = None
+    """Spend cap, cost and tokens of the run's agent steps; None when it ran none."""
 
     @classmethod
     def from_snapshot(  # every part of the record is a keyword

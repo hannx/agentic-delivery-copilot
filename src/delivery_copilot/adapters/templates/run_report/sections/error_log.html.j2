@@ -1,0 +1,14 @@
+{% if section.data.rows %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Error type</th><th>Found by</th><th>Caught by</th><th>Source refs</th><th>Detail</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td>{{ row.error_type }}</td><td>{{ row.found_by }}</td><td>{{ row.caught_by }}</td><td>{{ row.source_refs }}</td><td>{{ row.detail }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}

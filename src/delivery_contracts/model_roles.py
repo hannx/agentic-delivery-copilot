@@ -16,6 +16,10 @@ MODEL_PATTERN = r"^claude-[a-z0-9.-]+$"
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 """Effort levels accepted by the Claude Agent SDK (its ``EffortLevel``)."""
 
+DEFAULT_MAX_TURNS = 12
+"""Tool calls one agent call may make before the guard stops it (AD-7 backstop)."""
+MAX_TURNS_LIMIT = 50
+
 ToolName = Annotated[str, Field(pattern=NAME_PATTERN)]
 SkillName = Annotated[str, Field(pattern=NAME_PATTERN)]
 
@@ -33,7 +37,7 @@ class AgentRole(StrEnum):
 
 
 class ModelRoleSettings(BaseModel):
-    """How one role calls the model: model, effort, in-process tools and product Skills.
+    """How one role calls the model: model, effort, tools, Skills and turn limit.
 
     Tool and Skill names are bare; the LLM adapter qualifies them.
     """
@@ -44,6 +48,8 @@ class ModelRoleSettings(BaseModel):
     effort: Effort
     allowed_tools: tuple[ToolName, ...] = ()
     skills: tuple[SkillName, ...] = ()
+    max_turns: Annotated[int, Field(strict=True, ge=1, le=MAX_TURNS_LIMIT)] = DEFAULT_MAX_TURNS
+    """Turn limit of one call: the SDK's ``max_turns`` and the hook's tool-call backstop."""
 
 
 class ModelRoles(BaseModel):

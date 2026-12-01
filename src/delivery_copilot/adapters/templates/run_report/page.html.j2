@@ -47,7 +47,8 @@ footer { color: var(--muted); font-size: 13px; }
 <dt>Created</dt><dd>{{ report.created_at }}</dd>
 <dt>Request</dt><dd>{% if report.request is not none %}{{ report.request }}{% else %}<span class="empty">No request</span>{% endif %}</dd>
 <dt>Run cost</dt><dd>{{ report.run_cost }}</dd>
-</dl>
+{% if report.budget_line is not none %}<dt>Spend cap</dt><dd>{{ report.budget_line }}</dd>
+{% endif %}</dl>
 </header>
 
 <section id="data-gaps">
@@ -68,6 +69,15 @@ footer { color: var(--muted); font-size: 13px; }
 <p>{{ report.no_gaps_text }}</p>
 {% endif %}
 </section>
+
+{% if report.agent_notices %}
+<section id="agent-notices">
+<h2>{{ report.agent_notices_title }}</h2>
+{% for notice in report.agent_notices %}
+<div class="notice"><strong>{{ notice.part }}</strong> ({{ notice.role }}): {{ notice.status }}</div>
+{% endfor %}
+</section>
+{% endif %}
 
 {% for section, body in sections %}
 <section id="section-{{ section.key }}"{% if section.incomplete %} class="incomplete"{% endif %}>

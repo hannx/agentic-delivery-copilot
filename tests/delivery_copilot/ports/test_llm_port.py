@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 from pydantic import BaseModel
 
 from delivery_contracts.model_roles import AgentRole
-from delivery_copilot.ports.llm import LLMRequest
+from delivery_copilot.ports.llm import (
+    LLMBudgetExceededError,
+    LLMCallError,
+    LLMRequest,
+    LLMTimeoutError,
+    LLMTurnLimitError,
+)
 
 
 class Answer(BaseModel):
@@ -78,3 +86,18 @@ def test_request_is_immutable() -> None:
     request = _request()
     with pytest.raises(AttributeError):
         request.user_prompt = "changed"  # type: ignore[misc]  # proving frozen at runtime
+
+
+# --- spend cap per call and stop errors (Story 3.2) ---
+
+
+def test_max_budget_is_none_by_default_and_not_part_of_the_replay_key() -> None:
+    assert _request().max_budget_usd is None
+    capped = _request(max_budget_usd=Decimal("0.4"))
+    assert capped.max_budget_usd == Decimal("0.4")
+    assert capped.input_key() == _request().input_key()
+
+
+def test_stop_errors_are_call_errors() -> None:
+    for error in (LLMBudgetExceededError, LLMTurnLimitError, LLMTimeoutError):
+        assert issubclass(error, LLMCallError)

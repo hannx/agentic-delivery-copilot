@@ -7,6 +7,7 @@ environment mapping (default ``os.environ``, AD-11).
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -25,6 +26,7 @@ from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
+from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer, install_log_redaction
 from delivery_copilot.domain.errors import StateError, UnknownProgramError, UnknownRunError
 from delivery_copilot.ports.clock import Clock
@@ -36,6 +38,8 @@ DEFAULT_CONFIG_DIR: Final = REPO_ROOT / "config" / "programs"
 """Where ``<program_id>.toml`` Program configs live."""
 DEFAULT_RUNS_DIR: Final = REPO_ROOT / "runs"
 """Root of the run folders ``runs/<program>/<run_id>/``."""
+RECORDINGS_FOLDER: Final = "recordings"
+"""Folder under the runs root where recorded agent calls are kept (record and replay)."""
 LOG_FORMAT: Final = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 _SIMPLE_NAME: Final = re.compile(SIMPLE_NAME_PATTERN)
 
@@ -104,11 +108,13 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     clock: Clock | None = None,
     tracer_factory: TracerFactory | None = None,
     disabled_operations: Sequence[SourceOperation] = (),
+    llm_mode: LLMMode = "live",
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
 
     ``disabled_operations`` are turned off for this run on top of the configured ones; the
-    run record holds the effective source config and its fingerprint.
+    run record holds the effective source config and its fingerprint. Agent steps, once
+    there are any, call the model through a port guarded by the run's hooks (``llm_mode``).
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -127,6 +133,17 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     def default_tracer(run_id: str) -> TracePort:
         return build_tracer(run_id, env)
 
+    state = SqliteState(runs_dir)
+    run_clock = clock or SystemClock()
+    llm_factory = functools.partial(
+        build_guarded_llm,
+        config=config,
+        state=state,
+        clock=run_clock,
+        mode=llm_mode,
+        recordings_dir=runs_dir / RECORDINGS_FOLDER,
+    )
+
     async def start() -> StartedRun:
         return await start_weekly_run(
             config=config,
@@ -134,10 +151,11 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             request=request,
             source=source,
             run_store=FileRunStore(runs_dir),
-            state=SqliteState(runs_dir),
-            clock=clock or SystemClock(),
+            state=state,
+            clock=run_clock,
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
+            llm_factory=llm_factory,
         )
 
     return anyio.run(start)

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
 from delivery_contracts.facts import Fact, FactUnit, SourceReference
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Signal, WorkItemCitation
@@ -30,7 +31,8 @@ from delivery_copilot.ports.state import StatePort
 
 CREATED = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 FINALISED = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
-TABLES = ("finalisations", "run_facts", "run_signals", "runs")
+TABLES = ("error_log", "finalisations", "run_facts", "run_signals", "runs")
+RECORDED = datetime(2026, 11, 27, 9, 6, tzinfo=UTC)
 
 
 def _record(week: int = 3, stamp: str = "20261127T090507Z", program: str = "PRG-ERP") -> RunRecord:
@@ -87,6 +89,23 @@ def _history(previous: PreviousWeek | None = None) -> RunHistory:
     )
 
 
+def _entry(
+    run_id: str = "03-20261127T090507Z",
+    error_type: ErrorType = ErrorType.TOOL_NOT_ALLOWED,
+    program: str = "PRG-ERP",
+) -> ErrorLogEntry:
+    return ErrorLogEntry(
+        program_id=program,
+        run_id=run_id,
+        error_type=error_type,
+        source_refs=("INT-402",),
+        found_by="tool_allow_list",
+        caught_by=CaughtBy.CHECK,
+        detail="risk_analyst called Bash, which is not on its allow-list",
+        recorded_at=RECORDED,
+    )
+
+
 def _state(tmp_path: Path) -> SqliteState:
     return SqliteState(tmp_path / "runs")
 
@@ -117,7 +136,7 @@ def test_the_database_is_one_per_program_in_wal_mode_with_its_migrations(tmp_pat
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-        assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (2,)
         names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         assert tuple(sorted(name for (name,) in names)) == TABLES
 
@@ -126,7 +145,7 @@ def test_reopening_applies_no_migration_twice(tmp_path: Path) -> None:
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     _state(tmp_path).record_run(_record(stamp="20261127T100000Z"), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (2,)
 
 
 def _filled(tmp_path: Path) -> None:
@@ -134,6 +153,7 @@ def _filled(tmp_path: Path) -> None:
     record = _record()
     state.record_run(record, _history(), FACTS)
     state.record_finalisation(record, FINALISED)
+    state.record_error(_entry())
 
 
 @pytest.mark.parametrize("table", TABLES)
@@ -308,4 +328,58 @@ def test_a_migration_applied_by_another_process_meanwhile_is_skipped(
     assert stored is not None
     assert len(reads) == 2
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+
+
+# --- Error Log (Story 3.2) ---
+
+
+def test_error_log_entries_round_trip_in_order_before_the_run_is_recorded(
+    tmp_path: Path,
+) -> None:
+    state = _state(tmp_path)
+    first = _entry()
+    second = _entry(error_type=ErrorType.BUDGET_EXHAUSTED)
+    state.record_error(first)
+    state.record_error(second)
+    assert state.error_log("PRG-ERP", first.run_id) == (first, second)
+
+
+def test_error_log_is_filtered_by_run_and_program(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    mine = _entry()
+    state.record_error(mine)
+    state.record_error(_entry(run_id="02-20261120T090507Z"))
+    state.record_error(_entry(program="PRG-OTHER"))
+    assert state.error_log("PRG-ERP", mine.run_id) == (mine,)
+    assert state.error_log("PRG-OTHER", mine.run_id) == (_entry(program="PRG-OTHER"),)
+
+
+def test_error_log_of_a_program_without_state_is_empty_and_creates_nothing(
+    tmp_path: Path,
+) -> None:
+    assert _state(tmp_path).error_log("PRG-ERP", "03-20261127T090507Z") == ()
+    assert not (tmp_path / "runs").exists()
+
+
+def test_the_same_entry_can_be_logged_twice(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    state.record_error(_entry())
+    state.record_error(_entry())
+    assert len(state.error_log("PRG-ERP", _entry().run_id)) == 2
+
+
+def test_a_story_2_9_database_gains_the_error_log_and_keeps_its_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first_only = tmp_path / "migrations"
+    first_only.mkdir()
+    initial = state_sqlite.MIGRATIONS_DIR / "0001_initial.sql"
+    (first_only / initial.name).write_text(initial.read_text())
+    monkeypatch.setattr(state_sqlite, "MIGRATIONS_DIR", first_only)
+    _state(tmp_path).record_run(_record(), _history(), FACTS)
+    monkeypatch.undo()
+    state = _state(tmp_path)
+    state.record_error(_entry())
+    assert state.error_log("PRG-ERP", _entry().run_id) == (_entry(),)
+    assert state.stored_run("PRG-ERP", _record().run_id) is not None

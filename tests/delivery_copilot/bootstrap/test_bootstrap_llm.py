@@ -3,27 +3,43 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from collections.abc import Awaitable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
+from claude_agent_sdk import (
+    HookMatcher,
+    McpSdkServerConfig,
+    SdkMcpTool,
+    create_sdk_mcp_server,
+    tool,
+)
+from claude_agent_sdk.types import HookEvent
 from pydantic import BaseModel
 
+from delivery_contracts.error_log import ErrorType
 from delivery_contracts.model_roles import (
     DEFAULT_MODEL_ROLES,
     AgentRole,
     ModelRoles,
     ModelRoleSettings,
 )
+from delivery_contracts.program_config import ProgramConfig
 from delivery_copilot.adapters import llm_claude_sdk
+from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.adapters.llm_recording import RecordingLLM, ReplayLLM
+from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
-from delivery_copilot.bootstrap.llm import LLMMode, build_llm_port
+from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
+from delivery_copilot.application.agent_steps import AgentRunContext
+from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm, build_llm_port
 from delivery_copilot.domain.redaction import Redactor
+from delivery_copilot.domain.tracing import TraceKind
 from delivery_copilot.ports.llm import LLMRequest, ReplayMissError
 
 
@@ -131,3 +147,103 @@ def _run_tool(awaitable: Awaitable[dict[str, Any]]) -> dict[str, Any]:
         return await awaitable
 
     return asyncio.run(wait())
+
+
+# --- guarded LLMPort per run (Story 3.2) ---
+
+
+def test_the_default_toolbox_is_the_product_tools(tmp_path: Path) -> None:
+    assert inspect.signature(build_llm_port).parameters["tools"].default is PRODUCT_TOOLS
+
+
+def test_hooks_and_timeout_reach_the_sdk_adapter(tmp_path: Path) -> None:
+    seen: list[AgentRole] = []
+
+    def hooks(role: AgentRole) -> dict[HookEvent, list[HookMatcher]]:
+        seen.append(role)
+        return {}
+
+    port = build_llm_port("live", tmp_path, hooks=hooks, call_timeout_seconds=30)
+    assert isinstance(port, ClaudeSdkLLM)
+    assert port.call_timeout_seconds == 30
+    port.build_options(REQUEST)
+    assert seen == [AgentRole.RISK_ANALYST]
+
+
+@pytest.fixture
+def config(repo_root: Path) -> ProgramConfig:
+    return load_program_config(repo_root / "config" / "programs", "PRG-ERP")
+
+
+class _Clock:
+    def now(self) -> datetime:
+        return datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+
+
+def _context(tmp_path: Path, tracer: RunTracer) -> AgentRunContext:
+    run_id = "03-20261201T090000Z"
+    return AgentRunContext(
+        program_id="PRG-ERP",
+        run_id=run_id,
+        run_folder=tmp_path / "runs" / "PRG-ERP" / run_id,
+        tracer=tracer,
+    )
+
+
+def test_the_guarded_port_denies_a_tool_off_the_list_into_the_runs_error_log(
+    tmp_path: Path, config: ProgramConfig
+) -> None:
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools())
+    state = SqliteState(tmp_path / "runs")
+    context = _context(tmp_path, tracer)
+    port = build_guarded_llm(
+        context,
+        config=config,
+        state=state,
+        clock=_Clock(),
+        mode="live",
+        recordings_dir=tmp_path / "recordings",
+    )
+    assert isinstance(port, ClaudeSdkLLM)
+    assert port.call_timeout_seconds == config.run_budget.call_timeout_seconds
+    options = port.build_options(REQUEST)
+    assert options.max_turns == config.model_roles.settings(AgentRole.RISK_ANALYST).max_turns
+    assert options.hooks is not None
+    [matcher] = options.hooks["PreToolUse"]
+    [callback] = matcher.hooks
+    hook_input: Any = {
+        "session_id": "s1",
+        "transcript_path": "",
+        "cwd": "",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "ls"},
+        "tool_use_id": "tu-1",
+    }
+
+    async def decide() -> dict[str, Any]:
+        return dict(await callback(hook_input, "tu-1", {"signal": None}))
+
+    output = asyncio.run(decide())
+    assert output["hookSpecificOutput"]["permissionDecision"] == "deny"
+    [entry] = state.error_log("PRG-ERP", context.run_id)
+    assert entry.error_type is ErrorType.TOOL_NOT_ALLOWED
+    assert [event.kind for event in sink.events] == [TraceKind.HOOK_DECISION]
+
+
+def test_the_guarded_port_in_record_mode_wraps_the_guarded_adapter(
+    tmp_path: Path, config: ProgramConfig
+) -> None:
+    tracer = RunTracer(InMemoryTraceSink(), Redactor.from_name_pools())
+    port = build_guarded_llm(
+        _context(tmp_path, tracer),
+        config=config,
+        state=SqliteState(tmp_path / "runs"),
+        clock=_Clock(),
+        mode="record",
+        recordings_dir=tmp_path / "recordings",
+    )
+    assert isinstance(port, RecordingLLM)
+    assert isinstance(port.inner, ClaudeSdkLLM)
+    assert port.inner.build_options(REQUEST).hooks is not None

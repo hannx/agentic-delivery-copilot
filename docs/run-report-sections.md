@@ -34,6 +34,8 @@ A story that needs a new input adds a field **with a default** to `ReportInputs`
 
 `ReportInputs.history` (Story 2.9) holds the previous final week, if any, and this run's Signals with their status (`new`, `ongoing`, `closed`); the Signals in `ReportInputs.computed` already carry their continued IDs.
 
+`ReportInputs.agents` (Story 3.2) holds the run's agent steps, the spend cap and the cost from trace data; it is None for a code-only run. The page shows the spend cap line in the header and an "Incomplete agent work" notice after the data-gap notice for every step that did not complete. `ReportInputs.error_log` holds the Error Log entries written during the run.
+
 `ReportInputs.computed` already holds the run's Fact Registry, its code Signals and any compute step that was skipped or failed (Story 2.4). A section never computes a figure itself: it shows facts through `resolve_fact` (the only place values are rounded) and links each to its sources. To add facts or a Signal check, see [Adding facts and a Signal check](adding-facts-and-signal-checks.md).
 
 ## Reserved order numbers
@@ -51,6 +53,7 @@ A story that needs a new input adds a field **with a default** to `ReportInputs`
 | 800 | Unowned problems (Phase 2: not collected yet) | 2.2 |
 | 810 | Client-caused delays (Phase 2: not collected yet) | 2.2 |
 | 900 | Loaded data | 2.2 |
+| 950 | Error Log (this run's failed checks) | 3.2 |
 
 Sections with equal order numbers are placed by key.
 

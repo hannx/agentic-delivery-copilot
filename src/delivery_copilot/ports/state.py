@@ -1,6 +1,7 @@
 """StatePort: the append-only memory of a Program's runs across weeks (FR-73, AD-4, AD-14).
 
-It only inserts and queries; nothing recorded is ever changed or deleted. A run's status is
+It only inserts and queries; nothing recorded is ever changed or deleted. It also holds the
+Program's Error Log (AD-17). A run's status is
 ``final`` when a finalisation is recorded for it, else ``review``.
 """
 
@@ -10,12 +11,32 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol
 
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
 from delivery_copilot.domain.runs import RunRecord
 
 
-class StatePort(Protocol):
+class ErrorLogPort(Protocol):
+    """Appends Error Log entries and lists a run's entries (AD-17).
+
+    Entries are written while a run is still going, before the run itself is recorded.
+    """
+
+    def record_error(self, entry: ErrorLogEntry) -> None:
+        """Append ``entry`` to its Program's Error Log.
+
+        Raises:
+            StateError: If the entry cannot be written.
+        """
+        ...
+
+    def error_log(self, program_id: str, run_id: str) -> tuple[ErrorLogEntry, ...]:
+        """Return the entries of run ``run_id`` of the Program, in the order written."""
+        ...
+
+
+class StatePort(ErrorLogPort, Protocol):
     """Records completed runs and finalisations of a Program, and answers queries on them."""
 
     def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:

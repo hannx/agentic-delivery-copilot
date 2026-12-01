@@ -5,6 +5,10 @@ tools, only the role's in-process tools and Skills, the role's model and effort,
 adaptive thinking and a JSON-schema output format. Skills come only from the local
 product plugin in the runtime directory.
 
+Each call also gets the run's guard hooks for its role, the role's turn limit and what is
+left of the run's spend cap; a call that runs past its timeout is stopped. A stop for the
+budget or the turn limit raises its own error. No tool that could reach people is accepted.
+
 With a tracer, every call is recorded as an ``agent_call`` event (with the SDK's token
 usage and cost) and every tool run as a ``tool_call`` event. The CLI child process keeps
 no session transcript, sends no telemetry or error reports, and sees no non-Anthropic
@@ -17,32 +21,54 @@ import dataclasses
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final, Protocol
 
+import anyio
 from claude_agent_sdk import (
     ClaudeAgentOptions,
     ClaudeSDKError,
+    HookMatcher,
     Message,
+    ResultError,
     ResultMessage,
     SdkMcpTool,
     create_sdk_mcp_server,
     query,
 )
+from claude_agent_sdk.types import HookEvent
 from pydantic import BaseModel, ValidationError
 
-from delivery_contracts.model_roles import ModelRoles
+from delivery_contracts.model_roles import AgentRole, ModelRoles
+from delivery_copilot.domain.guards import COPILOT_SERVER, check_tool_is_internal, mcp_tool_name
 from delivery_copilot.domain.redaction import JsonLike
 from delivery_copilot.domain.tracing import TraceEvent, TraceKind, Usage
-from delivery_copilot.ports.llm import LLMCallError, LLMConfigError, LLMRequest
+from delivery_copilot.ports.llm import (
+    LLMBudgetExceededError,
+    LLMCallError,
+    LLMConfigError,
+    LLMRequest,
+    LLMTimeoutError,
+    LLMTurnLimitError,
+)
 from delivery_copilot.ports.trace import TracePort
 
 logger = logging.getLogger(__name__)
 
-MCP_SERVER_NAME = "copilot"
+MCP_SERVER_NAME = COPILOT_SERVER
 """Name of the in-process MCP server holding a role's tools."""
+
+HookFactory = Callable[[AgentRole], dict[HookEvent, list[HookMatcher]]]
+"""Builds the SDK hooks of one role's calls (the run's guards)."""
+
+STOP_ERRORS: Final[dict[str, type[LLMCallError]]] = {
+    "error_max_budget_usd": LLMBudgetExceededError,
+    "error_max_turns": LLMTurnLimitError,
+}
+"""SDK result subtypes that mean the call was stopped by a limit, and their errors."""
+TIMEOUT: Final = "timeout"
 
 PLUGIN_MANIFEST = Path(".claude-plugin") / "plugin.json"
 
@@ -161,6 +187,30 @@ def _agent_call_event(
     )
 
 
+def _stop_error(role: str, subtype: str | None, text: str) -> LLMCallError:
+    """Return the error for a call that ended with ``subtype``: a stop error or a call error."""
+    error = STOP_ERRORS.get(subtype or "", LLMCallError)
+    return error(f"role {role}: {text}")
+
+
+def _sdk_error_subtype(error: ClaudeSDKError, result: ResultMessage | None) -> str | None:
+    """The subtype of an SDK error: its own if it is a ``ResultError``, else the result's."""
+    if isinstance(error, ResultError) and error.subtype:
+        return error.subtype
+    return None if result is None else result.subtype
+
+
+async def _close(stream: AsyncIterator[Message]) -> None:
+    """Close a timed-out message stream if it can be closed; a failure is only logged."""
+    aclose = getattr(stream, "aclose", None)
+    if aclose is None:
+        return
+    try:
+        await aclose()
+    except Exception as error:  # the call has already failed; report the timeout
+        logger.warning("closing a timed-out SDK stream failed: %s", type(error).__name__)
+
+
 class QueryFn(Protocol):
     """The shape of ``claude_agent_sdk.query`` that the adapter uses."""
 
@@ -184,13 +234,16 @@ def _plugin_name(runtime_dir: Path) -> str:
 class ClaudeSdkLLM:
     """Calls Claude through the Agent SDK, one locked-down ``query()`` per request."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # every setting of the locked-down runtime
         self,
         roles: ModelRoles,
         runtime_dir: Path,
+        *,
         tools: Sequence[SdkMcpTool[Any]] = (),
         query: QueryFn = query,
         tracer: TracePort | None = None,
+        hooks: HookFactory | None = None,
+        call_timeout_seconds: float | None = None,
     ) -> None:
         """Check the configuration and keep it for later calls.
 
@@ -200,16 +253,24 @@ class ClaudeSdkLLM:
             tools: Every in-process tool any role may be granted.
             query: The SDK entry point; replaced by a fake in tests.
             tracer: Where agent and tool calls are traced; None traces nothing.
+            hooks: Builds each role's SDK hooks (the run's guards); None adds none.
+            call_timeout_seconds: Wall time after which a call is stopped; None waits.
 
         Raises:
-            LLMConfigError: The runtime directory is not a plugin, two tools share a
-                name, or a role names a tool not in ``tools`` or a Skill with no
-                ``skills/<name>/SKILL.md`` in the runtime directory.
+            LLMConfigError: The runtime directory is not a plugin, a tool could reach
+                people, two tools share a name, or a role names a tool not in ``tools``
+                or a Skill with no ``skills/<name>/SKILL.md`` in the runtime directory.
         """
         self._roles = roles
         self._runtime_dir = runtime_dir
         self._plugin = _plugin_name(runtime_dir)
         self._tracer = tracer
+        self._hooks = hooks
+        self._timeout = call_timeout_seconds
+        for sdk_tool in tools:
+            internal = check_tool_is_internal(sdk_tool.name, sdk_tool.description)
+            if not internal.passed:
+                raise LLMConfigError(internal.detail)
         if tracer is not None:
             tools = traced_tools(tools, tracer)
         self._toolbox: dict[str, SdkMcpTool[Any]] = {}
@@ -226,6 +287,11 @@ class ClaudeSdkLLM:
                 if not (runtime_dir / "skills" / name / "SKILL.md").is_file():
                     raise LLMConfigError(f"role {role.value} names Skill {name} with no SKILL.md")
 
+    @property
+    def call_timeout_seconds(self) -> float | None:
+        """Wall time after which a call is stopped; None waits for ever."""
+        return self._timeout
+
     def build_options(self, request: LLMRequest[Any]) -> ClaudeAgentOptions:
         """Return the SDK options for ``request``; public so tests can inspect them."""
         settings = self._roles.settings(request.role)
@@ -236,7 +302,7 @@ class ClaudeSdkLLM:
             setting_sources=[],
             tools=["Skill"] if skills else [],
             allowed_tools=[
-                *(f"mcp__{MCP_SERVER_NAME}__{name}" for name in settings.allowed_tools),
+                *(mcp_tool_name(name) for name in settings.allowed_tools),
                 *(f"Skill({skill})" for skill in skills),
             ],
             mcp_servers={
@@ -255,12 +321,20 @@ class ClaudeSdkLLM:
             cwd=self._runtime_dir,
             extra_args={"no-session-persistence": None},
             env=dict(CHILD_ENV),
+            hooks=None if self._hooks is None else self._hooks(request.role),
+            max_turns=settings.max_turns,
+            max_budget_usd=(
+                None if request.max_budget_usd is None else float(request.max_budget_usd)
+            ),
         )
 
     async def call[T: BaseModel](self, request: LLMRequest[T]) -> T:
         """Run ``request`` and return its validated structured output.
 
         Raises:
+            LLMBudgetExceededError: The call stopped at its spend cap.
+            LLMTurnLimitError: The call stopped at its turn limit.
+            LLMTimeoutError: The call did not finish within its timeout.
             LLMCallError: The SDK failed, returned an error result or no result, or the
                 structured output does not fit ``request.output_schema``.
         """
@@ -273,9 +347,10 @@ class ClaudeSdkLLM:
             raise LLMCallError(f"role {role}: the SDK returned no result")
         if result.is_error or result.subtype != "success":
             self._trace(request, options.model, result, None)
-            raise LLMCallError(
-                f"role {role}: call failed with subtype {result.subtype}"
-                f" (is_error={result.is_error})"
+            raise _stop_error(
+                role,
+                result.subtype,
+                f"call failed with subtype {result.subtype} (is_error={result.is_error})",
             )
         try:
             output = request.output_schema.model_validate(result.structured_output)
@@ -292,18 +367,28 @@ class ClaudeSdkLLM:
         """Consume the message stream and return its last ``ResultMessage``.
 
         Any exception, cancellation included, is traced with the last result seen (so its
-        usage and cost are kept) and re-raised; only ``ClaudeSDKError`` is wrapped.
+        usage and cost are kept) and re-raised. A timeout becomes ``LLMTimeoutError``; a
+        ``ClaudeSDKError`` becomes the stop error of its subtype, else ``LLMCallError``. After
+        a timeout the stream is closed, so the CLI child process ends with the call.
         """
+        role = request.role.value
         result: ResultMessage | None = None
+        stream = self._query(prompt=request.user_prompt, options=options)
         try:
-            async for message in self._query(prompt=request.user_prompt, options=options):
-                if isinstance(message, ResultMessage):
-                    result = message
+            with anyio.move_on_after(self._timeout) as scope:
+                async for message in stream:
+                    if isinstance(message, ResultMessage):
+                        result = message
         except BaseException as error:
             self._trace(request, options.model, result, type(error).__name__)
             if isinstance(error, ClaudeSDKError):
-                raise LLMCallError(f"role {request.role.value}: SDK call failed") from error
+                subtype = _sdk_error_subtype(error, result)
+                raise _stop_error(role, subtype, "SDK call failed") from error
             raise
+        if scope.cancelled_caught:
+            await _close(stream)
+            self._trace(request, options.model, result, TIMEOUT)
+            raise LLMTimeoutError(f"role {role}: call stopped after {self._timeout} seconds")
         return result
 
     def _trace(

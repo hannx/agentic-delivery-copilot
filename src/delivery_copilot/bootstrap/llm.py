@@ -1,4 +1,9 @@
-"""Builds the LLMPort for a run: live, recording or offline replay (AD-14, FR-67)."""
+"""Builds the LLMPort for a run: live, recording or offline replay (AD-14, FR-67).
+
+:func:`build_guarded_llm` builds the port of one run's agent steps: the SDK adapter with
+the run's guard hooks (allow-list, turn backstop, write guard, AD-7), the run's tracer and
+the call timeout from the Program config.
+"""
 
 from __future__ import annotations
 
@@ -9,39 +14,87 @@ from typing import Any, Literal
 from claude_agent_sdk import SdkMcpTool
 
 from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES, ModelRoles
-from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
+from delivery_contracts.program_config import ProgramConfig
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM, HookFactory
 from delivery_copilot.adapters.llm_recording import CallRecordStore, RecordingLLM, ReplayLLM
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
+from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
+from delivery_copilot.application.agent_steps import AgentRunContext
+from delivery_copilot.hooks.guards import AgentGuards
+from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.llm import LLMPort
+from delivery_copilot.ports.state import ErrorLogPort
 from delivery_copilot.ports.trace import TracePort
 
 LLMMode = Literal["live", "record", "replay"]
 """``live`` calls the model; ``record`` also saves each call; ``replay`` only reads saves."""
 
 
-def build_llm_port(
+def build_llm_port(  # noqa: PLR0913  # every adapter setting is a keyword
     mode: LLMMode,
     recordings_dir: Path,
+    *,
     roles: ModelRoles = DEFAULT_MODEL_ROLES,
-    tools: Sequence[SdkMcpTool[Any]] = (),
+    tools: Sequence[SdkMcpTool[Any]] = PRODUCT_TOOLS,
     tracer: TracePort | None = None,
+    hooks: HookFactory | None = None,
+    call_timeout_seconds: float | None = None,
 ) -> LLMPort:
     """Return the LLMPort for ``mode``, running agents in the product plugin directory.
 
     Args:
         mode: How model calls are made.
         recordings_dir: Where call records are written (record) or read (replay).
-        roles: Model, effort, tools and Skills per agent role.
+        roles: Model, effort, tools, Skills and turn limit per agent role.
         tools: Every in-process tool a role may be granted.
         tracer: Traces live agent and tool calls; replayed calls are not traced.
+        hooks: Builds each role's SDK hooks (the run's guards); None adds none.
+        call_timeout_seconds: Wall time after which a live call is stopped.
 
     Raises:
         ValueError: ``mode`` is not one of ``live``, ``record`` or ``replay``.
+        LLMConfigError: The tools or roles are inconsistent, or a tool could reach people.
     """
     store = CallRecordStore(recordings_dir)
     if mode == "replay":
         return ReplayLLM(store)
     if mode not in {"live", "record"}:
         raise ValueError(f"unknown LLM mode {mode!r}; expected live, record or replay")
-    live = ClaudeSdkLLM(roles, AGENT_RUNTIME_DIR, tools=tools, tracer=tracer)
+    live = ClaudeSdkLLM(
+        roles,
+        AGENT_RUNTIME_DIR,
+        tools=tools,
+        tracer=tracer,
+        hooks=hooks,
+        call_timeout_seconds=call_timeout_seconds,
+    )
     return live if mode == "live" else RecordingLLM(live, store)
+
+
+def build_guarded_llm(  # noqa: PLR0913  # the run, its config and every port the guards use
+    context: AgentRunContext,
+    *,
+    config: ProgramConfig,
+    state: ErrorLogPort,
+    clock: Clock,
+    mode: LLMMode,
+    recordings_dir: Path,
+) -> LLMPort:
+    """Return the LLMPort of one run's agent steps, guarded by that run's hooks."""
+    guards = AgentGuards(
+        program_id=context.program_id,
+        run_id=context.run_id,
+        run_folder=context.run_folder,
+        roles=config.model_roles,
+        error_log=state,
+        tracer=context.tracer,
+        clock=clock,
+    )
+    return build_llm_port(
+        mode,
+        recordings_dir,
+        roles=config.model_roles,
+        tracer=context.tracer,
+        hooks=guards.for_role,
+        call_timeout_seconds=config.run_budget.call_timeout_seconds,
+    )

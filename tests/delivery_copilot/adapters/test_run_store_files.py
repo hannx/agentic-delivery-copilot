@@ -55,6 +55,14 @@ def test_creates_review_folder_and_run_record(tmp_path: Path) -> None:
     assert RunRecord.model_validate_json((folder / RUN_RECORD_FILE).read_text()) == _record()
 
 
+def test_run_folder_names_the_folder_without_creating_it(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    folder = store.run_folder(_record())
+    assert folder == (tmp_path / "runs" / "PRG-ERP" / "03-20261127T090507Z").resolve()
+    assert not folder.exists()
+    assert store.create_run(_record()) == folder
+
+
 def test_existing_run_folder_is_refused_and_left_alone(tmp_path: Path) -> None:
     store = FileRunStore(tmp_path)
     folder = store.create_run(_record())

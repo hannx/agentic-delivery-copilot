@@ -18,6 +18,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Final
 
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact, FactUnit
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_contracts.signals import Signal
@@ -223,6 +224,38 @@ class SqliteState:
             except sqlite3.IntegrityError as error:
                 msg = f"run {record.run_id} cannot be recorded as final: {error}"
                 raise StateError(msg) from error
+
+    def record_error(self, entry: ErrorLogEntry) -> None:
+        """Append ``entry`` to the Program's Error Log.
+
+        Raises:
+            StateError: If the entry cannot be written.
+        """
+        with self._connect(entry.program_id) as connection, self._transaction(connection):
+            connection.execute(
+                "INSERT INTO error_log"
+                " (program_id, run_id, error_type, recorded_at, entry_json)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (
+                    entry.program_id,
+                    entry.run_id,
+                    entry.error_type.value,
+                    entry.recorded_at.isoformat(),
+                    entry.model_dump_json(),
+                ),
+            )
+
+    def error_log(self, program_id: str, run_id: str) -> tuple[ErrorLogEntry, ...]:
+        """Return the run's entries in the order written; none if the Program has no state."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT entry_json FROM error_log WHERE program_id = ? AND run_id = ?"
+                " ORDER BY entry_id",
+                (program_id, run_id),
+            )
+            return tuple(ErrorLogEntry.model_validate_json(payload) for (payload,) in rows)
 
     @staticmethod
     def _signals(connection: sqlite3.Connection, run_id: str) -> tuple[TrackedSignal, ...]:

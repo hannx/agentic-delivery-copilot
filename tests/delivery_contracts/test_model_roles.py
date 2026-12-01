@@ -90,3 +90,22 @@ def test_valid_tool_and_skill_names_are_kept() -> None:
     settings = _settings(allowed_tools=["get_facts", "list-work-items"], skills=["raid"])
     assert settings.allowed_tools == ("get_facts", "list-work-items")
     assert settings.skills == ("raid",)
+
+
+# --- turn limit per role (Story 3.2) ---
+
+
+def test_max_turns_defaults_to_twelve() -> None:
+    assert _settings().max_turns == 12
+    assert all(settings.max_turns == 12 for settings in DEFAULT_MODEL_ROLES.roles.values())
+
+
+@pytest.mark.parametrize("value", [1, 50])
+def test_max_turns_accepts_one_to_fifty(value: int) -> None:
+    assert _settings(max_turns=value).max_turns == value
+
+
+@pytest.mark.parametrize("value", [0, 51, -1, True, 2.0, "3"])
+def test_max_turns_refuses_out_of_range_and_non_integers(value: object) -> None:
+    with pytest.raises(ValidationError):
+        _settings(max_turns=value)
