@@ -1,7 +1,7 @@
 """Program config: the one schema for a Program's settings (NFR-3, AD-11).
 
 A Program config holds the Workstreams, the source, the thresholds, the risk matrix bands, the
-Earned Value crediting rule and the model per agent role. It is loaded from
+Earned Value crediting rule, the model per agent role and the run's spend cap. It is loaded from
 ``config/programs/<program_id>.toml``; unknown keys are refused at every level. Secrets never
 live here: they come from the environment (NFR-6).
 """
@@ -51,6 +51,10 @@ DEFAULT_ALERT_BURN_RATIO: Final = Decimal("1.5")
 DEFAULT_SCHEDULE_SLIP_WEEKS: Final = Decimal(1)
 DEFAULT_SOURCE_TIMEOUT_SECONDS: Final = 30.0
 MAX_SOURCE_TIMEOUT_SECONDS: Final = 600.0
+DEFAULT_MAX_BUDGET_USD: Final = Decimal(5)
+DEFAULT_CALL_TIMEOUT_SECONDS: Final = 900.0
+MIN_CALL_TIMEOUT_SECONDS: Final = 1.0
+MAX_CALL_TIMEOUT_SECONDS: Final = 3600.0
 
 
 def _config_decimal(value: object) -> object:
@@ -262,6 +266,19 @@ class EarnedValue(ContractModel):
     crediting_rule: CreditingRule = "0/100"
 
 
+class RunBudget(ContractModel):
+    """Spend cap of a run's agent calls and the time one call may take (FR-44, FR-47)."""
+
+    max_budget_usd: ConfigDecimal = DEFAULT_MAX_BUDGET_USD
+    """Spend cap of the whole run in US dollars; at the cap the run stops gracefully."""
+    call_timeout_seconds: Annotated[
+        float,
+        BeforeValidator(_reject_bool),
+        Field(ge=MIN_CALL_TIMEOUT_SECONDS, le=MAX_CALL_TIMEOUT_SECONDS),
+    ] = DEFAULT_CALL_TIMEOUT_SECONDS
+    """Wall time one agent call may take before it is stopped."""
+
+
 class ProgramConfig(ContractModel):
     """Every setting of one Program; one file per Program (AD-11)."""
 
@@ -273,6 +290,7 @@ class ProgramConfig(ContractModel):
     risk_matrix: RiskMatrix = RiskMatrix()
     earned_value: EarnedValue = EarnedValue()
     model_roles: ModelRoles
+    run_budget: RunBudget = RunBudget()
 
     @field_validator("workstreams")
     @classmethod

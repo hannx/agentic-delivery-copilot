@@ -19,6 +19,7 @@ from delivery_contracts.program_config import (
     ImpactAnchors,
     ProgramConfig,
     RiskMatrix,
+    RunBudget,
     Thresholds,
 )
 from delivery_contracts.source import SourceOperation
@@ -397,3 +398,47 @@ def test_bands_may_skip_levels_in_order() -> None:
         {"level": "High", "min_score": 10, "max_score": 25},
     ]
     assert [band.level for band in _matrix(bands).bands] == [RiskLevel.LOW, RiskLevel.HIGH]
+
+
+# --- run budget (Story 3.2) ---
+
+
+def test_run_budget_defaults_to_five_dollars_and_fifteen_minutes() -> None:
+    budget = ProgramConfig.model_validate(_raw()).run_budget
+    assert budget == RunBudget()
+    assert budget.max_budget_usd == Decimal(5)
+    assert budget.call_timeout_seconds == 900
+
+
+def test_run_budget_reads_toml_numbers_exactly() -> None:
+    raw = _raw()
+    raw["run_budget"] = {"max_budget_usd": 1.1, "call_timeout_seconds": 60}
+    budget = ProgramConfig.model_validate(raw).run_budget
+    assert budget.max_budget_usd == Decimal("1.1")
+    assert budget.call_timeout_seconds == 60
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("max_budget_usd", 0),
+        ("max_budget_usd", -1),
+        ("max_budget_usd", True),
+        ("call_timeout_seconds", 0.5),
+        ("call_timeout_seconds", 3601),
+        ("call_timeout_seconds", True),
+        ("surprise", 1),
+    ],
+)
+def test_run_budget_refuses_bad_values(field: str, value: object) -> None:
+    raw = _raw()
+    raw["run_budget"] = {field: value}
+    assert f"run_budget.{field}" in _error_paths(raw)
+
+
+def test_the_committed_program_config_sets_the_budget_and_turn_limits(repo_root: Path) -> None:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        config = ProgramConfig.model_validate(tomllib.load(file))
+    assert config.run_budget.max_budget_usd == Decimal(5)
+    assert config.run_budget.call_timeout_seconds == 900
+    assert {settings.max_turns for settings in config.model_roles.roles.values()} == {12}

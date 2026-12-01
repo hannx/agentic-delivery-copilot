@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SourceConfig
 from delivery_copilot.adapters.state_sqlite import SqliteState
@@ -52,6 +53,12 @@ class _MemoryState:
     runs: dict[str, StoredRun] = field(default_factory=dict)
     order: list[str] = field(default_factory=list)
 
+    def record_error(self, entry: ErrorLogEntry) -> None:
+        raise NotImplementedError  # pragma: no cover  # finalising runs no check
+
+    def error_log(self, program_id: str, run_id: str) -> tuple[ErrorLogEntry, ...]:
+        raise NotImplementedError  # pragma: no cover  # finalising reads no Error Log
+
     def record_run(self, record: RunRecord, history: RunHistory, facts: Iterable[Fact]) -> None:
         previous = None if history.previous is None else history.previous.run_id
         facts = tuple(facts)
@@ -93,6 +100,9 @@ class _FakeRunStore:
     )
     finalised_at: list[datetime] = field(default_factory=list)
     fail: bool = False
+
+    def run_folder(self, record: RunRecord) -> Path:
+        raise NotImplementedError  # pragma: no cover  # finalising names no folder
 
     def create_run(self, record: RunRecord) -> Path:
         raise NotImplementedError  # pragma: no cover

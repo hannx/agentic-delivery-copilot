@@ -6,15 +6,18 @@ import hashlib
 import json
 import tomllib
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from delivery_contracts.boundary import validate_records
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program import Workstream
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
+from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.errors import (
     CopilotError,
     InvalidRequestError,
@@ -25,6 +28,7 @@ from delivery_copilot.domain.errors import (
     WeekOutOfRangeError,
 )
 from delivery_copilot.domain.runs import (
+    AgentBudgetRecord,
     DatasetLoad,
     GapReason,
     RunRecord,
@@ -33,6 +37,7 @@ from delivery_copilot.domain.runs import (
     config_fingerprint,
     make_run_id,
 )
+from delivery_copilot.domain.tracing import RunCost, Usage
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 
@@ -178,3 +183,57 @@ def test_run_record_holds_the_effective_source_and_config_fingerprint(
         "timeout_seconds": 30.0,
         "disabled_operations": [],
     }
+
+
+# --- agent budget (Story 3.2) ---
+
+
+def _summary(cost: str = "1.2", without: int = 0) -> AgentRunSummary:
+    return AgentRunSummary(
+        max_budget_usd=Decimal(1),
+        cost=RunCost(
+            calls=2,
+            calls_without_cost=without,
+            usage=Usage(input_tokens=200, output_tokens=100),
+            cost_usd=Decimal(cost),
+        ),
+        parts=(
+            AgentPartResult("risk", AgentRole.RISK_ANALYST, AgentPartStatus.COMPLETED),
+            AgentPartResult("scope", AgentRole.SCOPE_ANALYST, AgentPartStatus.NOT_RUN),
+        ),
+    )
+
+
+def test_agent_budget_record_holds_cap_cost_tokens_and_incomplete_parts() -> None:
+    record = AgentBudgetRecord.from_summary(_summary())
+    assert record == AgentBudgetRecord(
+        max_budget_usd=Decimal(1),
+        cost_usd=Decimal("1.2"),
+        calls=2,
+        calls_without_cost=0,
+        input_tokens=200,
+        output_tokens=100,
+        total_tokens=300,
+        incomplete_parts=("scope",),
+    )
+
+
+def test_agent_budget_cost_is_none_when_a_call_reported_no_cost() -> None:
+    assert AgentBudgetRecord.from_summary(_summary(without=1)).cost_usd is None
+
+
+def test_run_record_has_no_agent_budget_by_default_and_round_trips_one(
+    config: ProgramConfig,
+) -> None:
+    record = RunRecord.from_snapshot(
+        run_id="03-20261127T090507Z",
+        snapshot=_snapshot(),
+        request=None,
+        created_at=NOW,
+        config=config,
+    )
+    assert record.agent_budget is None
+    with_budget = record.model_copy(
+        update={"agent_budget": AgentBudgetRecord.from_summary(_summary())}
+    )
+    assert RunRecord.model_validate_json(with_budget.model_dump_json()) == with_budget

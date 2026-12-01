@@ -15,8 +15,13 @@ from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKError,
+    HookContext,
+    HookInput,
+    HookJSONOutput,
+    HookMatcher,
     McpSdkServerConfig,
     Message,
+    ResultError,
     ResultMessage,
     SdkMcpTool,
     TextBlock,
@@ -24,6 +29,7 @@ from claude_agent_sdk import (
     tool,
 )
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
+from claude_agent_sdk.types import HookEvent
 from pydantic import BaseModel
 
 from delivery_contracts.model_roles import (
@@ -33,11 +39,18 @@ from delivery_contracts.model_roles import (
     ModelRoleSettings,
 )
 from delivery_copilot.adapters import llm_claude_sdk
-from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM, traced_tools
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM, HookFactory, traced_tools
 from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer
 from delivery_copilot.domain.redaction import Redactor
 from delivery_copilot.domain.tracing import TraceKind, Usage
-from delivery_copilot.ports.llm import LLMCallError, LLMConfigError, LLMRequest
+from delivery_copilot.ports.llm import (
+    LLMBudgetExceededError,
+    LLMCallError,
+    LLMConfigError,
+    LLMRequest,
+    LLMTimeoutError,
+    LLMTurnLimitError,
+)
 
 
 class Verdict(BaseModel):
@@ -58,12 +71,12 @@ async def list_work_items(args: dict[str, Any]) -> dict[str, Any]:
     return {"content": []}
 
 
-@tool("send_email", "Never granted to any role.", {})
-async def send_email(args: dict[str, Any]) -> dict[str, Any]:
+@tool("get_milestones", "Never granted to any role.", {})
+async def get_milestones(args: dict[str, Any]) -> dict[str, Any]:
     return {"content": []}
 
 
-TOOLBOX = (get_facts, list_work_items, send_email)
+TOOLBOX = (get_facts, list_work_items, get_milestones)
 
 
 def _roles() -> ModelRoles:
@@ -618,3 +631,208 @@ def test_cancelled_tool_run_is_traced_as_error() -> None:
         _run_tool(wrapped.handler({}))
     assert sink.events[0].is_error
     assert sink.events[0].error == "CancelledError: "
+
+
+# --- guards: hooks, turn limit, spend cap, timeout, stop subtypes (Story 3.2) ---
+
+
+def _hook_factory(seen: list[AgentRole]) -> HookFactory:
+    async def allow(
+        hook_input: HookInput, tool_use_id: str | None, context: HookContext
+    ) -> HookJSONOutput:
+        return {}  # pragma: no cover  # never called: only the wiring is checked
+
+    def hooks(role: AgentRole) -> dict[HookEvent, list[HookMatcher]]:
+        seen.append(role)
+        return {"PreToolUse": [HookMatcher(hooks=[allow])]}
+
+    return hooks
+
+
+def test_options_carry_the_roles_hooks_turn_limit_and_the_calls_budget(runtime_dir: Path) -> None:
+    seen: list[AgentRole] = []
+    adapter = ClaudeSdkLLM(_roles(), runtime_dir, tools=TOOLBOX, hooks=_hook_factory(seen))
+    request = dataclasses.replace(_request(), max_budget_usd=Decimal("0.4"))
+    options = adapter.build_options(request)
+    assert seen == [AgentRole.RISK_ANALYST]
+    assert options.hooks is not None
+    assert list(options.hooks) == ["PreToolUse"]
+    assert options.max_turns == 12
+    assert options.max_budget_usd == pytest.approx(0.4)
+    argv = _argv(options)
+    assert _value(argv, "--max-turns") == "12"
+    assert _value(argv, "--max-budget-usd") == "0.4"
+
+
+def test_without_hooks_or_budget_the_options_have_neither(runtime_dir: Path) -> None:
+    adapter, _ = _adapter(runtime_dir)
+    options = adapter.build_options(_request())
+    assert options.hooks is None
+    assert options.max_budget_usd is None
+
+
+def test_the_turn_limit_comes_from_the_role(runtime_dir: Path) -> None:
+    roles = dict(_roles().roles)
+    roles[AgentRole.SUPPORT_VERIFIER] = ModelRoleSettings(
+        model="claude-haiku-5-5", effort="low", max_turns=2
+    )
+    adapter = ClaudeSdkLLM(ModelRoles(roles=roles), runtime_dir, tools=TOOLBOX)
+    assert adapter.build_options(_request(AgentRole.SUPPORT_VERIFIER)).max_turns == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "description"),
+    [("send_email", "Send an email."), ("get_facts_v2", "Post the facts to Slack.")],
+)
+def test_a_toolbox_with_an_outbound_tool_is_refused(
+    runtime_dir: Path, name: str, description: str
+) -> None:
+    @tool(name, description, {})
+    async def outbound(args: dict[str, Any]) -> dict[str, Any]:
+        return {"content": []}  # pragma: no cover  # never registered
+
+    with pytest.raises(LLMConfigError, match=name):
+        _adapter(runtime_dir, tools=(*TOOLBOX, outbound))
+
+
+@pytest.mark.parametrize(
+    ("subtype", "error"),
+    [
+        ("error_max_budget_usd", LLMBudgetExceededError),
+        ("error_max_turns", LLMTurnLimitError),
+        ("error_during_execution", LLMCallError),
+    ],
+)
+def test_an_error_result_maps_its_subtype_to_an_error(
+    runtime_dir: Path, subtype: str, error: type[LLMCallError]
+) -> None:
+    result = _result(subtype=subtype, is_error=True, structured_output=None)
+    adapter, _ = _adapter(runtime_dir, [result])
+    with pytest.raises(error, match=rf"risk_analyst.*{subtype}") as caught:
+        asyncio.run(adapter.call(_request()))
+    assert type(caught.value) is error
+
+
+@pytest.mark.parametrize(
+    ("subtype", "error"),
+    [
+        ("error_max_budget_usd", LLMBudgetExceededError),
+        ("error_max_turns", LLMTurnLimitError),
+    ],
+)
+def test_a_result_error_after_the_result_maps_its_subtype(
+    runtime_dir: Path, subtype: str, error: type[LLMCallError]
+) -> None:
+    result = _result(subtype=subtype, is_error=True, structured_output=None, total_cost_usd=0.7)
+    raised = ResultError("Claude Code returned an error result", data={"subtype": subtype})
+    adapter, sink = _failing(runtime_dir, [result], raised)
+    with pytest.raises(error, match="risk_analyst") as caught:
+        asyncio.run(adapter.call(_request()))
+    assert isinstance(caught.value.__cause__, ResultError)
+    [event] = sink.events
+    assert event.cost_usd == Decimal("0.7")
+
+
+def test_a_result_error_without_a_result_maps_its_own_subtype(runtime_dir: Path) -> None:
+    raised = ResultError("stopped", data={"subtype": "error_max_turns"})
+    adapter, _ = _failing(runtime_dir, [], raised)
+    with pytest.raises(LLMTurnLimitError):
+        asyncio.run(adapter.call(_request()))
+
+
+def test_a_sdk_error_after_a_stop_result_maps_the_results_subtype(runtime_dir: Path) -> None:
+    result = _result(subtype="error_max_budget_usd", is_error=True, structured_output=None)
+    adapter, _ = _failing(runtime_dir, [result], ClaudeSDKError("exit 1"))
+    with pytest.raises(LLMBudgetExceededError):
+        asyncio.run(adapter.call(_request()))
+
+
+class _HangingQuery(FakeQuery):
+    """Yields the scripted messages, then never ends; records whether it was closed."""
+
+    def __init__(self, messages: Sequence[Message]) -> None:
+        super().__init__(messages)
+        self.closed = False
+
+    async def _stream(self) -> AsyncIterator[Message]:
+        try:
+            for message in self.messages:
+                yield message
+            await asyncio.Event().wait()
+        finally:
+            self.closed = True
+
+
+def test_a_call_that_hangs_is_stopped_at_the_timeout_and_traced(runtime_dir: Path) -> None:
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools())
+    result = _result(subtype="success", total_cost_usd=0.1)
+    adapter = ClaudeSdkLLM(
+        _roles(),
+        runtime_dir,
+        tools=TOOLBOX,
+        query=_HangingQuery([result]),
+        tracer=tracer,
+        call_timeout_seconds=0.05,
+    )
+    query = adapter._query
+    assert isinstance(query, _HangingQuery)
+    with pytest.raises(LLMTimeoutError, match="risk_analyst"):
+        asyncio.run(adapter.call(_request()))
+    [event] = sink.events
+    assert event.is_error
+    assert event.error == "timeout"
+    assert event.cost_usd == Decimal("0.1")
+    assert query.closed
+
+
+def test_a_stray_timeout_error_from_the_sdk_is_not_the_call_timeout(runtime_dir: Path) -> None:
+    adapter, sink = _failing(runtime_dir, [], TimeoutError("socket read timed out"))
+    with pytest.raises(TimeoutError) as caught:
+        asyncio.run(adapter.call(_request()))
+    assert not isinstance(caught.value, LLMTimeoutError)
+    [event] = sink.events
+    assert event.error == "TimeoutError"
+
+
+class _UnclosableStream:
+    """An async iterator without ``aclose`` that never ends."""
+
+    def __aiter__(self) -> _UnclosableStream:
+        return self
+
+    async def __anext__(self) -> Message:
+        await asyncio.Event().wait()
+        raise StopAsyncIteration  # pragma: no cover  # never reached
+
+
+def test_a_timed_out_stream_without_aclose_still_times_out(runtime_dir: Path) -> None:
+    def query(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        return _UnclosableStream()
+
+    adapter = ClaudeSdkLLM(
+        _roles(), runtime_dir, tools=TOOLBOX, query=query, call_timeout_seconds=0.05
+    )
+    with pytest.raises(LLMTimeoutError):
+        asyncio.run(adapter.call(_request()))
+
+
+class _BadCloseStream(_UnclosableStream):
+    """A never-ending stream whose ``aclose`` fails."""
+
+    async def aclose(self) -> None:
+        raise RuntimeError("close failed")
+
+
+def test_a_failing_close_after_a_timeout_is_logged_and_the_timeout_raised(
+    runtime_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    def query(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        return _BadCloseStream()
+
+    adapter = ClaudeSdkLLM(
+        _roles(), runtime_dir, tools=TOOLBOX, query=query, call_timeout_seconds=0.05
+    )
+    with pytest.raises(LLMTimeoutError):
+        asyncio.run(adapter.call(_request()))
+    assert "closing a timed-out SDK stream failed: RuntimeError" in caplog.text

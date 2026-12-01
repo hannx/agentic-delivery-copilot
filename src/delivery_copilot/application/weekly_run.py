@@ -6,7 +6,9 @@ Registry and raises the code Signals (a step without its data is skipped, never 
 run folder in review is created with its run record, and the Run Report page is built,
 rendered and written into ``review/`` (FR-17, NFR-4). The Signal IDs are continued from the
 previous final week and the completed run is recorded in the Program's state (FR-73).
-Later stories add analysts and gate.
+Agent steps, if any, run after compute under the run's spend cap; their budget goes into the
+run record and the Run Report, with the run's Error Log (FR-44, FR-45). Later stories add the
+analysts and the gate.
 """
 
 from __future__ import annotations
@@ -18,8 +20,16 @@ from pathlib import Path
 
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
+from delivery_copilot.application.agent_steps import (
+    AgentInputs,
+    AgentRunContext,
+    AgentStep,
+    LLMFactory,
+    run_agent_steps,
+)
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.application.run_report import discover_sections
+from delivery_copilot.domain.agent_run import AgentRunSummary
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, ComputeStep, run_compute
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
@@ -29,7 +39,7 @@ from delivery_copilot.domain.errors import (
 from delivery_copilot.domain.history import RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
-from delivery_copilot.domain.runs import RunRecord, WeekSnapshot, make_run_id
+from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot, make_run_id
 from delivery_copilot.ports.artifact import ArtifactPort
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.run_store import RunStorePort
@@ -57,6 +67,12 @@ class StartedRun:
     """The run's Fact Registry, code Signals (with continued IDs) and compute failures."""
     history: RunHistory = field(default_factory=RunHistory)
     """The previous final week it was compared with, if any, and its Signals with status."""
+
+
+def _check_agents(agent_steps: Sequence[AgentStep], llm_factory: LLMFactory | None) -> None:
+    if agent_steps and llm_factory is None:
+        msg = "agent steps need an llm_factory"
+        raise ValueError(msg)
 
 
 def _check_request(request: str | None) -> None:
@@ -96,6 +112,8 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
     renderer: ArtifactPort,
     sections: Sequence[SectionSpec] | None = None,
     compute_steps: Sequence[ComputeStep] | None = None,
+    agent_steps: Sequence[AgentStep] = (),
+    llm_factory: LLMFactory | None = None,
 ) -> StartedRun:
     """Start the Weekly Run of ``week``: load and validate it and create its run folder.
 
@@ -111,8 +129,11 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         renderer: Renders the Run Report page.
         sections: The Run Report sections; discovered from the domain if None.
         compute_steps: The compute steps (facts and Signal checks); discovered if None.
+        agent_steps: Agent calls to make after compute, under the run's spend cap.
+        llm_factory: Builds the run's guarded LLMPort; needed when there are agent steps.
 
     Raises:
+        ValueError: If there are agent steps but no ``llm_factory``.
         InvalidRequestError: If ``request`` is given but blank.
         UnknownProgramError: If the source does not serve the configured Program.
         WeekOutOfRangeError: If ``week`` is outside the Program's weeks.
@@ -126,6 +147,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         StateError: If the state cannot be read or the run cannot be recorded.
     """
     _check_request(request)
+    _check_agents(agent_steps, llm_factory)
     steps = discover_compute_steps() if compute_steps is None else compute_steps
     program = _served_program(await source.list_programs(), config.program_id)
     _check_week(program, week)
@@ -146,6 +168,23 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         computed = run_compute(ComputeInputs(snapshot=snapshot, config=config), steps)
         history = continue_signals(computed.signals, previous)
         computed = replace(computed, signals=history.current_signals)
+        agents: AgentRunSummary | None = None
+        if agent_steps and llm_factory is not None:
+            agents = await run_agent_steps(
+                agent_steps,
+                AgentInputs(record=record, snapshot=snapshot, config=config, computed=computed),
+                context=AgentRunContext(
+                    program_id=program.program_id,
+                    run_id=run_id,
+                    run_folder=run_store.run_folder(record),
+                    tracer=tracer,
+                ),
+                llm_factory=llm_factory,
+                error_log=state,
+                clock=clock,
+            )
+            budget = AgentBudgetRecord.from_summary(agents)
+            record = record.model_copy(update={"agent_budget": budget})
         inputs = ReportInputs(
             record=record,
             snapshot=snapshot,
@@ -153,6 +192,8 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             run_cost=tracer.cost_summary(),
             computed=computed,
             history=history,
+            agents=agents,
+            error_log=state.error_log(program.program_id, run_id),
         )
         report = build_run_report(inputs, discover_sections() if sections is None else sections)
         html = renderer.render_run_report(report)  # before the folder: a failure leaves none

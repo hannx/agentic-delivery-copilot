@@ -15,15 +15,19 @@ import pytest
 from mcp import Client
 
 from delivery_contracts.facts import Fact
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Signal
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.config_toml import load_program_config
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.adapters.log_redaction import RedactingLogFilter
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.adapters.trace_run import RunTracer
+from delivery_copilot.application.agent_steps import AgentRunContext
 from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.bootstrap import weekly_run as bootstrap_weekly_run
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import (
     DEFAULT_CONFIG_DIR,
@@ -42,6 +46,7 @@ from delivery_copilot.domain.errors import (
     WeekAlreadyFinalError,
 )
 from delivery_copilot.domain.runs import config_fingerprint
+from delivery_copilot.ports.llm import LLMRequest
 from delivery_copilot.ports.source import SourcePort
 from mcp_delivery_data.server import create_server
 
@@ -557,3 +562,46 @@ def test_finalise_without_a_program_finds_none_or_several(config_dir: Path, tmp_
     SqliteState(runs).record_run(other, started.history, ())
     with pytest.raises(StateError, match="PRG-ERP, PRG-TWO"):
         finalise_weekly(run_id=started.record.run_id, runs_dir=runs)
+
+
+# --- guarded LLMPort for agent steps (Story 3.2) ---
+
+
+def test_the_weekly_run_gets_a_guarded_llm_factory(
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passed: dict[str, Any] = {}
+
+    async def fake_start(**kwargs: Any) -> StartedRun:
+        passed.update(kwargs)
+        raise UnknownProgramError("stop here")
+
+    monkeypatch.setattr(bootstrap_weekly_run, "start_weekly_run", fake_start)
+    with pytest.raises(UnknownProgramError):
+        run_weekly(
+            program_id="PRG-ERP",
+            week=3,
+            config_dir=config_dir,
+            runs_dir=tmp_path / "runs",
+            env={},
+            source_factory=_SourceFactorySpy(),
+            clock=_FixedClock(),
+            tracer_factory=_TracerSpy(),
+        )
+    factory = passed["llm_factory"]
+    tracer = build_tracer("03-20261127T090507Z", env={})
+    context = AgentRunContext(
+        program_id="PRG-ERP",
+        run_id="03-20261127T090507Z",
+        run_folder=tmp_path / "runs" / "PRG-ERP" / "03-20261127T090507Z",
+        tracer=tracer,
+    )
+    port = factory(context)
+    assert isinstance(port, ClaudeSdkLLM)
+    assert port.call_timeout_seconds == 900
+    request = LLMRequest(
+        role=AgentRole.RISK_ANALYST, system_prompt="s", user_prompt="u", output_schema=Fact
+    )
+    options = port.build_options(request)
+    assert options.hooks is not None
+    assert options.max_turns == 12

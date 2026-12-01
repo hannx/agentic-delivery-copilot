@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -12,9 +13,16 @@ import pytest
 
 from delivery_contracts.base import ContractModel
 from delivery_contracts.boundary import ValidationResult, validate_records
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program import Program, Workstream
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import WEEK_OPERATIONS, SourceOperation
+from delivery_copilot.domain.agent_run import (
+    AgentPartResult,
+    AgentPartStatus,
+    AgentRunSummary,
+    format_budget_line,
+)
 from delivery_copilot.domain.errors import CopilotError, RunReportSectionError
 from delivery_copilot.domain.run_report import (
     AUDIENCE_LABEL,
@@ -23,6 +31,7 @@ from delivery_copilot.domain.run_report import (
     NO_SECTION_TEXT,
     OPERATION_LABELS,
     SYNTHETIC_LABEL,
+    AgentNotice,
     DataGapNotice,
     ReportInputs,
     SectionData,
@@ -307,3 +316,43 @@ def test_a_call_without_cost_makes_the_run_not_traced() -> None:
 def test_report_carries_the_formatted_run_cost(config: ProgramConfig) -> None:
     report = build_run_report(_inputs(config, _snapshot()), ())
     assert report.run_cost == "No agent calls (code-only run): USD 0.0000"
+
+
+# --- agent work and spend cap (Story 3.2) ---
+
+
+def _summary() -> AgentRunSummary:
+    return AgentRunSummary(
+        max_budget_usd=Decimal(1),
+        cost=RunCost(
+            calls=2, calls_without_cost=0, usage=Usage(input_tokens=10), cost_usd=Decimal("1.2")
+        ),
+        parts=(
+            AgentPartResult("risk", AgentRole.RISK_ANALYST, AgentPartStatus.COMPLETED),
+            AgentPartResult("finance", AgentRole.FINANCE_ANALYST, AgentPartStatus.FAILED),
+            AgentPartResult("scope", AgentRole.SCOPE_ANALYST, AgentPartStatus.NOT_RUN),
+        ),
+    )
+
+
+def test_a_run_without_agents_has_no_budget_line_or_agent_notices(config: ProgramConfig) -> None:
+    report = build_run_report(_inputs(config, _snapshot()), ())
+    assert report.budget_line is None
+    assert report.agent_notices == ()
+    assert report.agent_notices_title == "Incomplete agent work"
+
+
+def test_incomplete_agent_parts_become_notices_and_the_budget_line_is_shown(
+    config: ProgramConfig,
+) -> None:
+    inputs = replace(_inputs(config, _snapshot()), agents=_summary())
+    report = build_run_report(inputs, ())
+    assert report.agent_notices == (
+        AgentNotice(
+            part="finance", role="finance_analyst", status="Failed: the agent call did not complete"
+        ),
+        AgentNotice(
+            part="scope", role="scope_analyst", status="Not run: the run's spend cap was reached"
+        ),
+    )
+    assert report.budget_line == format_budget_line(_summary())

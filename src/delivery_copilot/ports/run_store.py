@@ -15,6 +15,14 @@ from delivery_copilot.domain.runs import RunRecord
 class RunStorePort(Protocol):
     """Creates and writes run folders under ``runs/<program>/<run_id>/``."""
 
+    def run_folder(self, record: RunRecord) -> Path:
+        """Return the run's folder, whether or not it exists yet; nothing is created.
+
+        Raises:
+            ValueError: If a name is not simple or the folder would lie outside the root.
+        """
+        ...
+
     def create_run(self, record: RunRecord) -> Path:
         """Create the run's folder with its ``review/`` subfolder and run record.
 

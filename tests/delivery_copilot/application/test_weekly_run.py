@@ -8,19 +8,30 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import anyio
 import pytest
+from pydantic import BaseModel
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.boundary import QuarantinedRecord, ValidationResult
+from delivery_contracts.error_log import ErrorLogEntry, ErrorType
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program import Program
-from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.program_config import ProgramConfig, RunBudget
 from delivery_contracts.signals import Signal, SignalProposal, WorkItemCitation
 from delivery_contracts.source import SourceOperation
 from delivery_contracts.work_items import WorkItem
+from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
+from delivery_copilot.application.agent_steps import (
+    AgentInputs,
+    AgentRunContext,
+    AgentStep,
+    LLMFactory,
+)
 from delivery_copilot.application.weekly_run import StartedRun, start_weekly_run
 from delivery_copilot.domain.compute import ComputeInputs, ComputeStep
 from delivery_copilot.domain.errors import (
@@ -41,13 +52,15 @@ from delivery_copilot.domain.history import (
 from delivery_copilot.domain.id_collisions import IdCollisionError
 from delivery_copilot.domain.run_report import ReportInputs, RunReport, SectionData, SectionSpec
 from delivery_copilot.domain.runs import (
+    AgentBudgetRecord,
     GapReason,
     RunRecord,
     SourceGap,
     WeekSnapshot,
     config_fingerprint,
 )
-from delivery_copilot.domain.tracing import RunCost, TraceEvent, Usage
+from delivery_copilot.domain.tracing import RunCost, TraceEvent, Usage, summarize_cost
+from delivery_copilot.ports.llm import LLMPort, LLMRequest
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 RUN_ID = "03-20261127T090507Z"
@@ -87,6 +100,9 @@ class _FakeRunStore:
     records: list[RunRecord] = field(default_factory=list)
     reports: list[tuple[RunRecord, str]] = field(default_factory=list)
     exists: bool = False
+
+    def run_folder(self, record: RunRecord) -> Path:
+        return Path("runs") / record.program_id / record.run_id
 
     def create_run(self, record: RunRecord) -> Path:
         if self.exists:
@@ -153,10 +169,17 @@ class _MemoryState:
     previous: PreviousWeek | None = None
     asked: list[tuple[str, int]] = field(default_factory=list)
     recorded: list[tuple[RunRecord, RunHistory, tuple[str, ...]]] = field(default_factory=list)
+    errors: list[ErrorLogEntry] = field(default_factory=list)
 
     def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
         self.asked.append((program_id, week))
         return self.previous
+
+    def record_error(self, entry: ErrorLogEntry) -> None:
+        self.errors.append(entry)
+
+    def error_log(self, program_id: str, run_id: str) -> tuple[ErrorLogEntry, ...]:
+        return tuple(entry for entry in self.errors if entry.run_id == run_id)
 
     def record_run(self, record: RunRecord, history: RunHistory, facts: Iterable[Fact]) -> None:
         self.recorded.append((record, history, tuple(fact.fact_id for fact in facts)))
@@ -551,3 +574,150 @@ def test_nothing_is_recorded_when_the_run_folder_exists(config: ProgramConfig) -
     with pytest.raises(RunFolderExistsError):
         harness.start()
     assert harness.state.recorded == []
+
+
+# --- agent steps under the spend cap (Story 3.2) ---
+
+
+class _Finding(BaseModel):
+    """A test output schema."""
+
+    text: str
+
+
+def _agent_step(part: str, role: AgentRole) -> AgentStep:
+    def build(inputs: AgentInputs) -> LLMRequest[Any]:
+        return LLMRequest(
+            role=role, system_prompt="You analyse.", user_prompt=part, output_schema=_Finding
+        )
+
+    return AgentStep(part=part, role=role, build=build)
+
+
+AGENT_STEPS = (
+    _agent_step("risk", AgentRole.RISK_ANALYST),
+    _agent_step("finance", AgentRole.FINANCE_ANALYST),
+    _agent_step("scope", AgentRole.SCOPE_ANALYST),
+)
+
+
+@dataclass
+class _CostingTracer(_FakeTracer):
+    events: list[TraceEvent] = field(default_factory=list)
+
+    def record(self, event: TraceEvent) -> None:
+        self.events.append(event)
+
+    def cost_summary(self) -> RunCost:
+        return summarize_cost(self.events)
+
+
+def _fake_llm_factory(contexts: list[AgentRunContext]) -> LLMFactory:
+    def factory(context: AgentRunContext) -> LLMPort:
+        contexts.append(context)
+        canned: dict[AgentRole, Sequence[BaseModel]] = {
+            step.role: [_Finding(text=step.part)] for step in AGENT_STEPS
+        }
+        return FakeLLM(
+            canned,
+            tracer=context.tracer,
+            usage=Usage(input_tokens=100, output_tokens=50),
+            cost_usd=Decimal("0.60"),
+        )
+
+    return factory
+
+
+def test_a_run_with_three_fake_agents_stops_at_the_cap_and_reports_it(
+    config: ProgramConfig,
+) -> None:
+    capped = config.model_copy(update={"run_budget": RunBudget(max_budget_usd=Decimal("1.00"))})
+    harness = _Harness(capped)
+    tracers: list[_CostingTracer] = []
+
+    def tracer(run_id: str) -> _CostingTracer:
+        made = _CostingTracer(run_id)
+        tracers.append(made)
+        return made
+
+    harness.tracer = tracer  # type: ignore[method-assign]  # a tracer that sums real events
+    contexts: list[AgentRunContext] = []
+
+    async def run() -> StartedRun:
+        return await start_weekly_run(
+            config=capped,
+            week=3,
+            request=None,
+            source=harness.source,
+            run_store=harness.store,
+            state=harness.state,
+            clock=_FixedClock(),
+            tracer_factory=harness.tracer,
+            renderer=harness.renderer,
+            agent_steps=AGENT_STEPS,
+            llm_factory=_fake_llm_factory(contexts),
+        )
+
+    started = anyio.run(run)
+
+    [context] = contexts
+    assert context.run_folder == Path("runs/PRG-ERP") / RUN_ID
+    [report] = harness.renderer.reports
+    assert [(notice.part, notice.status) for notice in report.agent_notices] == [
+        ("scope", "Not run: the run's spend cap was reached")
+    ]
+    assert report.budget_line == (
+        "Spend cap USD 1.0000; spent USD 1.2000 in 2 agent calls;"
+        " tokens: 200 input, 100 output, 300 total"
+    )
+    assert report.run_cost == "USD 1.2000, 2 agent calls, 300 tokens"
+    budget = AgentBudgetRecord(
+        max_budget_usd=Decimal("1.00"),
+        cost_usd=Decimal("1.20"),
+        calls=2,
+        calls_without_cost=0,
+        input_tokens=200,
+        output_tokens=100,
+        total_tokens=300,
+        incomplete_parts=("scope",),
+    )
+    assert started.record.agent_budget == budget
+    assert harness.store.records[0].agent_budget == budget
+    assert harness.state.recorded[0][0].agent_budget == budget
+    [entry] = harness.state.errors
+    assert entry.error_type is ErrorType.BUDGET_EXHAUSTED
+    assert entry.run_id == RUN_ID
+    error_section = next(section for section in report.sections if section.key == "error_log")
+    assert [row.error_type for row in error_section.data["rows"]] == ["budget_exhausted"]  # type: ignore[attr-defined]  # rows of ErrorLogRow
+    assert tracers[0].flushes == 1
+
+
+def test_a_run_without_agent_steps_has_no_agent_budget(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+    started = harness.start()
+    assert started.record.agent_budget is None
+    [report] = harness.renderer.reports
+    assert report.budget_line is None
+    assert report.agent_notices == ()
+
+
+def test_agent_steps_without_an_llm_factory_are_refused(config: ProgramConfig) -> None:
+    harness = _Harness(config)
+
+    async def run() -> StartedRun:
+        return await start_weekly_run(
+            config=config,
+            week=3,
+            request=None,
+            source=harness.source,
+            run_store=harness.store,
+            state=harness.state,
+            clock=_FixedClock(),
+            tracer_factory=harness.tracer,
+            renderer=harness.renderer,
+            agent_steps=AGENT_STEPS,
+        )
+
+    with pytest.raises(ValueError, match="llm_factory"):
+        anyio.run(run)
+    assert harness.source.listed == 0

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -25,12 +26,15 @@ class LLMRequest[T: BaseModel]:
         system_prompt: The explicit system prompt; must not be blank.
         user_prompt: The task text for this call.
         output_schema: The Pydantic model the answer is validated against.
+        max_budget_usd: What is left of the run's spend cap for this call; None for no
+            cap. It does not change what the call asks, so it is not in the replay key.
     """
 
     role: AgentRole
     system_prompt: str
     user_prompt: str
     output_schema: type[T]
+    max_budget_usd: Decimal | None = None
 
     def __post_init__(self) -> None:
         """Reject blank prompts, so no call runs on a default or empty prompt."""
@@ -75,6 +79,18 @@ class LLMError(Exception):
 
 class LLMCallError(LLMError):
     """A model call failed or returned output that does not fit the schema."""
+
+
+class LLMBudgetExceededError(LLMCallError):
+    """The call stopped because it reached its spend cap (SDK ``error_max_budget_usd``)."""
+
+
+class LLMTurnLimitError(LLMCallError):
+    """The call stopped because it reached its turn limit (SDK ``error_max_turns``)."""
+
+
+class LLMTimeoutError(LLMCallError):
+    """The call did not finish within its timeout and was stopped."""
 
 
 class LLMConfigError(LLMError):

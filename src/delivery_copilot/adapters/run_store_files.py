@@ -62,6 +62,14 @@ class FileRunStore:
             raise ValueError(msg)
         return folder
 
+    def run_folder(self, record: RunRecord) -> Path:
+        """Return the run's folder without creating it.
+
+        Raises:
+            ValueError: If a name is not simple or the folder would lie outside the root.
+        """
+        return self._folder(record)
+
     def create_run(self, record: RunRecord) -> Path:
         """Create the run folder with ``review/`` and ``run.json``; return the folder.
 

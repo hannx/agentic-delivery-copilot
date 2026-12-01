@@ -18,6 +18,7 @@ from datetime import UTC
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final, Literal
 
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import (
@@ -26,6 +27,7 @@ from delivery_contracts.source import (
     WEEK_OPERATIONS,
     SourceOperation,
 )
+from delivery_copilot.domain.agent_run import AgentRunSummary, format_budget_line
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import RunReportSectionError
 from delivery_copilot.domain.history import RunHistory
@@ -42,6 +44,7 @@ NO_GAPS_TEXT: Final = "No data gaps: every source loaded in full."
 NO_SECTION_TEXT: Final = "No report section uses this data yet"
 INCOMPLETE_TEXT: Final = "Incomplete: see data-gap notice"
 PHASE_2_TEXT: Final = "Phase 2: not collected yet"
+AGENT_NOTICES_TITLE: Final = "Incomplete agent work"
 CREATED_AT_FORMAT: Final = "%Y-%m-%d %H:%M:%S UTC"
 COST_QUANTUM: Final = Decimal("0.0001")
 """Run cost is shown in US dollars to four decimal places."""
@@ -72,6 +75,10 @@ class ReportInputs:
     """The run's Fact Registry, code Signals and compute failures."""
     history: RunHistory = field(default_factory=RunHistory)
     """The previous final week and this run's Signals with status (new, ongoing, closed)."""
+    agents: AgentRunSummary | None = None
+    """The run's agent steps, spend cap and cost; None when the run had no agent steps."""
+    error_log: tuple[ErrorLogEntry, ...] = ()
+    """The Error Log entries written during this run, in order."""
 
 
 @dataclass(frozen=True)
@@ -143,6 +150,15 @@ class DataGapNotice:
 
 
 @dataclass(frozen=True)
+class AgentNotice:
+    """An agent step that did not complete: its part, role and a fixed status text."""
+
+    part: str
+    role: str
+    status: str
+
+
+@dataclass(frozen=True)
 class RunReport:
     """The whole Run Report page as data."""
 
@@ -160,6 +176,10 @@ class RunReport:
     no_gaps_text: str = NO_GAPS_TEXT
     no_section_text: str = NO_SECTION_TEXT
     incomplete_text: str = INCOMPLETE_TEXT
+    agent_notices: tuple[AgentNotice, ...] = ()
+    budget_line: str | None = None
+    """Spend cap, cost and tokens of the agent steps; None when the run had none."""
+    agent_notices_title: str = AGENT_NOTICES_TITLE
 
 
 def format_run_cost(cost: RunCost) -> str:
@@ -229,6 +249,15 @@ def _program_name(snapshot: WeekSnapshot) -> str | None:
     return programs[0].name if programs else None
 
 
+def _agent_notices(agents: AgentRunSummary | None) -> tuple[AgentNotice, ...]:
+    if agents is None:
+        return ()
+    return tuple(
+        AgentNotice(part=part.part, role=part.role.value, status=part.status_text)
+        for part in agents.incomplete_parts
+    )
+
+
 def build_run_report(inputs: ReportInputs, sections: Sequence[SectionSpec]) -> RunReport:
     """Return the Run Report of a run from its inputs and the report sections.
 
@@ -259,4 +288,6 @@ def build_run_report(inputs: ReportInputs, sections: Sequence[SectionSpec]) -> R
             for spec in specs
         ),
         run_cost=format_run_cost(inputs.run_cost),
+        agent_notices=_agent_notices(inputs.agents),
+        budget_line=None if inputs.agents is None else format_budget_line(inputs.agents),
     )
