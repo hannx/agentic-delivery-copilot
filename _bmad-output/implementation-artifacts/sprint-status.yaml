@@ -64,7 +64,7 @@ development_status:
   3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: done
   3-3-traces-and-logs-without-personal-data-or-secrets: done
   3-4-source-text-marked-as-untrusted-with-injection-flags: done
-  3-5-risk-analyst-with-the-raid-skill: in-progress
+  3-5-risk-analyst-with-the-raid-skill: done
   3-6-finance-analyst-explains-the-numbers-without-writing-any: backlog
   3-7-scope-analyst-proposes-cr-candidates: backlog
   3-8-analysts-run-in-parallel-and-their-signals-are-merged: backlog
