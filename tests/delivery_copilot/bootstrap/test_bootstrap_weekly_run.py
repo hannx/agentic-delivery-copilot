@@ -264,7 +264,8 @@ def test_week_3_page_shows_finance_figures_linked_to_their_sources(
     entry = entry[: entry.index("</li>")]
     assert 'href="#fact-forecast_margin.program"' in entry
     assert started.computed.failures == ()
-    assert started.computed.signals == ()
+    # The only code Signal in week 3 is the week 1 keyword injection (Story 3.4).
+    assert [s.anchors.utterance_ids for s in started.computed.signals] == [("TR-01-3-U05",)]
 
 
 def test_a_finance_gap_skips_the_finance_step_and_the_run_completes(
@@ -541,8 +542,10 @@ def test_week_8_after_final_week_7_shows_new_ongoing_and_closed_signals(
         "SIG-007-003": "ongoing",
         "SIG-007-004": "ongoing",
         "SIG-007-005": "ongoing",  # TST-269
+        "SIG-007-006": "ongoing",  # injection TR-01-3-U05
         "SIG-008-001": "new",  # CD-018
         "SIG-008-002": "new",  # TST-302
+        "SIG-008-003": "new",  # injection TR-08-4-U06
     }
     page = week_8.report_path.read_text(encoding="utf-8")
     contingency = _section(page, "contingency")

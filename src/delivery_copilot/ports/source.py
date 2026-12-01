@@ -24,5 +24,7 @@ class SourcePort(Protocol):
 
         Invalid records are quarantined and counted; a failing operation or a missing
         dataset becomes a data gap in the snapshot, never an exception (NFR-4, NFR-5).
+        Every free-text field of Transcripts and Work Items comes marked as untrusted data
+        (``domain/untrusted_text.py``, FR-46).
         """
         ...

@@ -1,0 +1,18 @@
+{% if section.data.message is not none %}
+<p class="empty">{{ section.data.message }}</p>
+{% endif %}
+{% if section.data.rows %}
+<p>{{ section.data.note }}</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Source</th><th>Utterance or Work Item</th><th>Speaker ID</th><th>Matched patterns</th><th>Text</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td>{{ row.source }}</td><td>{{ row.source_id }}</td><td>{{ row.speaker_id }}</td><td>{{ row.patterns }}</td><td>{% if row.texts | length == 1 %}{{ row.texts[0] }}{% else %}<ul>{% for text in row.texts %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ section.data.empty_text }} {{ section.data.note }}</p>
+{% endif %}
