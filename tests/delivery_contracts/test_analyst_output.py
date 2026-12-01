@@ -17,10 +17,25 @@ from delivery_contracts.analyst_output import (
 )
 from delivery_contracts.answer_key import SignalCategory
 from delivery_contracts.raid import RiskAnalystOutput
+from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_contracts.signals import UtteranceCitation, WorkItemCitation
 
-FORBIDDEN_FIELD_WORDS = ("confidence", "probability", "percent", "pct", "certainty")
-ANALYST_SCHEMAS: tuple[type[BaseModel], ...] = (AnalystOutput, RiskAnalystOutput)
+FORBIDDEN_FIELD_WORDS = (
+    "confidence",
+    "probability",
+    "percent",
+    "pct",
+    "certainty",
+    "change_request",
+    "changerequest",
+)
+ANALYST_SCHEMAS: tuple[type[BaseModel], ...] = (
+    AnalystOutput,
+    RiskAnalystOutput,
+    ScopeAnalystOutput,
+)
+SCOPE_NUMBER_WORDS = ("effort", "cost", "hours", "level", "score", "value", "amount")
+"""The Scope Analyst never gives a number: no field may hold one (G-8)."""
 
 WORK_ITEM = {"kind": "work_item", "work_item_id": "INT-402"}
 UTTERANCE = {"kind": "utterance", "utterance_id": "TR-01-1-U01", "speaker_id": "SPK-01"}
@@ -152,5 +167,40 @@ def test_no_analyst_schema_field_is_a_confidence_probability_or_percentage(
     assert names  # the walk found the fields
     offending = sorted(
         name for name in names if any(word in name.lower() for word in FORBIDDEN_FIELD_WORDS)
+    )
+    assert offending == []
+
+
+def _enum_values(schema: object) -> Iterator[str]:
+    if isinstance(schema, dict):
+        for key, value in schema.items():
+            if key in {"enum", "const"}:
+                yield from (str(v) for v in (value if isinstance(value, list) else [value]))
+            yield from _enum_values(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            yield from _enum_values(item)
+
+
+@pytest.mark.parametrize("schema", ANALYST_SCHEMAS, ids=lambda schema: schema.__name__)
+def test_no_analyst_schema_names_anything_a_change_request(schema: type[BaseModel]) -> None:
+    json_schema = schema.model_json_schema()
+    names = [
+        *_property_names(json_schema),
+        *_enum_values(json_schema),
+        *json_schema.get("$defs", {}),
+    ]
+
+    offending = [
+        name for name in names if "change" in name.lower().replace("_", " ").replace("-", " ")
+    ]
+    assert offending == []
+
+
+def test_the_scope_schema_has_no_field_for_a_number() -> None:
+    names = set(_property_names(ScopeAnalystOutput.model_json_schema()))
+
+    offending = sorted(
+        name for name in names if any(word in name.lower() for word in SCOPE_NUMBER_WORDS)
     )
     assert offending == []

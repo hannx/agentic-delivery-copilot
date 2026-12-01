@@ -25,3 +25,13 @@ def test_the_risk_analyst_prompt_points_to_the_untrusted_data_rule_and_names_its
 def test_an_unknown_or_bad_name_is_refused(name: str) -> None:
     with pytest.raises(PromptNotFoundError):
         load_prompt(name)
+
+
+def test_the_scope_analyst_prompt_points_to_the_untrusted_data_rule_and_its_outputs() -> None:
+    prompt = load_prompt("scope_analyst")
+    assert prompt == (PROMPTS_DIR / "scope_analyst.md").read_text(encoding="utf-8")
+    assert "is marked as untrusted data (see the rule at the end of this prompt)" in prompt
+    assert "one JSON document" in prompt
+    for name in ("cr_candidates", "reopened_judgements", "suspected_injections"):
+        assert name in prompt
+    assert "CR Candidate" in prompt
