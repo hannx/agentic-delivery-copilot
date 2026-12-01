@@ -113,7 +113,7 @@ deferred:
 ## Review Triage Log
 
 ### 2026-12-01 — Review pass
-- verdicts: 32 findings — high 0, medium 8, low 14, false 4, maybe-false 3 (plus 3 descriptive intent-alignment notes)
+- verdicts: 29 findings — high 0, medium 8, low 14, false 4, maybe-false 3 (plus 3 descriptive intent-alignment notes)
 - findings:
   - `[medium]` `[patch]` (verification-gap 1) SKU and Dependency fact-ID collision guards untested — added SKU-1/sku_1 and DEP-1/dep_1 tests asserting QueryError and an empty registry.
   - `[maybe-false]` `[defer]` (verification-gap 2) No test runs a tool through the SDK with a session bound — needs a call through the adapter's in-process server; deferred to 6.2 as medium (unverified).
@@ -171,7 +171,7 @@ Tools are static `SdkMcpTool`s (as Story 3.2's registry expects), so per-run dat
 - Tests: `test_queries.py`, `test_query_session.py`, `test_query_tools.py`, `test_follow_up_answer_key.py`, additions to both `test_facts.py`, `test_no_outbound_tools.py`.
 - `docs/adding-facts-and-signal-checks.md`, `deferred-work.md`, `epic-6-context.md`.
 
-**Review:** 32 findings. Patched 13 rows (6 roots: fact-ID ValueError, batch atomicity, Pareto SKU percentage over 100%, missing derived_from, Dependency wording, collision tests) — medium 7, low 6. Deferred 6 rows as 3 frontmatter items: SDK round-trip of the bound session, data gaps in results, ID-collision check for Follow-up snapshots. Rejected 13 (4 false, 3 intent notes, 6 others), each with its reason in the triage log.
+**Review:** 29 findings plus 3 intent-alignment notes. Patched 13 rows (6 roots: fact-ID ValueError, batch atomicity, Pareto SKU percentage over 100%, missing derived_from, Dependency wording, collision tests) — medium 7, low 6. Deferred 6 rows as 3 frontmatter items: SDK round-trip of the bound session, data gaps in results, ID-collision check for Follow-up snapshots. Rejected 13 (4 false, 3 intent notes, 6 others), each with its reason in the triage log.
 
 **Follow-up review recommendation:** false. No high was patched; the medium patches are local and covered by new tests. The one named unverified risk (ContextVar through the SDK) is deferred to Story 6.2, where it can first be exercised.
 
