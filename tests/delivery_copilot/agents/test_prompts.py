@@ -35,3 +35,13 @@ def test_the_finance_analyst_prompt_names_its_tool_and_the_fact_token_rule() -> 
     assert "one JSON document" in prompt
     assert "category 7 Signal" in prompt
     assert "suspected_injections" in prompt
+
+
+def test_the_scope_analyst_prompt_points_to_the_untrusted_data_rule_and_its_outputs() -> None:
+    prompt = load_prompt("scope_analyst")
+    assert prompt == (PROMPTS_DIR / "scope_analyst.md").read_text(encoding="utf-8")
+    assert "is marked as untrusted data (see the rule at the end of this prompt)" in prompt
+    assert "one JSON document" in prompt
+    for name in ("cr_candidates", "reopened_judgements", "suspected_injections"):
+        assert name in prompt
+    assert "CR Candidate" in prompt
