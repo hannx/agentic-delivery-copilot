@@ -108,6 +108,46 @@ deferred:
 - Given the development seed (42), when the SKU ranking tool runs on any week, then its Pareto SKU set equals `follow_up.pareto_sku_ids` in the answer key, in order.
 - Given `PRODUCT_TOOLS`, then every tool passes the outbound check and names are unique.
 
+## Spec Change Log
+
+## Review Triage Log
+
+### 2026-12-01 — Review pass
+- verdicts: 32 findings — high 0, medium 8, low 14, false 4, maybe-false 3 (plus 3 descriptive intent-alignment notes)
+- findings:
+  - `[medium]` `[patch]` (verification-gap 1) SKU and Dependency fact-ID collision guards untested — added SKU-1/sku_1 and DEP-1/dep_1 tests asserting QueryError and an empty registry.
+  - `[maybe-false]` `[defer]` (verification-gap 2) No test runs a tool through the SDK with a session bound — needs a call through the adapter's in-process server; deferred to 6.2 as medium (unverified).
+  - `[low]` `[patch]` (verification-gap other 1) `_register` not all-or-nothing within one batch — same root as edge 6; the batch is now checked before any add.
+  - `[low]` `[patch]` (verification-gap other 2) `FactRegistryError` escapes the handler although the docstring says it never raises — docstring and docs now say data problems come back as error results and a FactRegistryError (programming error) propagates.
+  - `[n/a]` `[reject]` (intent 1) Cause category not implemented — documented narrowing; the AC lists examples ("e.g."), the data has no cause field; recorded in deferred-work.md.
+  - `[n/a]` `[reject]` (intent 2) Tools not tied to a real run's registry, persistence or folder — Story 6.2 owns the Follow-up Run lifecycle; the session takes the run's registry as given.
+  - `[n/a]` `[reject]` (intent 3) Unit fixtures use hand-built snapshots, not SourcePort — a WeekSnapshot is SourcePort's output; the answer-key test goes through the real McpSource.
+  - `[maybe-false]` `[defer]` (blind 1) Unverified ContextVar mechanism — same as verification-gap 2.
+  - `[low]` `[patch]` (blind 2) "A handler never raises" claim is false — same root as verification-gap other 2; fixed in docstring and docs.
+  - `[false]` `[reject]` (blind 3) Status not taken as of the week — every dataset except planned_value holds only what was known by the end of the requested week (source.py PLAN_DATASETS), so the latest status is the week's status.
+  - `[false]` `[reject]` (blind 4) Empty status_history crashes — WorkItem.status_history has min_length=1 at the boundary.
+  - `[low]` `[reject]` (blind 5) One blocked scenario without a primary kills the ranking — consistent with the answer-key rule (the generator raises too); the synthetic contract always gives one; a contract change is out of this story.
+  - `[medium]` `[defer]` (blind 6) Quarantined records and gaps not in results — deferred to 6.2 (data-gap notice to the orchestrator).
+  - `[medium]` `[patch]` (blind 7) Pareto SKUs not cross-checked with the skus dataset — same root as edge 7; pareto_sku_share is undefined unless every Pareto SKU is in the loaded SKUs.
+  - `[medium]` `[patch]` (blind 8) Share facts lose their derivation chain — derived_from added to sku_cumulative_share, pareto_scenario_share and pareto_sku_share; asserted in the ranking test.
+  - `[low]` `[reject]` (blind 9) FactUnit.COUNT accepts non-integers — only the session creates count facts, always from int; a validator adds complexity no path needs.
+  - `[medium]` `[patch]` (blind 10) Dependency tool name and description overstate "blocked" — description and docstrings now say "linked to", with each Work Item's status and the Dependency's status; name kept.
+  - `[low]` `[reject]` (blind 11) Ranking result drops scenario IDs — an addition, not a defect; the IDs are in each count fact's sources.
+  - `[low]` `[patch]` (blind 12) Error paths untested — collision tests added (verification-gap 1); the other cases are low-value variations of tested paths.
+  - `[low]` `[reject]` (blind 13) Answer-key test checks too little — the answer key records only the Pareto IDs; per-SKU counts are covered by hand-checked fixtures.
+  - `[low]` `[patch]` (blind 14) `_register` partial batch — same root as edge 6.
+  - `[false]` `[reject]` (blind 15) `_NoArgs` not strict — it has no fields, so strict mode changes nothing; the error text holds field paths only.
+  - `[low]` `[reject]` (blind 16) Epic context still promises cause categories — the file is generated from planning docs and would be overwritten; deferred-work.md records the narrowing.
+  - `[medium]` `[patch]` (edge 1) Session errors other than QueryError escape the handler — FactRegistryError is a programming error by the spec (now documented); the ValueError path is edge 2, fixed.
+  - `[medium]` `[patch]` (edge 2) ID with no letters or digits ("--", allowed by SourceId) makes fact_id raise ValueError — now a QueryError with a fixed reason, also for the Workstream ID; tests added.
+  - `[low]` `[defer]` (edge 3) Duplicate scenario IDs double-count — the Weekly Run's ID-collision check stops such a week before compute; recorded for 6.2 to run the same check on a Follow-up snapshot.
+  - `[low]` `[defer]` (edge 4) Duplicate Work Item IDs — same as edge 3.
+  - `[low]` `[defer]` (edge 5) Duplicate Dependency IDs — same as edge 3.
+  - `[low]` `[patch]` (edge 6) Same fact ID twice in one batch with different values dropped silently — `_register` now raises FactRegistryError before adding anything; test added.
+  - `[medium]` `[patch]` (edge 7) pareto_sku_share above 100% when Pareto SKUs are missing from skus — not registered in that case; test added.
+  - `[maybe-false]` `[reject]` (edge 8) Workstreams not loaded reports "unknown Workstream" — only when that dataset is a gap and the Workstream has no Work Items; would be low, and the fix adds a branch for a rare case.
+  - `[false]` `[reject]` (edge 9) Records of another model type silently filtered — the boundary validates each dataset into its DATASET_MODELS model, so valid records always have that type.
+
 ## Design Notes
 
 Tools are static `SdkMcpTool`s (as Story 3.2's registry expects), so per-run data comes from a `ContextVar` that Story 6.2 sets around the orchestrator call with `bind_query_session(session)`. The SDK runs in-process tool handlers in tasks started inside the call, which inherit the context; a handler with no bound session returns an error result, never raises.
