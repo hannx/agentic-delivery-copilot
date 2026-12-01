@@ -2,7 +2,7 @@
 title: 'Story 6.1: Deterministic query tools that register their results as facts'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'fd8c76f7ff61080415ee317e60f449550005e441'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -10,7 +10,28 @@ context:
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/docs/adding-facts-and-signal-checks.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      No test runs a query tool through the SDK's in-process MCP server with a session bound, so the claim that tool handlers inherit the ContextVar set by bind_query_session is unproven.
+    evidence: |-
+      Every test calls SdkMcpTool.handler directly inside the with block. If the SDK started the server task before the bind, every call would return "no Weekly Run is open for questions". Story 6.2 binds the session around the orchestrator call and should test one tool call through the adapter end to end with a faked model.
+    location: >-
+      src/delivery_copilot/agents/query_tools.py
+    severity: medium (unverified)
+  - summary: >-
+      Query results do not say when the week had quarantined records or data gaps, so a Follow-up answer could rest on partial data without saying so.
+    evidence: |-
+      QuerySession reads only valid records; WeekSnapshot.gaps and quarantined counts are not in any result model (NFR-4, NFR-5). Story 6.2 should pass the run's data-gap notice to the orchestrator or add it to the answer.
+    location: >-
+      src/delivery_copilot/domain/query_session.py
+    severity: medium
+  - summary: >-
+      The query session assumes the week passed the ID-collision check; a Follow-up that reloads the week without it could double-count records that share an ID.
+    evidence: |-
+      domain/id_collisions.py stops the Weekly Run on duplicate IDs before compute, so a run in review has none. Story 6.2 should run the same check on any snapshot it loads for a Follow-up.
+    location: >-
+      src/delivery_copilot/domain/query_session.py
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -96,3 +117,24 @@ Tools are static `SdkMcpTool`s (as Story 3.2's registry expects), so per-run dat
 **Commands:**
 - `uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run lint-imports` -- expected: clean.
 - `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest` -- expected: all pass, coverage thresholds hold.
+
+## Auto Run Result
+
+**Summary:** Code now answers the Follow-up questions' arithmetic. Three pure queries (`domain/queries.py`): SKUs ranked by the blocked UAT scenarios they are primary blocker of, with the cumulative share and the 80% Pareto set; hours by Work Item in a Workstream up to the week; Work Items linked to a Dependency (or to every Blocked one). `QuerySession` (`domain/query_session.py`) runs them on a loaded week, registers every number as a fact (new `count` unit, 12 new namespaces) with sources and derived-from links, and returns results whose numbers are fact IDs with their shown text. Three in-process tools (`agents/query_tools.py`) wrap the session and are in `PRODUCT_TOOLS`; Story 6.2 binds the run's session with `bind_query_session`. On seed 42 the ranking tool's Pareto set equals the answer key in every week (8 of 40 SKUs, 80.4% of 51 blocked scenarios).
+
+**Files:**
+- `src/delivery_contracts/facts.py` -- `FactUnit.COUNT` and the Story 6.1 namespaces.
+- `src/delivery_copilot/domain/facts.py` -- counts shown as whole numbers.
+- `src/delivery_copilot/domain/queries.py` -- the pure queries and `QueryError`.
+- `src/delivery_copilot/domain/query_session.py` -- facts, registration (reuse, all or nothing) and result models.
+- `src/delivery_copilot/agents/query_tools.py`, `agents/toolbox.py` -- the three SDK tools and their registration.
+- Tests: `test_queries.py`, `test_query_session.py`, `test_query_tools.py`, `test_follow_up_answer_key.py`, additions to both `test_facts.py`, `test_no_outbound_tools.py`.
+- `docs/adding-facts-and-signal-checks.md`, `deferred-work.md`, `epic-6-context.md`.
+
+**Review:** 32 findings. Patched 13 rows (6 roots: fact-ID ValueError, batch atomicity, Pareto SKU percentage over 100%, missing derived_from, Dependency wording, collision tests) — medium 7, low 6. Deferred 6 rows as 3 frontmatter items: SDK round-trip of the bound session, data gaps in results, ID-collision check for Follow-up snapshots. Rejected 13 (4 false, 3 intent notes, 6 others), each with its reason in the triage log.
+
+**Follow-up review recommendation:** false. No high was patched; the medium patches are local and covered by new tests. The one named unverified risk (ContextVar through the SDK) is deferred to Story 6.2, where it can first be exercised.
+
+**Verification:** `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, `uv run lint-imports` (11 contracts kept), `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest`: all pass, 2826 tests, coverage 99.40%. Matrix audit: every I/O row has a passing test.
+
+**Residual risks:** the tools have never run inside a real agent call (6.2); hours are not split by cause category (deferred-work.md).
