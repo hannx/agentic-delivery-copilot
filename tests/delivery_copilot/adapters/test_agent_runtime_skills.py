@@ -178,7 +178,9 @@ def test_repo_and_user_skills_do_not_load_but_the_product_plugin_does(tmp_path: 
     plugins = {p["name"]: p.get("path") for p in init.get("plugins", [])}
     assert plugins.get("copilot-agents") == str(AGENT_RUNTIME_DIR)
     assert init["cwd"] == str(AGENT_RUNTIME_DIR)
-    assert init["tools"] == ["StructuredOutput"]
+    # The Risk Analyst applies the product's raid-rubric Skill (Story 3.5).
+    assert "copilot-agents:raid-rubric" in skills
+    assert set(init["tools"]) == {"Skill", "StructuredOutput"}
 
 
 def test_product_plugin_skill_loads_qualified(tmp_path: Path) -> None:

@@ -44,13 +44,19 @@ MONEY_NOT_QUANTIFIED_TEXT: Final = (
 )
 
 
-def _money_at_stake(milestone: Milestone) -> Decimal | None:
+def money_at_stake(milestone: Milestone) -> Decimal | None:
     """The Milestone's penalty plus bonus, or None when the contract sets neither."""
     terms = [term for term in (milestone.penalty, milestone.bonus) if term is not None]
     return sum(terms, Decimal(0)) if terms else None
 
 
-def _consequence(milestone: Milestone | None, registry: FactRegistry) -> ImpactConsequence:
+def milestone_consequence(milestone: Milestone | None, registry: FactRegistry) -> ImpactConsequence:
+    """What the data says a Milestone's slip would cost: its delay, penalty and bonus.
+
+    The contract value comes from the finance step's ``contract_value.program`` fact, when it
+    is registered; a Milestone on time has no quantifiable delay. Shared by every Risk that is
+    anchored to a Milestone, so code and analyst Risks get the same impact from the data.
+    """
     if milestone is None:
         return ImpactConsequence()
     contract_value = (
@@ -59,26 +65,32 @@ def _consequence(milestone: Milestone | None, registry: FactRegistry) -> ImpactC
     delay = (milestone.forecast_date - milestone.baseline_date).days
     return ImpactConsequence(
         schedule_delay_days=delay if delay > 0 else None,  # on time: not quantifiable
-        money_at_stake=_money_at_stake(milestone),
+        money_at_stake=money_at_stake(milestone),
         contract_value=contract_value,
     )
 
 
 def _money_gap(milestone: Milestone | None, registry: FactRegistry) -> str:
     """A clause saying the Milestone's money terms were not weighed, when that is so."""
-    if milestone is None or _money_at_stake(milestone) is None or CONTRACT_VALUE_FACT in registry:
+    if milestone is None or money_at_stake(milestone) is None or CONTRACT_VALUE_FACT in registry:
         return ""
     return f" {MONEY_NOT_QUANTIFIED_TEXT}"
+
+
+def measured_text(assessment: ImpactAssessment) -> str:
+    """The anchor and its measure as shown: days late, or the share of budget or contract value."""
+    if assessment.anchor is ImpactAnchor.SCHEDULE_DELAY:
+        days = "day" if assessment.measure == 1 else "days"
+        return f"{assessment.anchor.value}, {assessment.measure} {days}"
+    whole = "contract value" if assessment.anchor is ImpactAnchor.MILESTONE_MONEY else "budget"
+    shown = (assessment.measure * PERCENT).quantize(SHOWN_PERCENT, rounding=ROUND_HALF_UP)
+    return f"{assessment.anchor.value}, {shown}% of {whole}"
 
 
 def _anchor_text(assessment: ImpactAssessment | None, configured_impact: int) -> str:
     if assessment is None:
         return f"none quantifiable from the data, configured impact {configured_impact}"
-    if assessment.anchor is ImpactAnchor.SCHEDULE_DELAY:
-        return f"{assessment.anchor.value}, {assessment.measure} days"
-    whole = "contract value" if assessment.anchor is ImpactAnchor.MILESTONE_MONEY else "budget"
-    shown = (assessment.measure * PERCENT).quantize(SHOWN_PERCENT, rounding=ROUND_HALF_UP)
-    return f"{assessment.anchor.value}, {shown}% of {whole}"
+    return measured_text(assessment)
 
 
 def _signal(
@@ -91,7 +103,7 @@ def _signal(
     matrix = inputs.config.risk_matrix
     milestone_id = dependency.milestone_id
     milestone = None if milestone_id is None else milestones.get(milestone_id)
-    assessment = assess_impact(_consequence(milestone, registry), matrix.impact_anchors)
+    assessment = assess_impact(milestone_consequence(milestone, registry), matrix.impact_anchors)
     impact = matrix.unquantified_impact if assessment is None else assessment.impact
     rated = score_risk(matrix.blocked_dependency_likelihood, impact, matrix)
     citations: list[Citation] = [WorkItemCitation(work_item_id=item) for item in critical]

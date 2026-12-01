@@ -12,9 +12,12 @@ import pytest
 from pydantic import ValidationError
 
 from delivery_contracts.answer_key import RiskLevel
-from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES
+from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES, AgentRole
 from delivery_contracts.program_config import (
     ACHIEVABLE_RISK_SCORES,
+    DEFAULT_MAX_ANALYST_UTTERANCES,
+    DEFAULT_MAX_ANALYST_WORK_ITEMS,
+    AnalystInputLimits,
     CreditingRule,
     ImpactAnchors,
     ProgramConfig,
@@ -315,6 +318,7 @@ def test_risk_matrix_defaults_are_the_prd_values() -> None:
     assert matrix.any_five_minimum_level is RiskLevel.HIGH
     assert matrix.blocked_dependency_likelihood == 4
     assert matrix.unquantified_impact == 3
+    assert matrix.contradicted_assumption_likelihood == 4
 
 
 def test_impact_anchor_thresholds_default_to_the_prd_values() -> None:
@@ -371,7 +375,10 @@ def test_band_levels_must_be_risk_levels() -> None:
         _matrix(bands)
 
 
-@pytest.mark.parametrize("field", ["blocked_dependency_likelihood", "unquantified_impact"])
+@pytest.mark.parametrize(
+    "field",
+    ["blocked_dependency_likelihood", "unquantified_impact", "contradicted_assumption_likelihood"],
+)
 @pytest.mark.parametrize("value", [0, 6, True, "4"])
 def test_likelihood_and_impact_settings_are_one_to_five(field: str, value: object) -> None:
     raw = _raw()
@@ -442,3 +449,39 @@ def test_the_committed_program_config_sets_the_budget_and_turn_limits(repo_root:
     assert config.run_budget.max_budget_usd == Decimal(5)
     assert config.run_budget.call_timeout_seconds == 900
     assert {settings.max_turns for settings in config.model_roles.roles.values()} == {12}
+
+
+# --- analyst inputs (Story 3.5) ---
+
+
+def test_analyst_input_limits_have_defaults() -> None:
+    limits = ProgramConfig.model_validate(_raw()).analyst_inputs
+    assert limits == AnalystInputLimits()
+    assert limits.max_work_items == DEFAULT_MAX_ANALYST_WORK_ITEMS
+    assert limits.max_utterances == DEFAULT_MAX_ANALYST_UTTERANCES
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("max_work_items", 0),
+        ("max_work_items", True),
+        ("max_work_items", 1.5),
+        ("max_utterances", -1),
+        ("max_utterances", "10"),
+        ("surprise", 1),
+    ],
+)
+def test_analyst_input_limits_refuse_bad_values(field: str, value: object) -> None:
+    raw = _raw()
+    raw["analyst_inputs"] = {field: value}
+    assert f"analyst_inputs.{field}" in _error_paths(raw)
+
+
+def test_the_committed_program_config_sets_the_risk_analyst_inputs_and_skill(
+    repo_root: Path,
+) -> None:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        config = ProgramConfig.model_validate(tomllib.load(file))
+    assert config.analyst_inputs == AnalystInputLimits(max_work_items=40, max_utterances=60)
+    assert config.model_roles.settings(AgentRole.RISK_ANALYST).skills == ("raid-rubric",)

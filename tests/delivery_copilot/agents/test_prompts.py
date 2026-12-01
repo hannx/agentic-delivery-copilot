@@ -1,0 +1,27 @@
+"""System prompts are versioned files read as they are (AD-15)."""
+
+from __future__ import annotations
+
+import pytest
+
+from delivery_copilot.agents.prompts import PROMPTS_DIR, PromptNotFoundError, load_prompt
+
+
+def test_the_risk_analyst_prompt_is_its_files_text() -> None:
+    assert load_prompt("risk_analyst") == (PROMPTS_DIR / "risk_analyst.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_the_risk_analyst_prompt_points_to_the_untrusted_data_rule_and_names_its_skill() -> None:
+    prompt = load_prompt("risk_analyst")
+    assert "is marked as untrusted data (see the rule at the end of this prompt)" in prompt
+    assert "one JSON document" in prompt
+    assert "`raid-rubric` Skill" in prompt
+    assert "suspected_injections" in prompt
+
+
+@pytest.mark.parametrize("name", ["missing", "../risk_analyst", "Risk", ""])
+def test_an_unknown_or_bad_name_is_refused(name: str) -> None:
+    with pytest.raises(PromptNotFoundError):
+        load_prompt(name)

@@ -24,6 +24,7 @@ from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
@@ -109,12 +110,16 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     tracer_factory: TracerFactory | None = None,
     disabled_operations: Sequence[SourceOperation] = (),
     llm_mode: LLMMode = "live",
+    agent_steps: Sequence[AgentStep] = (),
+    llm_factory: LLMFactory | None = None,
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
 
     ``disabled_operations`` are turned off for this run on top of the configured ones; the
-    run record holds the effective source config and its fingerprint. Agent steps, once
-    there are any, call the model through a port guarded by the run's hooks (``llm_mode``).
+    run record holds the effective source config and its fingerprint. The run is code-only
+    unless ``agent_steps`` are given; they call the model through a port guarded by the
+    run's hooks (``llm_mode``), or through ``llm_factory`` when one is given (tests pass a
+    fake model here).
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -135,7 +140,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
 
     state = SqliteState(runs_dir)
     run_clock = clock or SystemClock()
-    llm_factory = functools.partial(
+    run_llm_factory = llm_factory or functools.partial(
         build_guarded_llm,
         config=config,
         state=state,
@@ -155,7 +160,8 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             clock=run_clock,
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
-            llm_factory=llm_factory,
+            agent_steps=agent_steps,
+            llm_factory=run_llm_factory,
         )
 
     return anyio.run(start)

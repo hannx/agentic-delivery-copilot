@@ -1,9 +1,9 @@
 """Program config: the one schema for a Program's settings (NFR-3, AD-11).
 
 A Program config holds the Workstreams, the source, the thresholds, the risk matrix bands, the
-Earned Value crediting rule, the model per agent role and the run's spend cap. It is loaded from
-``config/programs/<program_id>.toml``; unknown keys are refused at every level. Secrets never
-live here: they come from the environment (NFR-6).
+Earned Value crediting rule, the model per agent role, the run's spend cap and the analyst
+input limits. It is loaded from ``config/programs/<program_id>.toml``; unknown keys are
+refused at every level. Secrets never live here: they come from the environment (NFR-6).
 """
 
 from __future__ import annotations
@@ -55,6 +55,8 @@ DEFAULT_MAX_BUDGET_USD: Final = Decimal(5)
 DEFAULT_CALL_TIMEOUT_SECONDS: Final = 900.0
 MIN_CALL_TIMEOUT_SECONDS: Final = 1.0
 MAX_CALL_TIMEOUT_SECONDS: Final = 3600.0
+DEFAULT_MAX_ANALYST_WORK_ITEMS: Final = 40
+DEFAULT_MAX_ANALYST_UTTERANCES: Final = 60
 
 
 def _config_decimal(value: object) -> object:
@@ -146,6 +148,7 @@ IMPACT_THRESHOLD_COUNT: Final = max(RISK_SCALE) - min(RISK_SCALE)
 
 DEFAULT_BLOCKED_DEPENDENCY_LIKELIHOOD: Final = 4
 DEFAULT_UNQUANTIFIED_IMPACT: Final = 3
+DEFAULT_CONTRADICTED_ASSUMPTION_LIKELIHOOD: Final = 4
 
 
 def _ascending_thresholds(values: tuple[Decimal, ...]) -> tuple[Decimal, ...]:
@@ -221,6 +224,8 @@ class RiskMatrix(ContractModel):
     """Likelihood of a blocked Dependency on the critical path: already observed."""
     unquantified_impact: ScaleValue = DEFAULT_UNQUANTIFIED_IMPACT
     """Impact of a code-detected Risk when no impact anchor is quantifiable from the data."""
+    contradicted_assumption_likelihood: ScaleValue = DEFAULT_CONTRADICTED_ASSUMPTION_LIKELIHOOD
+    """Likelihood code gives an analyst's Signal (a contradicted Assumption): already observed."""
 
     @field_validator("bands")
     @classmethod
@@ -279,6 +284,21 @@ class RunBudget(ContractModel):
     """Wall time one agent call may take before it is stopped."""
 
 
+Limit = Annotated[int, Field(strict=True, ge=1)]
+"""A count of at least 1; bool, float and string input is refused."""
+
+
+class AnalystInputLimits(ContractModel):
+    """How many source records code selects for one analyst call (NFR-7).
+
+    Code picks the most relevant records up to each limit and tells the analyst how many it
+    left out, so a call never carries the whole week.
+    """
+
+    max_work_items: Limit = DEFAULT_MAX_ANALYST_WORK_ITEMS
+    max_utterances: Limit = DEFAULT_MAX_ANALYST_UTTERANCES
+
+
 class ProgramConfig(ContractModel):
     """Every setting of one Program; one file per Program (AD-11)."""
 
@@ -291,6 +311,7 @@ class ProgramConfig(ContractModel):
     earned_value: EarnedValue = EarnedValue()
     model_roles: ModelRoles
     run_budget: RunBudget = RunBudget()
+    analyst_inputs: AnalystInputLimits = AnalystInputLimits()
 
     @field_validator("workstreams")
     @classmethod

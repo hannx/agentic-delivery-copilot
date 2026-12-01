@@ -1,0 +1,266 @@
+"""What the RAID section shows of the Risk Analyst's work, scored by code (FR-12, FR-71).
+
+Built from the ``risk`` part of the run's agent steps. When the step completed, its output
+is scored by :func:`assess_risk_analyst_output` and shown as rows: Risks with their Risk ID,
+Risk Score (or range, with "DM to decide"), anchors, impact from the data against the
+analyst's, evidence strength, basis labels and Escalation; Issues; the analyst's Signals;
+RAG proposals; and source text it suspects of being an injection. When the step did not
+complete, one note names its status and the code Signals stand alone.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final
+
+from delivery_contracts.analyst_output import Statement
+from delivery_contracts.answer_key import SignalAnchors
+from delivery_contracts.base import ContractModel
+from delivery_contracts.context import Dependency, Milestone
+from delivery_contracts.raid import RaidEntryProposal, RiskAnalystOutput
+from delivery_contracts.signals import UtteranceCitation, WorkItemCitation
+from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
+from delivery_copilot.domain.compute_raid import measured_text
+from delivery_copilot.domain.raid_assessment import (
+    RANGE_DASH,
+    RISK_PART,
+    AssessedRisk,
+    ImpactComparison,
+    assess_risk_analyst_output,
+    level_text,
+    score_text,
+)
+from delivery_copilot.domain.raid_rubric import anchor_label
+from delivery_copilot.domain.risk import EvidenceStrength, RatingRange
+from delivery_copilot.domain.run_report import ReportInputs
+
+ANALYST_NOTE_PREFIX: Final = "Risk Analyst: "
+ANALYST_NOTE_SUFFIX: Final = ". Only the Signals found by code are shown."
+NO_RISK_TEXT: Final = "The Risk Analyst proposed no Risk this week."
+NOT_VERIFIED_TEXT: Final = "Not yet verified: the verification gate is not built yet (Story 3.9)."
+NO_OUTPUT_STATUS: Final = "output missing or not a Risk Analyst output"
+"""The status named when a completed step left no Risk Analyst output."""
+
+
+@dataclass(frozen=True)
+class StatementView:
+    """A statement and its basis label; None for text that is not a Statement."""
+
+    text: str
+    basis: str | None
+
+
+@dataclass(frozen=True)
+class RatingView:
+    """A likelihood or impact as the analyst gave it, with its anchors and reason."""
+
+    value: str
+    anchors: tuple[str, ...]
+    reason: StatementView
+    settling_evidence: str | None
+
+
+@dataclass(frozen=True)
+class AnalystRiskRow:
+    """One Risk the analyst proposed, scored by code.
+
+    Attributes:
+        risk_id: The Risk ID (its Signal ID).
+        description: What the Risk is, with its basis label.
+        anchors: (record type, record ID) pairs it is anchored to.
+        likelihood: The analyst's likelihood.
+        impact: The analyst's impact.
+        impact_used: The impact the score uses.
+        impact_note: How the impact from the data and the analyst's compare; None without
+            an impact from the data.
+        score: Risk Score or range.
+        level: Level or level range.
+        dm_to_decide: Whether the levels differ, so the DM decides.
+        any_five: Whether the any-5 rule lifted the top level.
+        evidence: Evidence strength of its Citations.
+        escalation: Whether it is a proposed Escalation.
+    """
+
+    risk_id: str
+    description: StatementView
+    anchors: tuple[tuple[str, str], ...]
+    likelihood: RatingView
+    impact: RatingView
+    impact_used: str
+    impact_note: str | None
+    score: str
+    level: str
+    dm_to_decide: bool
+    any_five: bool
+    evidence: EvidenceStrength
+    escalation: bool
+
+
+@dataclass(frozen=True)
+class AnalystItemRow:
+    """An Issue, an analyst Signal or a RAG proposal: a label, a statement and anchors."""
+
+    label: str
+    statement: StatementView
+    anchors: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class AnalystView:
+    """Everything the section shows of the Risk Analyst's completed work."""
+
+    risks: tuple[AnalystRiskRow, ...]
+    escalations: tuple[str, ...]
+    issues: tuple[AnalystItemRow, ...]
+    signals: tuple[AnalystItemRow, ...]
+    rag_statuses: tuple[AnalystItemRow, ...]
+    suspected_injections: tuple[AnalystItemRow, ...]
+    no_risk_text: str = NO_RISK_TEXT
+    not_verified_text: str = NOT_VERIFIED_TEXT
+
+
+def anchor_pairs(anchors: SignalAnchors) -> tuple[tuple[str, str], ...]:
+    """Return the records of ``anchors`` as (record type, record ID) pairs, in page order."""
+    groups = (
+        ("Dependency", anchors.dependency_ids),
+        ("Work Item", anchors.work_item_ids),
+        ("Milestone", anchors.milestone_ids),
+        ("Workstream", anchors.workstream_ids),
+        ("Assumption", anchors.assumption_ids),
+        ("Utterance", anchors.utterance_ids),
+        ("Drawdown", anchors.drawdown_ids),
+    )
+    return tuple((label, record_id) for label, ids in groups for record_id in ids)
+
+
+def _statement(statement: Statement) -> StatementView:
+    return StatementView(text=statement.text, basis=statement.basis.value)
+
+
+def _range_text(rating: RatingRange) -> str:
+    return (
+        str(rating.low) if rating.low == rating.high else f"{rating.low}{RANGE_DASH}{rating.high}"
+    )
+
+
+def _rating(entry: RaidEntryProposal, which: str) -> RatingView:
+    rating = entry.likelihood if which == "likelihood" else entry.impact
+    if rating is None:  # pragma: no cover - a Risk always has both ratings (contract)
+        msg = f"a Risk needs a {which}"
+        raise ValueError(msg)
+    return RatingView(
+        value=_range_text(RatingRange(rating.low, rating.top)),
+        anchors=tuple(anchor_label(anchor) for anchor in rating.anchors),
+        reason=_statement(rating.reason),
+        settling_evidence=rating.settling_evidence,
+    )
+
+
+def _impact_note(impact: ImpactComparison) -> str | None:
+    code = impact.code
+    if code is None:
+        return None
+    computed = f"impact {code.impact} computed from the data ({measured_text(code)})"
+    analyst = _range_text(impact.analyst)
+    used = _range_text(impact.effective)
+    if impact.raised:
+        return f"Impact {used} is used: the analyst's impact {analyst} is above the {computed}."
+    if impact.analyst.high == code.impact:
+        if impact.analyst.low == impact.analyst.high:
+            return f"The analyst's impact {analyst} matches the {computed}."
+        return (
+            f"The top of the analyst's impact {analyst} matches the {computed}; "
+            f"impact {used} is used."
+        )
+    return f"The {computed} is used; the analyst's impact {analyst} is not."
+
+
+def _risk_row(risk: AssessedRisk) -> AnalystRiskRow:
+    return AnalystRiskRow(
+        risk_id=risk.risk_id,
+        description=_statement(risk.entry.description),
+        anchors=anchor_pairs(risk.entry.anchors),
+        likelihood=_rating(risk.entry, "likelihood"),
+        impact=_rating(risk.entry, "impact"),
+        impact_used=_range_text(risk.impact.effective),
+        impact_note=_impact_note(risk.impact),
+        score=score_text(risk.rating),
+        level=level_text(risk.rating),
+        dm_to_decide=risk.rating.dm_to_decide,
+        any_five=risk.any_five,
+        evidence=risk.evidence,
+        escalation=risk.escalation,
+    )
+
+
+def _item(label: str, statement: Statement, anchors: SignalAnchors | None) -> AnalystItemRow:
+    pairs = () if anchors is None else anchor_pairs(anchors)
+    return AnalystItemRow(label=label, statement=_statement(statement), anchors=pairs)
+
+
+def _source_label(source: UtteranceCitation | WorkItemCitation) -> str:
+    if isinstance(source, UtteranceCitation):
+        return f"Utterance {source.utterance_id} (Speaker ID {source.speaker_id})"
+    return f"Work Item {source.work_item_id}"
+
+
+def _records[M: ContractModel](inputs: ReportInputs, name: str, model: type[M]) -> list[M]:
+    result = inputs.snapshot.datasets.get(name)
+    if result is None:
+        return []
+    return [record for record in result.valid if isinstance(record, model)]
+
+
+def _view(output: RiskAnalystOutput, inputs: ReportInputs) -> AnalystView:
+    assessment = assess_risk_analyst_output(
+        output,
+        week=inputs.record.week,
+        matrix=inputs.config.risk_matrix,
+        milestones={m.milestone_id: m for m in _records(inputs, "milestones", Milestone)},
+        registry=inputs.computed.registry,
+        code_signals=inputs.computed.signals,
+        dependencies={d.dependency_id: d for d in _records(inputs, "dependencies", Dependency)},
+    )
+    return AnalystView(
+        risks=tuple(_risk_row(risk) for risk in assessment.risks),
+        escalations=tuple(risk.risk_id for risk in assessment.escalations),
+        issues=tuple(_item("Issue", e.description, e.anchors) for e in assessment.issues),
+        signals=tuple(
+            _item(f"{s.signal_id} ({s.level.value})", proposed.reason, s.anchors)
+            for s, proposed in zip(assessment.signals, output.signals, strict=True)
+        ),
+        rag_statuses=tuple(
+            _item(
+                f"{rag.subject_type.value} {rag.subject_id}: {rag.status.value}", rag.reason, None
+            )
+            for rag in assessment.rag_statuses
+        ),
+        suspected_injections=tuple(
+            AnalystItemRow(
+                label=_source_label(injection.source),
+                statement=StatementView(text=injection.reason, basis=None),
+                anchors=(),
+            )
+            for injection in assessment.suspected_injections
+        ),
+    )
+
+
+def _risk_part(parts: Sequence[AgentPartResult]) -> AgentPartResult | None:
+    return next((part for part in parts if part.part == RISK_PART), None)
+
+
+def analyst_view(inputs: ReportInputs) -> tuple[AnalystView | None, str | None]:
+    """Return the Risk Analyst's scored work, or the note naming why it is missing.
+
+    Both are None when the run had no Risk Analyst step (a code-only run).
+    """
+    part = None if inputs.agents is None else _risk_part(inputs.agents.parts)
+    if part is None:
+        return None, None
+    if part.status is not AgentPartStatus.COMPLETED:
+        return None, f"{ANALYST_NOTE_PREFIX}{part.status_text}{ANALYST_NOTE_SUFFIX}"
+    if not isinstance(part.output, RiskAnalystOutput):
+        return None, f"{ANALYST_NOTE_PREFIX}{NO_OUTPUT_STATUS}{ANALYST_NOTE_SUFFIX}"
+    return _view(part.output, inputs), None

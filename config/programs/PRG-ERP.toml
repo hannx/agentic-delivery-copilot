@@ -37,6 +37,7 @@ schedule_slip_weeks = "1"     # 1 week behind by Earned Schedule raises a Signal
 any_five_minimum_level = "High" # a likelihood or impact of 5 is at least High
 blocked_dependency_likelihood = 4 # a blocked critical-path Dependency is already observed
 unquantified_impact = 3           # impact of a code-detected Risk when the data quantifies none
+contradicted_assumption_likelihood = 4 # likelihood of an analyst's contradicted-Assumption Signal
 
 [[risk_matrix.bands]]
 level = "Low"
@@ -80,11 +81,18 @@ crediting_rule = "0/100" # or "50/50"
 max_budget_usd = "5"         # US dollars for all agent calls of one run
 call_timeout_seconds = 900   # one agent call is stopped after 15 minutes
 
-# Model, effort and turn limit per agent role (AD-9). max_turns caps one call's turns in the SDK
-# and its tool calls in the guard hook (1-50).
+# How many records code selects for one analyst call (NFR-7): the most relevant first; the
+# analyst is told how many were left out. Never the whole week.
+[analyst_inputs]
+max_work_items = 40 # Work Items per analyst call
+max_utterances = 60 # Transcript utterances of the week per analyst call
+
+# Model, effort, Skills and turn limit per agent role (AD-9). max_turns caps one call's turns in
+# the SDK and its tool calls in the guard hook (1-50).
 [model_roles.roles.risk_analyst]
 model = "claude-sonnet-5-5"
 effort = "medium"
+skills = ["raid-rubric"] # the RAID rubric: risk matrix and written anchors (Story 3.5)
 max_turns = 12
 
 [model_roles.roles.finance_analyst]
