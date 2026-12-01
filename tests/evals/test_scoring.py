@@ -28,6 +28,8 @@ import pytest
 import evals.scoring
 from delivery_contracts.answer_key import (
     AnswerKey,
+    DataDefectType,
+    ExpectedDataDefect,
     ExpectedSignal,
     FollowUpAnswer,
     RiskLevel,
@@ -37,7 +39,7 @@ from delivery_contracts.answer_key import (
     WeeklyAnswerKey,
 )
 from delivery_contracts.signals import Signal, WorkItemCitation
-from evals.scoring import StorylineStatus, score_eval
+from evals.scoring import Scorecard, StorylineStatus, score_eval
 from evals.settings import Thresholds
 
 THRESHOLDS = Thresholds(precision=Decimal("0.8"), recall=Decimal("0.7"), storylines_on_time=5)
@@ -56,10 +58,15 @@ def _expected(
     )
 
 
-def _produced(week: int, work_item_id: str, ordinal: int = 1) -> Signal:
+def _produced(
+    week: int,
+    work_item_id: str,
+    ordinal: int = 1,
+    category: SignalCategory = SignalCategory.RISK_AND_STATUS,
+) -> Signal:
     return Signal(
         signal_id=f"SIG-{week:03d}-{ordinal:03d}",
-        category=SignalCategory.RISK_AND_STATUS,
+        category=category,
         anchors=SignalAnchors(work_item_ids=(work_item_id,)),
         citations=(WorkItemCitation(work_item_id=work_item_id),),
         week=week,
@@ -239,3 +246,131 @@ def test_scorecard_keeps_its_weeks_and_thresholds() -> None:
     assert card.thresholds == THRESHOLDS
     assert [outcome.name for outcome in card.storylines][:1] == ["Storyline A"]
     assert card.storylines[0].detection_week == 2
+
+
+# --- data defects ---
+#
+# A two-week key: week 1 expects nothing; week 2 expects SL-A's Signal (WI-A) and two data
+# defects, a Missing Estimate on SCM-594 and Hours on wrong Work Item on SCM-600. Week 2's
+# produced Signals: WI-A (a Signal match), a category 7 Signal on SCM-594 (flags the Missing
+# Estimate), a category 5 Signal on SCM-594 (not data quality: a false positive) and a
+# category 7 Signal on SCM-999 (no defect there: a false positive).
+
+DQ = SignalCategory.DATA_QUALITY
+
+
+def _defect(work_item_id: str, defect_type: DataDefectType) -> ExpectedDataDefect:
+    return ExpectedDataDefect(
+        defect_type=defect_type, work_item_ids=(work_item_id,), detection_week=2
+    )
+
+
+MISSING_ESTIMATE = _defect("SCM-594", DataDefectType.MISSING_ESTIMATE)
+WRONG_ITEM = _defect("SCM-600", DataDefectType.HOURS_ON_WRONG_WORK_ITEM)
+
+
+def _defect_key(
+    signals: tuple[ExpectedSignal, ...] = (SL_A,),
+    defects: tuple[ExpectedDataDefect, ...] = (MISSING_ESTIMATE, WRONG_ITEM),
+) -> AnswerKey:
+    return AnswerKey(
+        program_id="PRG-TST",
+        storylines=(
+            Storyline(storyline_id="SL-A", name="Storyline A", start_week=1, detection_week=2),
+        ),
+        weeks=(
+            WeeklyAnswerKey(week=1),
+            WeeklyAnswerKey(week=2, signals=signals, data_defects=defects),
+        ),
+        follow_up=FollowUpAnswer(question="Which SKUs?", pareto_sku_ids=("SKU-1",)),
+    )
+
+
+def _defect_produced() -> Mapping[int, Sequence[Signal]]:
+    return {
+        2: (
+            _produced(2, "WI-A"),
+            _produced(2, "SCM-594", 2, DQ),
+            _produced(2, "SCM-594", 3),
+            _produced(2, "SCM-999", 4, DQ),
+        )
+    }
+
+
+def test_a_signal_that_flags_a_data_defect_is_not_a_false_positive() -> None:
+    card = score_eval(_defect_produced(), _defect_key(), range(1, 3), THRESHOLDS)
+
+    assert [fp.signal.signal_id for fp in card.false_positives] == ["SIG-002-003", "SIG-002-004"]
+    assert card.defect_matched_count == 1
+
+
+def test_defect_matched_signals_leave_the_precision_denominator() -> None:
+    card = score_eval(_defect_produced(), _defect_key(), range(1, 3), THRESHOLDS)
+
+    # 4 produced, 1 flags a defect: precision = 1 matched of the other 3.
+    assert (card.produced_count, card.matched_produced_count) == (4, 1)
+    assert card.precision == Decimal(1) / Decimal(3)
+    assert (card.expected_count, card.matched_expected_count, card.recall) == (1, 1, Decimal(1))
+
+
+def test_data_defects_found_and_missed_are_counted_apart() -> None:
+    card = score_eval(_defect_produced(), _defect_key(), range(1, 3), THRESHOLDS)
+
+    assert (card.found_defect_count, card.expected_defect_count) == (1, 2)
+    assert [(miss.week, miss.expected.work_item_ids) for miss in card.defect_misses] == [
+        (2, ("SCM-600",))
+    ]
+
+
+def test_a_signal_matching_an_expected_signal_stays_a_signal_match() -> None:
+    expected = ExpectedSignal(
+        category=DQ,
+        anchors=SignalAnchors(work_item_ids=("SCM-594",)),
+        level=RiskLevel.LOW,
+        detection_week=2,
+        description="Missing Estimate on SCM-594",
+    )
+    produced = {2: (_produced(2, "SCM-594", 1, DQ),)}
+
+    card = score_eval(produced, _defect_key(signals=(expected,)), range(1, 3), THRESHOLDS)
+
+    assert (card.matched_produced_count, card.defect_matched_count) == (1, 0)
+    assert card.precision == Decimal(1)
+    assert card.found_defect_count == 1
+
+
+def test_without_data_defects_nothing_changes() -> None:
+    card = score_eval(_produced_weeks(), _key(), range(1, 5), THRESHOLDS)
+
+    assert (card.defect_matched_count, card.found_defect_count) == (0, 0)
+    assert card.expected_defect_count == 0
+    assert card.defect_misses == ()
+    assert card.precision == Decimal("0.875")
+
+
+def test_all_produced_signals_flagging_defects_give_no_precision() -> None:
+    produced = {2: (_produced(2, "SCM-594", 1, DQ),)}
+
+    card = score_eval(produced, _defect_key(signals=()), range(1, 3), THRESHOLDS)
+
+    assert (card.produced_count, card.defect_matched_count) == (1, 1)
+    assert card.precision is None
+
+
+def test_a_scorecard_written_before_data_defect_scoring_still_loads() -> None:
+    card = score_eval(_produced_weeks(), _key(), range(1, 5), THRESHOLDS)
+    older = card.model_dump(mode="json")
+    for name in (
+        "defect_matched_count",
+        "expected_defect_count",
+        "found_defect_count",
+        "defect_misses",
+    ):
+        del older[name]
+
+    loaded = Scorecard.model_validate(older)
+
+    assert loaded.defect_matched_count == 0
+    assert loaded.expected_defect_count == 0
+    assert loaded.found_defect_count == 0
+    assert loaded.defect_misses == ()

@@ -21,7 +21,7 @@ deferred:
   - summary: >-
       The code overspend Signal (Workstream anchor only) does not link by D2 to the answer key's SL-1 overspend Signal, which also has Bank Gateway Work Item anchors.
     evidence: |-
-      evals/answer_keys/42/answer_key.json week 4 category 3 Signal anchors INT-830, INT-846, INT-862 and WS-INT; signals_link requires a shared specific anchor when either has one. Settled by the Epic 3 analyst merge or the Epic 4 matcher run.
+      evals/answer_keys/42/answer_key.json week 4 category 3 Signal anchors INT-830, INT-846, INT-862 and WS-INT; signals_link requires a shared specific anchor when either has one. Settled by the Epic 3 analyst merge or the Epic 4 matcher run. 2026-12-01 (spec-fix-eval-scoring): adding local-burn Work Item anchors was tried and dropped by owner decision, because the answer key's background overspend findings are Workstream-only and would stop matching on seeds 10, 21 and 30; SL-1 is left to the Finance Analyst (Story 3.6).
     location: >-
       src/delivery_copilot/domain/compute_finance.py
     severity: medium (unverified)

@@ -4,17 +4,24 @@ The source is the real synthetic MCP server, in process; there are no agent step
 model is called. The expected storyline outcomes are worked out by hand from the answer key
 (``evals/answer_keys/42/answer_key.json``) and the code checks that exist today:
 
-- The only code check that raises a storyline's Signal is the RAID check: a category 5 Signal
-  anchored to each Blocked critical-path Dependency. SL-5 (Item Master risk to Mock Cutover)
-  expects exactly that, a category 5 Signal on DEP-01, from its detection week 5. So SL-5 is
-  raised in week 5: on time, 0 weeks early.
+- The RAID check raises a category 5 Signal anchored to each Blocked critical-path
+  Dependency. SL-5 (Item Master risk to Mock Cutover) expects exactly that, a category 5
+  Signal on DEP-01, from its detection week 5. So SL-5 is raised in week 5: on time.
 - SL-1 expects category 2 and 3 Signals on Work Items (INT-830, ...); the finance check raises
   its category 3 overspend on the Workstream alone, which shares no specific anchor, so it
-  does not link (owner decision D2). SL-2 expects a category 5 Signal on an Assumption, SL-3
+  does not link (owner decision D2; the owner chose on 2026-12-01 to keep it that way and leave
+  SL-1 to the Finance Analyst). SL-2 expects a category 5 Signal on an Assumption, SL-3
   category 2 and 4 Signals, SL-4 and SL-6 category 5 Signals on bug Work Items and an
   utterance: no code check raises those. All five are missed.
 
 So 1 of 6 storylines is on time.
+
+The code raises 47 Signals over the ten weeks. 24 are category 7 Signals that flag the key's
+data defects (weeks 4-10: 2, 2, 2, 3, 5, 5, 5), so they are scored apart, not as false
+positives. Of the other 23, 19 match an expected Signal and 4 are the Workstream-only
+Integrations overspend of weeks 4-7: precision 19 of 23 = 0.83, 4 false positives. Of the 27
+data defects listed over weeks 1-10 (0, 0, 0, 2, 2, 2, 3, 6, 6, 6), the three "Hours on wrong
+Work Item" entries (weeks 8-10) have no code check yet: 24 of 27 are found.
 """
 
 from __future__ import annotations
@@ -104,10 +111,15 @@ def test_dev_seed_weeks_1_to_10(config_dir: Path, tmp_path: Path) -> None:
     assert _tree(DEFAULT_RUNS_DIR) == program_runs_before
     assert "This eval makes no model calls and costs nothing" in text
     assert "1 of 6 on time (target ≥ 5, provisional)" in text
+    assert (
+        "Precision: 0.83 (19 of 23 produced Signals matched; "
+        "24 more matched a data defect; target ≥ 0.80, provisional)"
+    ) in text
+    assert "Data defects: 24 of 27 found (scored apart from Signal precision and recall)" in text
+    assert "Data defects not found: 3 (listed in result.json)" in text
+    assert "False positives for manual review: 4\n" in text
     assert "SL-5 Item Master risk to Mock Cutover: detection week 5, first raised week 5: " in text
-    assert "Precision: " in text
     assert "Recall: " in text
-    assert "False positives for manual review: " in text
     assert "Spend: $0.00 of the $20.00 full-eval cap." in text
 
     result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())

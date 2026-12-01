@@ -2,9 +2,9 @@
 title: 'Fix eval scoring: overspend Signal anchors and data-defect scoring'
 type: 'bugfix'
 created: '2026-12-01'
-status: 'blocked'
+status: 'in-review'
 baseline_revision: '4fdb2accad2308db6e85569a39db09f951f1811a'
-review_loop_iteration: 0
+review_loop_iteration: 1
 followup_review_recommended: false
 context:
   - '{project-root}/docs/engineering-guidelines.md'
@@ -82,6 +82,13 @@ deferred: []
 - Given a Program config with `alert_burn_ratio` changed, when the overspend Signal is raised, then its Work Item anchors follow the configured ratio.
 
 ## Spec Change Log
+
+### 2026-12-01 — Owner decision after the first review (intent gap resolved)
+- Trigger: the high intent-gap finding. The answer key anchors background (no-storyline) Workstream overspend to the Workstream only and SL-1's overspend to the Workstream plus Work Items; under D2 one product Signal cannot match both, so local-burn anchors made SL-1 link on seed 42 but turned every background Testing overspend week on seeds 10, 21 and 30 into a false positive plus a miss.
+- Decision (owner, 2026-12-01, "Ship defect scoring only"): Problem 1 is dropped from this change. The overspend Signal stays anchored to the Workstream only; SL-1 is left to the Finance Analyst (Story 3.6). The Problem 1 parts of the intent contract, the I/O rows on overspend anchors and the local-burn tasks no longer apply; the contract text is kept as written.
+- Amended outside the contract: only the eval scoring parts of attempt 1 were reapplied (`evals/`, `tests/evals/`), plus the patch rows of the first triage (Scorecard field defaults, precision wording when every Signal flagged a defect, a "Data defects not found" line, an exact precision assert in the dev-seed test). The `Decimal("3")` row is moot (its test was in the dropped part).
+- Known-bad state avoided: a product anchor rule that fixes the dev seed by breaking matches on other seeds.
+- KEEP: `matches_data_defect` reusing `signals_link` unchanged; the precision denominator excluding defect-matched Signals; a Signal that matches an expected Signal stays a Signal match.
 
 ## Review Triage Log
 

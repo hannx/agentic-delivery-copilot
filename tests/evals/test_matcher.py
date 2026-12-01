@@ -7,9 +7,16 @@ from unittest.mock import patch
 import pytest
 
 import evals.matcher
-from delivery_contracts.answer_key import ExpectedSignal, RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.answer_key import (
+    DataDefectType,
+    ExpectedDataDefect,
+    ExpectedSignal,
+    RiskLevel,
+    SignalAnchors,
+    SignalCategory,
+)
 from delivery_contracts.signals import Signal, WorkItemCitation
-from evals.matcher import matches
+from evals.matcher import matches, matches_data_defect
 
 
 def _produced(
@@ -75,3 +82,81 @@ def test_level_is_not_compared() -> None:
     produced = _produced(week=4, level=RiskLevel.LOW)
 
     assert matches(produced, _expected(detection_week=4), run_week=4) is True
+
+
+# --- data defects ---
+
+
+def _quality(
+    week: int,
+    *,
+    work_item_ids: tuple[str, ...] = (),
+    drawdown_ids: tuple[str, ...] = (),
+    category: SignalCategory = SignalCategory.DATA_QUALITY,
+) -> Signal:
+    return Signal(
+        signal_id=f"SIG-{week:03d}-001",
+        category=category,
+        anchors=SignalAnchors(work_item_ids=work_item_ids, drawdown_ids=drawdown_ids),
+        citations=(WorkItemCitation(work_item_id="SCM-594"),),
+        week=week,
+        level=RiskLevel.LOW,
+        description="Data quality finding",
+    )
+
+
+def _defect(
+    defect_type: DataDefectType = DataDefectType.MISSING_ESTIMATE,
+    *,
+    work_item_ids: tuple[str, ...] = ("SCM-594",),
+    drawdown_ids: tuple[str, ...] = (),
+) -> ExpectedDataDefect:
+    return ExpectedDataDefect(
+        defect_type=defect_type,
+        work_item_ids=work_item_ids,
+        drawdown_ids=drawdown_ids,
+        detection_week=3,
+    )
+
+
+def test_a_data_quality_signal_on_the_defects_work_item_matches_it() -> None:
+    produced = _quality(4, work_item_ids=("SCM-594",))
+    assert matches_data_defect(produced, _defect(), run_week=4) is True
+
+
+def test_a_data_quality_signal_on_the_defects_drawdown_matches_it() -> None:
+    defect = _defect(
+        DataDefectType.UNLINKED_CONTINGENCY_DRAWDOWN, work_item_ids=(), drawdown_ids=("CD-7",)
+    )
+    assert matches_data_defect(_quality(4, drawdown_ids=("CD-7",)), defect, run_week=4) is True
+
+
+def test_another_category_on_the_defects_work_item_does_not_match() -> None:
+    produced = _quality(4, work_item_ids=("SCM-594",), category=SignalCategory.RISK_AND_STATUS)
+    assert matches_data_defect(produced, _defect(), run_week=4) is False
+
+
+def test_a_data_quality_signal_on_another_work_item_does_not_match() -> None:
+    produced = _quality(4, work_item_ids=("SCM-595",))
+    assert matches_data_defect(produced, _defect(), run_week=4) is False
+
+
+def test_a_data_quality_signal_after_the_run_week_does_not_match_a_defect() -> None:
+    produced = _quality(5, work_item_ids=("SCM-594",))
+    assert matches_data_defect(produced, _defect(), run_week=4) is False
+
+
+def test_defect_matching_delegates_the_link_rule_to_the_domain() -> None:
+    with patch.object(evals.matcher, "signals_link", return_value=False) as link:
+        produced = _quality(4, work_item_ids=("SCM-594",))
+        assert matches_data_defect(produced, _defect(), run_week=4) is False
+
+    [(first, second), _] = link.call_args
+    assert first is produced
+    assert second.category is SignalCategory.DATA_QUALITY
+    assert second.anchors == SignalAnchors(work_item_ids=("SCM-594",))
+
+
+def test_defect_matching_checks_the_run_week() -> None:
+    with pytest.raises(ValueError, match="run_week"):
+        matches_data_defect(_quality(1, work_item_ids=("SCM-594",)), _defect(), run_week=0)

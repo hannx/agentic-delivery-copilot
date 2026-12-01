@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -164,6 +165,9 @@ def test_full_dev_eval_prints_the_scorecard_and_exits_0(tmp_path: Path) -> None:
     # 1 + 1 + 5 + 9 + 17 + 21 + 24 + 29 + 34 + 35 = 176, of which 1 was found.
     assert "Precision: 0.50 (1 of 2 produced Signals matched; target ≥ 0.80, provisional)" in text
     assert "Recall: 0.01 (1 of 176 expected Signals found; target ≥ 0.70, provisional)" in text
+    # Data defects over weeks 1-10 in the key: 0 + 0 + 0 + 2 + 2 + 2 + 3 + 6 + 6 + 6 = 27.
+    assert "Data defects: 0 of 27 found (scored apart from Signal precision and recall)" in text
+    assert "matched a data defect" not in text
     assert "False positives for manual review: 1" in text
     assert "week 3 SIG-003-002 (category 2) WI-NONE: Burn above plan on WI-NONE" in text
     assert "Spend: $0.00 of the $20.00 full-eval cap" in text
@@ -201,6 +205,70 @@ def test_partial_weeks_show_not_due_and_not_covered(tmp_path: Path) -> None:
     assert "not due" in text
     # Counted: SL-1 (detection 4) and SL-5 (detection 5), both missed.
     assert "0 of 2 on time (target ≥ 5, provisional)" in text
+
+
+class _DefectFlaggingRunner(_FakeWeekRunner):
+    """Also raises, in its Signal week, a category 7 Signal on SCM-594 (Missing Estimate)."""
+
+    def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
+        started = super().run_week(program_id=program_id, week=week, runs_dir=runs_dir)
+        if week != self.signal_week:
+            return started
+        flag = Signal(
+            signal_id=f"SIG-{week:03d}-003",
+            category=SignalCategory.DATA_QUALITY,
+            anchors=SignalAnchors(work_item_ids=("SCM-594",)),
+            citations=(WorkItemCitation(work_item_id="SCM-594"),),
+            week=week,
+            level=RiskLevel.LOW,
+            description="SCM-594 has no Estimate",
+        )
+        signals = (*started.computed.signals, flag)
+        return replace(started, computed=ComputeResult(signals=signals))
+
+
+def test_a_signal_flagging_a_data_defect_is_scored_apart(tmp_path: Path) -> None:
+    runner = _DefectFlaggingRunner(signal_week=4)
+
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="4-4"), runner)
+
+    text = console.text
+    # Week 4 produced 3 Signals: INT-830 matches SL-1, the SCM-594 one flags the Missing
+    # Estimate defect, WI-NONE matches nothing. The key's week 4 lists 2 data defects.
+    assert (
+        "Precision: 0.50 (1 of 2 produced Signals matched; 1 more matched a data defect; "
+        "target ≥ 0.80, provisional)"
+    ) in text
+    assert "Data defects: 1 of 2 found (scored apart from Signal precision and recall)" in text
+    assert "Data defects not found: 1 (listed in result.json)" in text
+    assert "False positives for manual review: 1" in text
+    assert "SCM-594" not in text.split("False positives for manual review")[1]
+
+
+class _OnlyDefectRunner(_DefectFlaggingRunner):
+    """Raises only the category 7 Signal on SCM-594 in its Signal week."""
+
+    def run_week(self, *, program_id: str, week: int, runs_dir: Path) -> StartedRun:
+        started = super().run_week(program_id=program_id, week=week, runs_dir=runs_dir)
+        signals = tuple(
+            item
+            for item in started.computed.signals
+            if item.category is SignalCategory.DATA_QUALITY
+        )
+        return replace(started, computed=ComputeResult(signals=signals))
+
+
+def test_precision_says_so_when_every_produced_signal_flagged_a_data_defect(
+    tmp_path: Path,
+) -> None:
+    _, console, _ = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="4-4"), _OnlyDefectRunner(signal_week=4)
+    )
+
+    assert (
+        "Precision: n/a (no Signals left to score: 1 matched a data defect; "
+        "target ≥ 0.80, provisional)"
+    ) in console.text
 
 
 def test_no_produced_signals_shows_precision_n_a(tmp_path: Path) -> None:
