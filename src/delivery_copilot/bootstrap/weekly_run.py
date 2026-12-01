@@ -24,6 +24,7 @@ from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.application.agent_steps import AgentStep
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
@@ -55,6 +56,16 @@ def build_source(config: SourceConfig) -> SourcePort:
         timeout_seconds=config.timeout_seconds,
         disabled_operations=config.disabled_operations,
     )
+
+
+def weekly_agent_steps(config: ProgramConfig) -> tuple[AgentStep, ...]:
+    """Return the agent steps of the Weekly Run of ``config``'s Program.
+
+    The Weekly Run and the eval read this one list, so the eval knows whether a run makes
+    model calls. It is empty until the analysts are wired in (Story 3.8).
+    """
+    del config  # the analysts will be built from the Program config
+    return ()
 
 
 def with_disabled_operations(
@@ -155,6 +166,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             clock=run_clock,
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
+            agent_steps=weekly_agent_steps(config),
             llm_factory=llm_factory,
         )
 

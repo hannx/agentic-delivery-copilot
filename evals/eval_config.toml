@@ -1,0 +1,13 @@
+# Eval settings (FR-49, FR-53). Validated by evals.settings.EvalSettings; unknown keys are refused.
+# The thresholds are PROVISIONAL until judge calibration (Story 4.3) fixes them, and every
+# eval output labels them so.
+
+[thresholds]
+precision = "0.8"        # share of produced Signals that match the answer key
+recall = "0.7"           # share of answer-key Signals that were produced
+storylines_on_time = 5   # storylines raised by their detection week, of the 6 in Phase 1
+
+# Spend cap of one full eval, in US dollars: the sum of every run's agent cost (from traces).
+# At the cap the eval stops and reports the runs it did not make.
+[spend]
+full_eval_max_usd = "20"

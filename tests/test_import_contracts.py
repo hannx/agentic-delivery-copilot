@@ -117,3 +117,26 @@ def test_planted_violation_breaks_its_contract(
     assert not output.startswith("exit=0"), output
     assert f"{contract} BROKEN" in output
     assert module in output
+
+
+@pytest.mark.parametrize(
+    ("planted_file", "forbidden_import"),
+    [
+        ("src/delivery_copilot/cli/leak.py", "import evals.command"),
+        ("src/delivery_copilot/cli/leak.py", "from evals import runner"),
+    ],
+)
+def test_only_the_cli_main_to_eval_command_edge_is_allowed(
+    planted_file: str, forbidden_import: str, tmp_path: Path, repo_root: Path, venv_bin: Path
+) -> None:
+    ignore = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(repo_root / "src", tmp_path / "src", ignore=ignore)
+    shutil.copytree(repo_root / "evals", tmp_path / "evals", ignore=ignore)
+    shutil.copy(repo_root / "pyproject.toml", tmp_path / "pyproject.toml")
+    (tmp_path / planted_file).write_text(f'"""Deliberate violation."""\n\n{forbidden_import}\n')
+    env = os.environ | {"PYTHONPATH": f"{tmp_path / 'src'}{os.pathsep}{tmp_path}"}
+
+    output = _lint_imports(venv_bin, tmp_path, env)
+
+    assert "Copilot never imports evals or the source server BROKEN" in output
+    assert "delivery_copilot.cli.leak" in output

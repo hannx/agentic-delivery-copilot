@@ -2,7 +2,7 @@
 title: 'Story 4.1: Eval runner with isolated state and detection lead time'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'fd8c76f7ff61080415ee317e60f449550005e441'
 review_loop_iteration: 0
 followup_review_recommended: false

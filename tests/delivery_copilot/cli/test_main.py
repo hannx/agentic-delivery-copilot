@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -33,6 +33,7 @@ from delivery_copilot.domain.errors import (
 )
 from delivery_copilot.domain.history import PreviousWeek, RunHistory
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+from evals.command import EvalRequest
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 RUN_ID = "03-20261127T090507Z"
@@ -444,3 +445,100 @@ def test_end_to_end_finalise_then_run_the_next_week(repo_root: Path, tmp_path: P
     )
     assert second.returncode == 0, second.stderr
     assert f"Compared with final week 3 (run {folder.name})." in second.stdout
+
+
+# --- copilot eval ---
+
+
+class _EvaluatorSpy:
+    def __init__(self, code: int = 0) -> None:
+        self.code = code
+        self.calls: list[dict[str, object]] = []
+
+    def __call__(self, **kwargs: object) -> int:
+        self.calls.append(kwargs)
+        return self.code
+
+
+def _invoke_eval(evaluator: Callable[..., int], *args: str) -> tuple[int, str, str]:
+    app = create_app(
+        runner=_RunnerSpy(),
+        finaliser=_FinaliserSpy(),
+        env={},
+        configure=_LoggingSpy(),
+        evaluator=evaluator,
+    )
+    result = CliRunner().invoke(app, ["eval", *args])
+    return result.exit_code, _plain(result.stdout), _plain(result.stderr)
+
+
+def test_eval_passes_its_options_to_the_evaluator(tmp_path: Path) -> None:
+    spy = _EvaluatorSpy()
+
+    code, _, _ = _invoke_eval(
+        spy,
+        "--seed",
+        "dev",
+        "--weeks",
+        "1-10",
+        "--repeats",
+        "2",
+        "--yes",
+        "--eval-root",
+        str(tmp_path),
+    )
+
+    assert code == 0
+    assert spy.calls == [
+        {
+            "request": EvalRequest(seed="dev", weeks="1-10", repeats=2, assume_yes=True),
+            "env": {},
+            "eval_root": tmp_path,
+        }
+    ]
+
+
+def test_eval_defaults_to_all_weeks_one_repeat_and_asking(tmp_path: Path) -> None:
+    spy = _EvaluatorSpy()
+
+    _invoke_eval(spy, "--seed", "heldout", "--allow-heldout")
+
+    assert spy.calls[0]["request"] == EvalRequest(seed="heldout", allow_heldout=True)
+    assert spy.calls[0]["eval_root"] is None
+
+
+def test_eval_exits_with_the_evaluators_code() -> None:
+    assert _invoke_eval(_EvaluatorSpy(code=1), "--seed", "dev")[0] == 1
+    assert _invoke_eval(_EvaluatorSpy(code=2), "--seed", "dev")[0] == 2
+
+
+@pytest.mark.parametrize("args", [["--seed", "prod"], [], ["--seed", "dev", "--repeats", "0"]])
+def test_eval_usage_errors_exit_2(args: list[str]) -> None:
+    spy = _EvaluatorSpy()
+
+    assert _invoke_eval(spy, *args)[0] == 2
+    assert spy.calls == []
+
+
+def test_default_evaluator_refuses_heldout_and_creates_no_eval_folder(tmp_path: Path) -> None:
+    app = create_app(env={}, configure=_LoggingSpy())
+
+    result = CliRunner().invoke(
+        app, ["eval", "--seed", "heldout", "--eval-root", str(tmp_path / "eval_runs")]
+    )
+
+    assert result.exit_code == 1
+    assert "Error: --seed heldout needs --allow-heldout" in _plain(result.stderr)
+    assert not (tmp_path / "eval_runs").exists()
+
+
+def test_default_evaluator_refuses_a_bad_week_range_with_exit_2(tmp_path: Path) -> None:
+    app = create_app(env={}, configure=_LoggingSpy())
+
+    result = CliRunner().invoke(
+        app, ["eval", "--seed", "dev", "--weeks", "5-2", "--eval-root", str(tmp_path / "e")]
+    )
+
+    assert result.exit_code == 2
+    assert "Error: --weeks 5-2" in _plain(result.stderr)
+    assert not (tmp_path / "e").exists()
