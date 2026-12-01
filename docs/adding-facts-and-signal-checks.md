@@ -77,7 +77,7 @@ A drawdown fact has the scope `drawdown.<slug>` (for example `contingency_drawdo
 
 ## A Signal check
 
-A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and citing its burn, Actual Cost and Planned Value facts.
+A check returns `SignalProposal`s for the run's week, each citing the facts behind it with `FactCitation`, anchored to the records it is about. Thresholds come from the Program config. Example: `compute_finance` raises one category 3 Signal, level High, per Workstream whose `burn_vs_plan` is more than `thresholds.workstream_overspend` over plan, anchored to the Workstream and to its Work Items at local burn (hours logged up to the run week at least `thresholds.alert_burn_ratio`, default 1.5, times their Estimate; `finance.local_burn_work_item_ids`), and citing its burn, Actual Cost and Planned Value facts. The Work Item anchors let it link (D2) to an expected Signal on the Work Items that ran over; the answer key anchors its overspend findings by the same rule (storyline scripts, owner-approved 2026-12-01), and a test pins the config ratio to the generator's.
 
 Signal-only examples:
 

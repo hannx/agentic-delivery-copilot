@@ -6,6 +6,7 @@ import json
 import random
 from dataclasses import replace
 from datetime import UTC, datetime, time
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,7 @@ from mcp_delivery_data.generator import (
     main,
     write_program,
 )
+from mcp_delivery_data.snapshots import snapshot
 
 CLOCK = FixedClock(datetime.combine(DEFAULT_START_DATE, time(0), UTC))
 WEEKS = range(1, 11)
@@ -426,3 +428,33 @@ def test_a_planted_utterance_in_no_snapshot_raises(
     lost = replace(program.transcripts, injection_ids=("TR-99-1-U01",))
     with pytest.raises(UtteranceNotFoundError, match="TR-99-1-U01"):
         build_answer_key(replace(program, transcripts=lost))
+
+
+def test_background_overspend_anchors_the_work_items_at_local_burn_each_week() -> None:
+    # Seed 10: the Testing Workstream is overspent from background noise alone (storyline
+    # scripts, implementation note). The rule (FR-29, storyline scripts "Local burn", owner
+    # approval 2026-12-01): each week's background overspend finding is anchored to the
+    # Workstream and to its Work Items whose hours logged so far are at least 1.5 times a
+    # positive Estimate, the same rule the product's overspend Signal uses.
+    program = _build(10)
+    key = build_answer_key(program)
+    background = [
+        (weekly.week, signal)
+        for weekly in key.weeks
+        for signal in weekly.signals
+        if signal.category is SignalCategory.SYSTEMIC_OVERSPEND and signal.storyline_id is None
+    ]
+    assert background
+    for week, signal in background:
+        assert signal.anchors.workstream_ids == ("WS-TST",)
+        burning = sorted(
+            item.work_item_id
+            for item in snapshot(program, week).work_items
+            if item.workstream_id == "WS-TST"
+            and item.estimate_hours is not None
+            and item.estimate_hours > 0
+            and sum(entry.hours for entry in item.logged_hours)
+            >= Decimal("1.5") * item.estimate_hours
+        )
+        assert burning, week
+        assert list(signal.anchors.work_item_ids) == burning, week

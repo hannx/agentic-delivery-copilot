@@ -162,7 +162,7 @@ def _scorecard_lines(card: Scorecard) -> list[str]:
     )
     lines.append(
         f"  Data defects: {card.found_defect_count} of {card.expected_defect_count} found "
-        "(scored apart from Signal precision and recall)"
+        "(each counted in every week it is listed; scored apart from Signal precision and recall)"
     )
     if card.defect_misses:
         lines.append(f"  Data defects not found: {len(card.defect_misses)} (listed in result.json)")

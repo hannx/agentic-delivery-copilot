@@ -166,7 +166,10 @@ def test_full_dev_eval_prints_the_scorecard_and_exits_0(tmp_path: Path) -> None:
     assert "Precision: 0.50 (1 of 2 produced Signals matched; target ≥ 0.80, provisional)" in text
     assert "Recall: 0.01 (1 of 176 expected Signals found; target ≥ 0.70, provisional)" in text
     # Data defects over weeks 1-10 in the key: 0 + 0 + 0 + 2 + 2 + 2 + 3 + 6 + 6 + 6 = 27.
-    assert "Data defects: 0 of 27 found (scored apart from Signal precision and recall)" in text
+    assert (
+        "Data defects: 0 of 27 found (each counted in every week it is listed; "
+        "scored apart from Signal precision and recall)"
+    ) in text
     assert "matched a data defect" not in text
     assert "False positives for manual review: 1" in text
     assert "week 3 SIG-003-002 (category 2) WI-NONE: Burn above plan on WI-NONE" in text
@@ -239,7 +242,10 @@ def test_a_signal_flagging_a_data_defect_is_scored_apart(tmp_path: Path) -> None
         "Precision: 0.50 (1 of 2 produced Signals matched; 1 more matched a data defect; "
         "target ≥ 0.80, provisional)"
     ) in text
-    assert "Data defects: 1 of 2 found (scored apart from Signal precision and recall)" in text
+    assert (
+        "Data defects: 1 of 2 found (each counted in every week it is listed; "
+        "scored apart from Signal precision and recall)"
+    ) in text
     assert "Data defects not found: 1 (listed in result.json)" in text
     assert "False positives for manual review: 1" in text
     assert "SCM-594" not in text.split("False positives for manual review")[1]

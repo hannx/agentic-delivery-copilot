@@ -187,6 +187,44 @@ def test_a_workstream_over_the_threshold_raises_a_category_3_signal(
     assert signal.description == "Workstream WS-B cost burn is more than 15% over plan to date"
 
 
+def _with_hours(raw: dict[str, Any], work_item_id: str, hours: str) -> dict[str, Any]:
+    """Replace all of a Work Item's logged hours with ``hours`` in the fixture's week 3."""
+    item = next(item for item in raw["work_items"] if item["work_item_id"] == work_item_id)
+    item["logged_hours"] = [{"hours": hours, "person_id": "P-001", "week": 3}]
+    return raw
+
+
+def test_overspend_also_anchors_the_workstreams_work_items_at_local_burn(
+    config: ProgramConfig,
+) -> None:
+    raw = _with_hours(_raw(), "B-1", "60")  # 60 h of an Estimate of 40: 1.5 x
+    [signal] = _run(config, raw).signals
+    assert signal.anchors == SignalAnchors(work_item_ids=("B-1",), workstream_ids=("WS-B",))
+
+
+def test_overspend_does_not_anchor_another_workstreams_local_burn(
+    config: ProgramConfig,
+) -> None:
+    raw = _with_hours(_raw(), "B-1", "25")  # WS-B overspent, B-1 below 1.5 x its Estimate
+    raw = _with_hours(raw, "A-3", "40")  # A-3 at 2.5 x its Estimate of 16, in WS-A
+    by_workstream = {
+        signal.anchors.workstream_ids: signal.anchors.work_item_ids
+        for signal in _run(config, raw).signals
+    }
+    assert by_workstream[("WS-B",)] == ()
+
+
+def test_the_local_burn_ratio_comes_from_the_config(config: ProgramConfig) -> None:
+    raw = _with_hours(_raw(), "B-1", "60")
+    strict = config.model_copy(
+        update={
+            "thresholds": config.thresholds.model_copy(update={"alert_burn_ratio": Decimal("3")})
+        }
+    )
+    [signal] = _run(strict, raw).signals
+    assert signal.anchors == SignalAnchors(workstream_ids=("WS-B",))
+
+
 def test_the_threshold_comes_from_the_config(config: ProgramConfig) -> None:
     raw = _raw()
     b_1 = next(item for item in raw["work_items"] if item["work_item_id"] == "B-1")

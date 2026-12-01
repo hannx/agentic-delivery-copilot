@@ -64,15 +64,46 @@ def owning_storyline(
     return None
 
 
-def _overspend(workstream_id: str, week: int, work_item_ids: tuple[str, ...]) -> ExpectedSignal:
+def _overspend(
+    workstream_id: str,
+    week: int,
+    work_item_ids: tuple[str, ...],
+    *,
+    storyline_id: str | None,
+) -> ExpectedSignal:
     return ExpectedSignal(
-        storyline_id=sl1.STORYLINE_ID if work_item_ids else None,
+        storyline_id=storyline_id,
         category=SignalCategory.SYSTEMIC_OVERSPEND,
         anchors=SignalAnchors(workstream_ids=(workstream_id,), work_item_ids=work_item_ids),
         level=RiskLevel.HIGH,
         detection_week=week,
         description=f"{workstream_id} cost burn is more than 15% over plan to date",
     )
+
+
+def _background_overspend(
+    views: Sequence[Snapshot], workstream_id: str, detected: int, last: int
+) -> list[Entry]:
+    """A background overspend finding, listed week by week with that week's anchors.
+
+    Each week's finding is anchored to the Workstream and to its Work Items at local burn in
+    that week's snapshot (``detection.local_burn_work_item_ids``), the same rule the
+    product's overspend Signal uses, so the two link by D2 (owner approval 2026-12-01).
+    """
+    by_week = {view.week: view for view in views}
+    return [
+        Entry(
+            _overspend(
+                workstream_id,
+                detected,
+                detection.local_burn_work_item_ids(by_week[week], workstream_id),
+                storyline_id=None,
+            ),
+            week,
+            week,
+        )
+        for week in range(detected, last + 1)
+    ]
 
 
 def background_entries(
@@ -92,11 +123,16 @@ def background_entries(
     workstreams = tuple(ws.workstream_id for ws in views[-1].workstreams)
     for workstream_id, week in detection.overspend_weeks(finance, workstreams).items():
         if workstream_id != sl1.WORKSTREAM_ID:
-            entries.append(Entry(_overspend(workstream_id, week, ()), week, last))
+            entries += _background_overspend(views, workstream_id, week, last)
             continue
         if week < bank_gateway_week:
-            entries.append(Entry(_overspend(workstream_id, week, ()), week, bank_gateway_week - 1))
-        bank = _overspend(workstream_id, bank_gateway_week, plan.bank_gateway.work_item_ids)
+            entries += _background_overspend(views, workstream_id, week, bank_gateway_week - 1)
+        bank = _overspend(
+            workstream_id,
+            bank_gateway_week,
+            plan.bank_gateway.work_item_ids,
+            storyline_id=sl1.STORYLINE_ID,
+        )
         entries.append(Entry(bank, bank_gateway_week, last))
     for work_item_id, week in sorted(detection.local_burn_weeks(views).items()):
         signal = ExpectedSignal(

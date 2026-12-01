@@ -21,7 +21,7 @@ deferred:
   - summary: >-
       The code overspend Signal (Workstream anchor only) does not link by D2 to the answer key's SL-1 overspend Signal, which also has Bank Gateway Work Item anchors.
     evidence: |-
-      evals/answer_keys/42/answer_key.json week 4 category 3 Signal anchors INT-830, INT-846, INT-862 and WS-INT; signals_link requires a shared specific anchor when either has one. Settled by the Epic 3 analyst merge or the Epic 4 matcher run. 2026-12-01 (spec-fix-eval-scoring): adding local-burn Work Item anchors was tried and dropped by owner decision, because the answer key's background overspend findings are Workstream-only and would stop matching on seeds 10, 21 and 30; SL-1 is left to the Finance Analyst (Story 3.6).
+      evals/answer_keys/42/answer_key.json week 4 category 3 Signal anchors INT-830, INT-846, INT-862 and WS-INT; signals_link requires a shared specific anchor when either has one. Settled by the Epic 3 analyst merge or the Epic 4 matcher run. Settled 2026-12-01 (spec-fix-eval-scoring, owner decision "One rule for both"): the overspend Signal and the answer key's background overspend findings are both anchored to the Workstream plus its Work Items at local burn that week (logged at least alert_burn_ratio x a positive Estimate), so SL-1 links in week 4 on seed 42 and every background overspend on seeds 0-99 still links.
     location: >-
       src/delivery_copilot/domain/compute_finance.py
     severity: medium (unverified)
@@ -148,7 +148,7 @@ Fact IDs: `<namespace>.program`, `<namespace>.workstream.<slug>`, `<namespace>.m
 
 Ownership to avoid duplicate IDs across parallel stories: 2.4 registers `planned_value`, `earned_value` (0/100), `actual_cost`, `budget`, `eac` per scope and contingency reserve/used/remaining for the Program, because the forecast needs them; 2.5 adds the other EVM facts and 50/50; 2.6 adds drawdown breakdown facts. Steps run by `order` then key; a step's `facts` receives the registry built so far, so 2.5 can read 2.4's facts.
 
-The code overspend Signal is anchored to the Workstream only (story AC). The answer key's SL-1 Signal also carries Bank Gateway Work Item anchors, so by D2 they do not link; recorded as deferred for Epic 3/4.
+The code overspend Signal is anchored to the Workstream only (story AC). The answer key's SL-1 Signal also carries Bank Gateway Work Item anchors, so by D2 they do not link; recorded as deferred for Epic 3/4. Settled 2026-12-01 (spec-fix-eval-scoring): the Signal now also carries the Workstream's Work Items at local burn as anchors.
 
 ## Verification
 

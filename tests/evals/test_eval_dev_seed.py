@@ -7,21 +7,26 @@ model is called. The expected storyline outcomes are worked out by hand from the
 - The RAID check raises a category 5 Signal anchored to each Blocked critical-path
   Dependency. SL-5 (Item Master risk to Mock Cutover) expects exactly that, a category 5
   Signal on DEP-01, from its detection week 5. So SL-5 is raised in week 5: on time.
-- SL-1 expects category 2 and 3 Signals on Work Items (INT-830, ...); the finance check raises
-  its category 3 overspend on the Workstream alone, which shares no specific anchor, so it
-  does not link (owner decision D2; the owner chose on 2026-12-01 to keep it that way and leave
-  SL-1 to the Finance Analyst). SL-2 expects a category 5 Signal on an Assumption, SL-3
-  category 2 and 4 Signals, SL-4 and SL-6 category 5 Signals on bug Work Items and an
-  utterance: no code check raises those. All five are missed.
+- The finance check raises its category 3 overspend on Integrations once its burn is more
+  than 15% over plan, anchored also to the Integrations Work Items at local burn (logged at
+  least 1.5 times a positive Estimate; owner-approved rule of 2026-12-01). SL-1 (Bank Gateway
+  overrun) expects a category 3 Signal on Integrations and the Bank Gateway Work Items from
+  its detection week 4; the lead Work Item INT-830 is at local burn by then, so the two share
+  a Work Item and link (owner decision D2). So SL-1 is raised in week 4: on time.
+- SL-2 expects a category 5 Signal on an Assumption, SL-3 category 2 and 4 Signals, SL-4 and
+  SL-6 category 5 Signals on bug Work Items and an utterance: no code check raises those. All
+  four are missed.
 
-So 1 of 6 storylines is on time.
+So 2 of 6 storylines are on time.
 
 The code raises 47 Signals over the ten weeks. 24 are category 7 Signals that flag the key's
 data defects (weeks 4-10: 2, 2, 2, 3, 5, 5, 5), so they are scored apart, not as false
-positives. Of the other 23, 19 match an expected Signal and 4 are the Workstream-only
-Integrations overspend of weeks 4-7: precision 19 of 23 = 0.83, 4 false positives. Of the 27
-data defects listed over weeks 1-10 (0, 0, 0, 2, 2, 2, 3, 6, 6, 6), the three "Hours on wrong
-Work Item" entries (weeks 8-10) have no code check yet: 24 of 27 are found.
+positives. The other 23 all match an expected Signal: the 19 matched before the shared rule
+plus the Integrations overspend of weeks 4-7, which now links to SL-1. Precision 23 of 23 =
+1.00, recall 23 of 176 = 0.13, no false positives. Of the 27 data-defect listings over weeks
+1-10 (0, 0, 0, 2, 2, 2, 3, 6, 6, 6; a defect is listed in every week from its detection
+week), the three of "Hours on wrong Work Item" on FIN-503 (weeks 8-10) have no code check
+yet: 24 of 27 are found.
 """
 
 from __future__ import annotations
@@ -110,28 +115,39 @@ def test_dev_seed_weeks_1_to_10(config_dir: Path, tmp_path: Path) -> None:
     assert finals == [f"{week:02d}" for week in range(1, 11)]
     assert _tree(DEFAULT_RUNS_DIR) == program_runs_before
     assert "This eval makes no model calls and costs nothing" in text
-    assert "1 of 6 on time (target ≥ 5, provisional)" in text
+    assert "2 of 6 on time (target ≥ 5, provisional)" in text
     assert (
-        "Precision: 0.83 (19 of 23 produced Signals matched; "
+        "SL-1 Bank Gateway overrun (Integrations): detection week 4, first raised week 4: " in text
+    )
+    assert (
+        "Precision: 1.00 (23 of 23 produced Signals matched; "
         "24 more matched a data defect; target ≥ 0.80, provisional)"
     ) in text
-    assert "Data defects: 24 of 27 found (scored apart from Signal precision and recall)" in text
+    assert "Recall: 0.13 (23 of 176 expected Signals found; target ≥ 0.70, provisional)" in text
+    assert (
+        "Data defects: 24 of 27 found (each counted in every week it is listed; "
+        "scored apart from Signal precision and recall)"
+    ) in text
     assert "Data defects not found: 3 (listed in result.json)" in text
-    assert "False positives for manual review: 4\n" in text
+    assert "False positives for manual review: 0\n" in text
     assert "SL-5 Item Master risk to Mock Cutover: detection week 5, first raised week 5: " in text
-    assert "Recall: " in text
     assert "Spend: $0.00 of the $20.00 full-eval cap." in text
 
     result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
     card = result["scorecards"][0]["scorecard"]
     statuses = {item["storyline_id"]: item["status"] for item in card["storylines"]}
     assert statuses == {
-        "SL-1": "missed",
+        "SL-1": "on time",
         "SL-2": "missed",
         "SL-3": "missed",
         "SL-4": "missed",
         "SL-5": "on time",
         "SL-6": "missed",
     }
+    missed = [
+        (item["week"], item["expected"]["defect_type"], item["expected"]["work_item_ids"])
+        for item in card["defect_misses"]
+    ]
+    assert missed == [(week, "Hours on wrong Work Item", ["FIN-503"]) for week in (8, 9, 10)]
     assert [run["week"] for run in result["execution"]["runs"]] == list(range(1, 11))
     assert result["agent_parts"] == []
