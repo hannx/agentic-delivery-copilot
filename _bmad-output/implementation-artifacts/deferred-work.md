@@ -48,3 +48,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-error-log.md`
   summary: The hook's turn backstop counts tool calls against `max_turns`, while the SDK counts assistant turns, so parallel tool calls can trip the backstop early.
   evidence: Measure the analysts' tool-call counts in Stories 3.5–3.8, then raise the backstop or add a separate `max_tool_calls` setting.
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-1-deterministic-query-tools-that-register-their-results-as-facts.md`
+  summary: The hours tool gives hours by Work Item in a Workstream, not by cause category.
+  evidence: The source data has no cause field; splitting hours by cause from Work Item descriptions is a judgment for Story 6.2's Work Item reader, which can group the tool's per-Work-Item hours facts.

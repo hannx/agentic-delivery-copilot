@@ -30,7 +30,8 @@ class _Answer(BaseModel):
 def test_every_registered_product_tool_is_internal() -> None:
     names = [sdk_tool.name for sdk_tool in PRODUCT_TOOLS]
     assert len(names) == len(set(names))
-    for sdk_tool in PRODUCT_TOOLS:  # pragma: no cover  # no product tool until Story 3.5
+    assert PRODUCT_TOOLS
+    for sdk_tool in PRODUCT_TOOLS:
         result = check_tool_is_internal(sdk_tool.name, sdk_tool.description)
         assert result.passed, result.detail
 

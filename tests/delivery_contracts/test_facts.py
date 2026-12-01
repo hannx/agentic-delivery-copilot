@@ -233,3 +233,42 @@ def test_getting_an_unknown_fact_fails_with_its_id() -> None:
 
 def test_registry_error_is_a_value_error() -> None:
     assert issubclass(FactRegistryError, ValueError)
+
+
+# --- Story 6.1: Follow-up query namespaces and the count unit ---
+
+
+@pytest.mark.parametrize(
+    ("namespace", "audience"),
+    [
+        ("uat_blocked_scenarios", FactAudience.CLIENT_SAFE),
+        ("sku_count", FactAudience.CLIENT_SAFE),
+        ("sku_blocked_scenarios", FactAudience.CLIENT_SAFE),
+        ("sku_cumulative_share", FactAudience.CLIENT_SAFE),
+        ("pareto_sku_count", FactAudience.CLIENT_SAFE),
+        ("pareto_sku_share", FactAudience.CLIENT_SAFE),
+        ("pareto_scenario_share", FactAudience.CLIENT_SAFE),
+        ("dependency_work_items", FactAudience.CLIENT_SAFE),
+        ("dependency_critical_work_items", FactAudience.CLIENT_SAFE),
+        ("work_item_logged_hours", FactAudience.INTERNAL),
+        ("work_item_estimate_hours", FactAudience.INTERNAL),
+        ("workstream_logged_hours", FactAudience.INTERNAL),
+    ],
+)
+def test_follow_up_query_namespaces_have_their_audience(
+    namespace: str, audience: FactAudience
+) -> None:
+    assert FACT_NAMESPACES[namespace] is audience
+
+
+def test_a_count_fact_takes_no_currency() -> None:
+    fact = Fact.model_validate(
+        {
+            "fact_id": "sku_count.program",
+            "value": Decimal(40),
+            "unit": FactUnit.COUNT,
+            "sources": (SourceReference(dataset="skus"),),
+        }
+    )
+    assert fact.unit is FactUnit.COUNT
+    assert fact.currency is None

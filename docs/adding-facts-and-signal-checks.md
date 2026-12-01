@@ -41,14 +41,14 @@ Fact.model_validate(
     {
         "fact_id": fact_id("cpi", "workstream", "WS-INT"),  # -> "cpi.workstream.ws_int"
         "value": cpi,  # Decimal, unrounded
-        "unit": FactUnit.RATIO,  # money, ratio, percent, hours or weeks
+        "unit": FactUnit.RATIO,  # money, ratio, percent, hours, weeks or count
         "derived_from": ("earned_value.workstream.ws_int", "actual_cost.workstream.ws_int"),
     }
 )
 ```
 
 - **ID:** `<namespace>.program`, `<namespace>.workstream.<slug>` or `<namespace>.milestone.<slug>`. Build it with `fact_id`, which lowercases source IDs and turns other characters into `_`.
-- **Value:** `Decimal`, never rounded. Rounding happens once, when a renderer calls `resolve_fact` (money half up to 0.01; ratios and weeks to 0.0001; percent and hours to 0.1). A `percent` fact holds a ratio (`0.15`) and is shown times 100 (`15.0%`), as `burn_vs_plan` is.
+- **Value:** `Decimal`, never rounded. Rounding happens once, when a renderer calls `resolve_fact` (money half up to 0.01; ratios and weeks to 0.0001; percent and hours to 0.1; counts to whole numbers). A `percent` fact holds a ratio (`0.15`) and is shown times 100 (`15.0%`), as `burn_vs_plan` is.
 - **Money:** give `currency` (the contract's); other units take none. A run has one currency.
 - **Provenance:** at least one `SourceReference` (dataset, optional record IDs, optional `workstream_id` it was narrowed to) or one derived-from fact that is already registered.
 - **Audience:** never set it. It comes from the namespace rule, `FACT_NAMESPACES` in `src/delivery_contracts/facts.py`: internal figures never reach the SteerCo Pack (G-7).
@@ -65,6 +65,11 @@ Adding a namespace is a one-line addition to `FACT_NAMESPACES`, with its audienc
 | `penalty_exposure`, `bonus_at_risk` | Program and each Milestone | 2.4 |
 | `cost_variance`, `schedule_variance`, `cpi`, `spi`, `etc`, `earned_schedule`, `schedule_variance_time`, `spi_time` (VAC and TCPI in Phase 2) | Program and each Workstream | 2.5 (`compute_evm`, order 300) |
 | `contingency_drawdown`, `contingency_linked`, `contingency_unlinked` | Program | 2.6 |
+| `uat_blocked_scenarios`, `sku_count`, `pareto_sku_count`, `pareto_sku_share`, `pareto_scenario_share` (client-safe) | Program | 6.1 (query session) |
+| `sku_blocked_scenarios`, `sku_cumulative_share` (client-safe) | each SKU (`sku.<slug>`) | 6.1 (query session) |
+| `dependency_work_items`, `dependency_critical_work_items` (client-safe) | each Dependency (`dependency.<slug>`) | 6.1 (query session) |
+| `work_item_logged_hours`, `work_item_estimate_hours` (internal) | each Work Item (`work_item.<slug>`) | 6.1 (query session) |
+| `workstream_logged_hours` (internal) | each Workstream | 6.1 (query session) |
 
 A step that needs another story's facts runs after it (higher `order`) and reads them from the registry it is given; it never registers them again.
 
@@ -84,6 +89,12 @@ Signal-only examples:
 ## Earned Value crediting rule
 
 `[earned_value] crediting_rule` in the Program config decides how a Work Item earns its Planned Value: `0/100` (default) credits its full Planned Value when it is Done; `50/50` credits half once it has left To Do (its latest status is anything else) and the rest when Done. `compute_finance` applies it to `earned_value`, so every figure derived from EV (EAC, CPI, Earned Schedule, ...) follows it.
+
+## Query tools
+
+A Follow-up question (FR-10, UJ-1) gets its numbers from deterministic query tools, not from a compute step. `domain/queries.py` holds the pure queries (SKUs ranked by the blocked UAT scenarios they are the primary blocker of, with the 80% Pareto set; hours by Work Item in a Workstream; Work Items linked to a Dependency, each with its latest status, whatever it is). `domain/query_session.py`'s `QuerySession(snapshot, registry)` runs one on the loaded week, registers every number as a fact in the run's registry (namespaces above) and returns a Pydantic result in which every number is a `FactValue` (fact ID and the `format_value` text). A fact already registered with the same value, unit and sources is reused, so asking twice adds nothing; a different value for the same ID raises `FactRegistryError`. A missing dataset, an unknown Workstream or Dependency, or a blocked scenario without a primary blocker raises `QueryError` and registers nothing.
+
+`agents/query_tools.py` exposes them as the in-process tools `rank_skus_by_blocked_uat_scenarios`, `hours_by_work_item` and `work_items_blocked_by_dependency` (in `PRODUCT_TOOLS`). The tools are static, so the caller binds the run's session around the agent call with `with bind_query_session(session): ...`. Every data problem (no bound session, invalid arguments, a `QueryError`) comes back as an error result with a fixed reason; a `FactRegistryError` is a programming error and propagates.
 
 ## Showing facts
 
