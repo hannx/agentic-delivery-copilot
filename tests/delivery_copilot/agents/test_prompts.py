@@ -25,3 +25,13 @@ def test_the_risk_analyst_prompt_points_to_the_untrusted_data_rule_and_names_its
 def test_an_unknown_or_bad_name_is_refused(name: str) -> None:
     with pytest.raises(PromptNotFoundError):
         load_prompt(name)
+
+
+def test_the_finance_analyst_prompt_names_its_tool_and_the_fact_token_rule() -> None:
+    prompt = load_prompt("finance_analyst")
+    assert prompt == (PROMPTS_DIR / "finance_analyst.md").read_text(encoding="utf-8")
+    assert "`[[fact:<fact_id>]]`" in prompt
+    assert "`hours_by_work_item`" in prompt
+    assert "one JSON document" in prompt
+    assert "category 7 Signal" in prompt
+    assert "suspected_injections" in prompt

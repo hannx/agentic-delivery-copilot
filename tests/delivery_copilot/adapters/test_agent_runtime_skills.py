@@ -30,6 +30,7 @@ from delivery_contracts.model_roles import (
 )
 from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
+from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
 from delivery_copilot.ports.llm import LLMRequest
 
 BUNDLED_CLI = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
@@ -169,7 +170,7 @@ def _skills(init: dict[str, Any]) -> list[str]:
 
 
 def test_repo_and_user_skills_do_not_load_but_the_product_plugin_does(tmp_path: Path) -> None:
-    argv, cwd = _argv(ClaudeSdkLLM(DEFAULT_MODEL_ROLES, AGENT_RUNTIME_DIR))
+    argv, cwd = _argv(ClaudeSdkLLM(DEFAULT_MODEL_ROLES, AGENT_RUNTIME_DIR, tools=PRODUCT_TOOLS))
     init = _init_message(argv, cwd, _home(tmp_path))
 
     skills = _skills(init)
@@ -195,7 +196,7 @@ def test_product_plugin_skill_loads_qualified(tmp_path: Path) -> None:
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
         model="claude-sonnet-5-5", effort="medium", skills=("demo-skill",)
     )
-    argv, cwd = _argv(ClaudeSdkLLM(ModelRoles(roles=roles), runtime))
+    argv, cwd = _argv(ClaudeSdkLLM(ModelRoles(roles=roles), runtime, tools=PRODUCT_TOOLS))
 
     init = _init_message(argv, cwd, _home(tmp_path))
 
@@ -207,7 +208,7 @@ def test_product_plugin_skill_loads_qualified(tmp_path: Path) -> None:
 def test_control_run_with_author_settings_loads_their_skills(
     tmp_path: Path, repo_root: Path
 ) -> None:
-    argv, _ = _argv(ClaudeSdkLLM(DEFAULT_MODEL_ROLES, AGENT_RUNTIME_DIR))
+    argv, _ = _argv(ClaudeSdkLLM(DEFAULT_MODEL_ROLES, AGENT_RUNTIME_DIR, tools=PRODUCT_TOOLS))
     assert "--setting-sources=" in argv
     control = [
         "--setting-sources=user,project" if arg == "--setting-sources=" else arg for arg in argv

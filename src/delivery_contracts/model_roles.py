@@ -80,7 +80,9 @@ DEFAULT_MODEL_ROLES = ModelRoles(
         AgentRole.RISK_ANALYST: ModelRoleSettings(
             model=_SONNET, effort="medium", skills=("raid-rubric",)
         ),
-        AgentRole.FINANCE_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
+        AgentRole.FINANCE_ANALYST: ModelRoleSettings(
+            model=_SONNET, effort="medium", allowed_tools=("hours_by_work_item",)
+        ),
         AgentRole.SCOPE_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
         AgentRole.PACK_WRITER: ModelRoleSettings(model=_OPUS, effort="high"),
         AgentRole.FOLLOWUP_ORCHESTRATOR: ModelRoleSettings(model=_OPUS, effort="high"),
@@ -89,4 +91,5 @@ DEFAULT_MODEL_ROLES = ModelRoles(
     }
 )
 """Starting assignment from AD-9. Tools and Skills are added by the agent stories: the Risk
-Analyst applies the ``raid-rubric`` Skill (Story 3.5)."""
+Analyst applies the ``raid-rubric`` Skill (Story 3.5); the Finance Analyst may call the
+``hours_by_work_item`` query tool (Story 3.6)."""

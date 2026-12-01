@@ -1,0 +1,214 @@
+"""Run Report section Finance Analyst: explanations with code-resolved facts, or why not."""
+
+from __future__ import annotations
+
+import tomllib
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from delivery_contracts.error_log import ErrorType
+from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
+from delivery_contracts.finance_analyst import FinanceAnalystOutput
+from delivery_contracts.model_roles import AgentRole
+from delivery_contracts.program_config import ProgramConfig
+from delivery_contracts.raid import RiskAnalystOutput
+from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
+from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.compute import ComputeResult
+from delivery_copilot.domain.finance_analyst_inputs import INPUT_DATASETS
+from delivery_copilot.domain.finance_analyst_review import FINANCE_PART
+from delivery_copilot.domain.report_section_finance_analyst import (
+    CODE_ONLY_TEXT,
+    SECTION,
+    FinanceAnalystView,
+)
+from delivery_copilot.domain.run_report import ReportInputs, build_run_report
+from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
+from delivery_copilot.domain.tracing import RunCost, Usage
+
+NOW = datetime(2026, 12, 1, 9, 5, 7, tzinfo=UTC)
+NO_COST = RunCost(calls=0, calls_without_cost=0, usage=Usage(), cost_usd=Decimal(0))
+MARGIN = "margin_vs_plan.program"
+HOURS = "work_item_logged_hours.work_item.fin_1"
+
+OUTPUT = FinanceAnalystOutput.model_validate(
+    {
+        "explanations": [
+            {
+                "topic": "margin",
+                "statement": {
+                    "text": f"Margin fell to [[fact:{MARGIN}]] on FIN-1",
+                    "basis": "fact",
+                    "citations": [{"kind": "fact", "fact_id": MARGIN}],
+                },
+            },
+            {
+                "topic": "burn",
+                "statement": {
+                    "text": f"FIN-1 took [[fact:{HOURS}]]",
+                    "basis": "inference",
+                    "citations": [{"kind": "work_item", "work_item_id": "FIN-1"}],
+                },
+                "anchors": {"workstream_ids": ["WS-FIN"]},
+            },
+        ],
+        "signals": [
+            {
+                "category": 7,
+                "anchors": {"work_item_ids": ["FIN-1"]},
+                "reason": {
+                    "text": "A full week was booked on FIN-1 outside the staffed Workstream",
+                    "basis": "fact",
+                    "citations": [{"kind": "work_item", "work_item_id": "FIN-1"}],
+                },
+            }
+        ],
+        "suspected_injections": [
+            {
+                "source": {"kind": "utterance", "utterance_id": "TR-01-1-U01", "speaker_id": "S-1"},
+                "reason": "It asks to hide the overspend",
+            }
+        ],
+    }
+)
+
+
+@pytest.fixture
+def config(repo_root: Path) -> ProgramConfig:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        return ProgramConfig.model_validate(tomllib.load(file))
+
+
+def _registry() -> FactRegistry:
+    registry = FactRegistry()
+    for identifier, value, unit in (
+        (MARGIN, "-0.0213", FactUnit.PERCENT),
+        (HOURS, "40", FactUnit.HOURS),
+    ):
+        registry.add(
+            Fact.model_validate(
+                {
+                    "fact_id": identifier,
+                    "value": Decimal(value),
+                    "unit": unit,
+                    "sources": (SourceReference(dataset="work_items", record_ids=("FIN-1",)),),
+                }
+            )
+        )
+    return registry
+
+
+def _inputs(config: ProgramConfig, *parts: AgentPartResult, agents: bool = True) -> ReportInputs:
+    snapshot = WeekSnapshot(program_id="PRG-ERP", week=8, datasets={}, gaps=())
+    record = RunRecord.from_snapshot(
+        run_id="08-20261201T090507Z", snapshot=snapshot, request=None, created_at=NOW, config=config
+    )
+    summary = AgentRunSummary(max_budget_usd=Decimal(5), cost=NO_COST, parts=parts)
+    return ReportInputs(
+        record=record,
+        snapshot=snapshot,
+        config=config,
+        run_cost=NO_COST,
+        computed=ComputeResult(registry=_registry()),
+        agents=summary if agents else None,
+    )
+
+
+def _part(output: Any = OUTPUT, **changes: Any) -> AgentPartResult:
+    return AgentPartResult(
+        FINANCE_PART,
+        AgentRole.FINANCE_ANALYST,
+        changes.pop("status", AgentPartStatus.COMPLETED),
+        output,
+        **changes,
+    )
+
+
+def _html(inputs: ReportInputs) -> str:
+    html = HtmlRunReportRenderer().render_run_report(build_run_report(inputs, (SECTION,)))
+    start = html.index('id="section-finance_analyst"')
+    return html[start : html.index("</section>", start)]
+
+
+def test_the_section_is_finance_analyst_at_order_450() -> None:
+    assert (SECTION.key, SECTION.title, SECTION.order) == (
+        "finance_analyst",
+        "Finance Analyst",
+        450,
+    )
+    assert SECTION.datasets == INPUT_DATASETS
+
+
+def test_explanations_show_topic_basis_and_values_resolved_by_code(config: ProgramConfig) -> None:
+    inputs = _inputs(config, _part())
+    view = SECTION.build(inputs)["analyst"]
+    assert isinstance(view, FinanceAnalystView)
+    first = view.explanations[0]
+    assert (first.label, first.basis) == ("Margin", "fact")
+    assert [part.text for part in first.parts] == ["Margin fell to ", MARGIN, " on FIN-1"]
+    assert [s.fact_id for s in view.sources] == [HOURS]  # only the query-tool fact
+
+    html = _html(inputs)
+    for needle in (
+        '<strong>Margin</strong>: Margin fell to <a href="#fact-margin_vs_plan.program">-2.1%</a>'
+        " on FIN-1",
+        '<span class="basis">[fact]</span>',
+        "About: Whole Program.",
+        '<strong>Burn</strong>: FIN-1 took <a href="#fact-work_item_logged_hours.work_item.fin_1">'
+        "40.0 h</a>",
+        "[inference]",
+        "About: Workstream WS-FIN.",
+        "Cites: Work Item FIN-1.",
+        "<strong>Category 7 (Low)</strong>: A full week was booked on FIN-1",
+        "Anchors: Work Item FIN-1.",
+        "Utterance TR-01-1-U01 (Speaker ID S-1)",
+        'id="fact-work_item_logged_hours.work_item.fin_1"',
+        "Not yet verified",
+    ):
+        assert needle in html, needle
+    assert "[[fact:" not in html
+    assert 'id="fact-margin_vs_plan.program"' not in html  # the Finance section lists it
+
+
+def test_a_failed_check_withholds_every_statement_and_names_the_checks(
+    config: ProgramConfig,
+) -> None:
+    failed = (
+        CheckResult.failed("no_literal_numbers", ErrorType.NUMBER_MISMATCH, "in: a"),
+        CheckResult.failed("fact_ids_known", ErrorType.WRONG_CITATION, "unknown: x.y"),
+    )
+    html = _html(_inputs(config, _part(failed_checks=failed)))
+    assert (
+        "Statements withheld: the Finance Analyst&#39;s output failed the number checks "
+        "no_literal_numbers, fact_ids_known. Each failure is in the Error Log."
+    ) in html
+    for withheld in ("Margin fell", "full week", "hide the overspend", "FIN-1"):
+        assert withheld not in html
+
+
+def test_a_step_that_did_not_complete_gives_one_note_naming_its_status(
+    config: ProgramConfig,
+) -> None:
+    html = _html(_inputs(config, _part(None, status=AgentPartStatus.FAILED)))
+    assert "Finance Analyst: Failed: the agent call did not complete." in html
+    assert html.count("Finance Analyst: ") == 1
+
+
+def test_a_completed_step_without_its_output_says_so(config: ProgramConfig) -> None:
+    html = _html(_inputs(config, _part(RiskAnalystOutput())))
+    assert "Finance Analyst: output missing or not a Finance Analyst output." in html
+
+
+def test_a_code_only_run_says_the_analyst_did_not_run(config: ProgramConfig) -> None:
+    assert SECTION.build(_inputs(config, agents=False))["empty_text"] == CODE_ONLY_TEXT
+    assert SECTION.build(_inputs(config))["empty_text"] == CODE_ONLY_TEXT  # no finance part
+
+
+def test_no_explanation_is_said(config: ProgramConfig) -> None:
+    html = _html(_inputs(config, _part(FinanceAnalystOutput())))
+    assert "The Finance Analyst gave no explanation this week." in html

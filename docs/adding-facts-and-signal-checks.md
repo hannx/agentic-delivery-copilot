@@ -96,6 +96,15 @@ A Follow-up question (FR-10, UJ-1) gets its numbers from deterministic query too
 
 `agents/query_tools.py` exposes them as the in-process tools `rank_skus_by_blocked_uat_scenarios`, `hours_by_work_item` and `work_items_blocked_by_dependency` (in `PRODUCT_TOOLS`). The tools are static, so the caller binds the run's session around the agent call with `with bind_query_session(session): ...`. Every data problem (no bound session, invalid arguments, a `QueryError`) comes back as an error result with a fixed reason; a `FactRegistryError` is a programming error and propagates.
 
+## Checking analyst numbers
+
+An analyst never writes a number (G-8): it refers to every quantity as `[[fact:<fact ID>]]`, and the page puts the fact's value in its place. Two pure checks in `domain/number_checks.py` enforce this over an analyst's prose. `analyst_prose(output)` collects every `Statement` text (with the fact IDs of its `FactCitation`s) and every `SuspectedInjection` reason of any `AnalystOutput` subclass as `ProseText(location, text)`, so every analyst reuses them unchanged:
+
+- `no_literal_numbers` fails with `number_mismatch` when a digit is left after removing fact tokens, text inside double quotes (verbatim quotes, `"…"` or `“…”`), record IDs (`[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+`, such as `MS-03` or `TR-04-1-U08`) and the rating anchor IDs `L1`-`L5`, `I1`-`I5`. Structured enum and rating fields are not prose, so it never sees them.
+- `fact_ids_known` fails with `wrong_citation` for a malformed token or a token or `FactCitation` whose ID is not in the run's Fact Registry.
+
+Their details are written by code: locations (`explanations[0].statement`) and well-formed fact IDs only, never the offending text. An agent step declares them as its `checks` (`AgentStep.checks`, see `application/finance_analyst.py`). The runner runs a step's checks after its call completed, writes one Error Log entry per failed check and keeps the failures on the step's `AgentPartResult.failed_checks`; the step's section then withholds its statements and names the checks. The runner binds the run's `QuerySession` around the steps, so a fact a query tool registered during the call is in the registry before the checks run. `split_fact_tokens` splits prose into text and fact references for display.
+
 ## Showing facts
 
 A Run Report section reads `inputs.computed.registry` and shows each figure through `resolve_fact`, linking it to a source list built from the `ResolvedFact` (`anchor`, `sources`, `derived_links`); see `report_section_finance.py` and [Adding a Run Report section](run-report-sections.md).

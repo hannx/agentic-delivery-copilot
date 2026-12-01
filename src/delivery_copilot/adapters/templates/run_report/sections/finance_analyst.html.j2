@@ -1,0 +1,49 @@
+{% macro prose(row) -%}
+{% for part in row.parts %}{% if part.fact is none %}{{ part.text }}{% else %}<a href="#{{ part.fact.anchor }}">{{ part.fact.text }}</a>{% endif %}{% endfor %}
+{%- endmacro %}
+{% macro details(row) -%}
+{% if row.basis is not none %} <span class="basis">[{{ row.basis }}]</span>{% endif %}{% if row.citations %}
+Cites: {% for citation in row.citations %}{% if citation.anchor is none %}{{ citation.label }}{% else %}<a href="#{{ citation.anchor }}">{{ citation.label }}</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}
+{%- endmacro %}
+{% if section.data.empty_text is not none %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}
+{% if section.data.note is not none %}
+<p class="incomplete-note">{{ section.data.note }}</p>
+{% endif %}
+{% set analyst = section.data.analyst %}
+{% if analyst is not none %}
+<p class="incomplete-note">{{ analyst.not_verified_text }}</p>
+<h3>What drives the numbers</h3>
+{% if analyst.explanations %}
+<ul>
+{% for row in analyst.explanations %}
+<li><strong>{{ row.label }}</strong>: {{ prose(row) }}{{ details(row) }}
+About: {% for label, record_id in row.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% else %}{{ analyst.whole_program_text }}{% endfor %}.</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="empty">{{ analyst.no_explanation_text }}</p>
+{% endif %}
+{% for title, rows in [("Signals proposed by the Finance Analyst", analyst.signals), ("Suspected injections reported by the Finance Analyst", analyst.suspected_injections)] %}
+{% if rows %}
+<h3>{{ title }}</h3>
+<ul>
+{% for row in rows %}
+<li><strong>{{ row.label }}</strong>: {{ prose(row) }}{{ details(row) }}{% if row.anchors %}
+Anchors: {% for label, record_id in row.anchors %}{{ label }} {{ record_id }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{% if analyst.sources %}
+<h3>Sources of facts from query tools</h3>
+<ul class="sources">
+{% for fact in analyst.sources %}
+<li id="{{ fact.anchor }}"><code>{{ fact.fact_id }}</code> = {{ fact.text }} ({{ fact.audience.value }}).
+{% for source in fact.sources %}{% if loop.first %}From: {% endif %}{{ source.dataset }}{% if source.workstream_id is not none %} of {{ source.workstream_id }}{% endif %}{% if source.record_ids %} [{{ source.record_ids | join(", ") }}]{% endif %}{% if not loop.last %}; {% else %}.{% endif %}{% endfor %}
+</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endif %}
