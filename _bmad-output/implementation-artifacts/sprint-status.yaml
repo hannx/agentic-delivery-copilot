@@ -61,7 +61,7 @@ development_status:
 
   epic-3: in-progress
   3-1-model-access-through-llmport-with-a-locked-down-agent-runtim: done
-  3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: in-progress
+  3-2-guarded-agent-calls-allow-list-write-guard-spend-cap-and-err: done
   3-3-traces-and-logs-without-personal-data-or-secrets: done
   3-4-source-text-marked-as-untrusted-with-injection-flags: backlog
   3-5-risk-analyst-with-the-raid-skill: backlog
