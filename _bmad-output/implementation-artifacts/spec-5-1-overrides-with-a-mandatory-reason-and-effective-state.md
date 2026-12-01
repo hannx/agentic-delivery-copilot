@@ -2,15 +2,29 @@
 title: 'Story 5.1: Overrides with a mandatory reason and effective state'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'aa74884fae441202178511ca7ddebc79fe7370a2'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/docs/run-report-sections.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Run Report sections other than "Overrides (DM review)" (RAID RAG Statuses and Risk Scores, Signals, CR Candidates) still show only the copilot's proposal after an Override.
+    evidence: |-
+      FR-17 and AD-16 say every renderer renders from effective state. This story regenerates only the Overrides section (spliced into the review page), because the rest of the page needs inputs that are not stored (loaded week, analyst outputs) and Story 3.9 edits those sections in parallel; the invocation asked for additive shared-file edits. The Overrides section sits at the top of the page and shows the DM's value next to the original. Settle it when Story 5.2 renders the pack from effective_state: store what a full re-render needs, or have each section read ReportInputs.review.
+    location: >-
+      src/delivery_copilot/domain/report_section_overrides.py
+    severity: medium
+  - summary: >-
+      An Override cannot be withdrawn; a Signal dismissed as a false positive by mistake stays dismissed for that run.
+    evidence: |-
+      The tables are append-only and there is no "reinstate" command. A RAG Status or Risk Score can be set back by a second Override (counted as unchanged), but the signal kind has only one value. A withdrawal is a new Override kind and new CLI surface, outside this story's four kinds.
+    location: >-
+      src/delivery_copilot/domain/override_commands.py
+    severity: medium
 ---
 
 <intent-contract>
@@ -98,6 +112,41 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 31 findings — high 0, medium 5, low 19, false 7, maybe-false 0
+- findings:
+  - `[medium]` `[defer]` (intent) Sections other than Overrides keep the copilot's proposal; only the new section renders from effective_state — the invocation asked for additive shared-file edits (new section) while Story 3.9 edits those sections; deferred to Story 5.2 with the store-what-a-re-render-needs note.
+  - `[medium]` `[patch]` (intent) A false positive on a Risk's Signal does not lapse when its Risk Score changes, though the story names "its Risk Score changes" — Signal items now carry the Risk's score range and the score check applies to every Signal-based kind; domain test added.
+  - `[false]` `[reject]` (intent) Lapse rules "target gone" and "RAG proposal changed" go beyond the story — they are the spec's Design Notes reading of "unless the evidence changes" (FR-73) for targets with no linked Signal; documented, not a defect.
+  - `[low]` `[reject]` (intent) Direction counted per run, not across weeks — each row stores its direction, so SM-C1 is countable from the log as required; an aggregate view is not asked for.
+  - `[medium]` `[patch]` (verification gap) Handler carry-forward path untested: no Override is recorded on a run whose previous final week has Overrides — bootstrap test now records an Override on week 6 and checks carried, lapsed and new rows on the page.
+  - `[low]` `[patch]` (verification gap, other) record_override runs before write_run_report; docstring overstates the guarantee — docstring corrected to the real order and the self-healing next write.
+  - `[low]` `[reject]` (edge) Review Items recorded in a second transaction after record_run — a write failure between the two is unlikely on a local SQLite file, and the fix changes record_run's signature, shared with Story 3.9; a new run of the week recovers.
+  - `[low]` `[reject]` (edge) A finalise racing an override — one DM on one laptop runs one command at a time; a guard needs new SQL triggers.
+  - `[low]` `[reject]` (edge) Two concurrent overrides can leave the page missing one — same single-user reasoning; the next Override rebuilds the section from state.
+  - `[low]` `[patch]` (edge) Page write failing after the record — grouped with the docstring patch above.
+  - `[medium]` `[patch]` (edge) Latest-wins uses recorded_at, so a simulated Clock (FR-67) can let an older Override win — order is now the recording order from state; domain test added.
+  - `[low]` `[patch]` (edge) _chain stops silently on a missing run or a cycle — now logs a warning with run IDs; test added.
+  - `[false]` `[reject]` (edge) A chained final run without Review Items lapses carried Overrides falsely — Overrides can only be recorded on runs with Review Items, so such a run carries none in; a carried one reaching it needs a failed record_review_items mid-chain (rejected above).
+  - `[low]` `[reject]` (edge) Overrides on a review run replaced by a newer run of the same week are not carried — by design (Design Notes: only final weeks carry); refusing stale runs adds a new guard for a rare case.
+  - `[low]` `[reject]` (edge) A stored JSON row that no longer matches the model raises ValidationError — only a future schema change could cause it; that change would come with its own migration.
+  - `[false]` `[reject]` (edge) CLI prints a traceback on ValueError from FileRunStore — the run record comes from state (validated simple names) and the Program ID is checked in bootstrap before any folder is built; parse errors are InvalidOverrideError (CopilotError).
+  - `[low]` `[reject]` (edge) A Signal escalating its level without a new anchor keeps its false-positive Override — the story names two lapse triggers (new anchor, Risk Score change); a Risk's level follows its score, now covered by the patch above.
+  - `[false]` `[reject]` (edge) handle_override signature differs from the spec's — the spec's Tasks named the parameters loosely; the extra program_id keyword is required by the composition root, and fixing it would mean editing the spec.
+  - `[low]` `[patch]` (blind) A run made before Story 5.1 gets "valid: none" instead of the "made before Overrides" message — the page markers are now checked before the target; test added.
+  - `[low]` `[patch]` (blind) Failed page write after recording — grouped with the docstring patch.
+  - `[low]` `[reject]` (blind) Review Items not atomic with the run — duplicate of the edge finding above.
+  - `[low]` `[reject]` (blind) Concurrent commands and finalise race — duplicate of the edge findings above.
+  - `[low]` `[reject]` (blind) Stale review runs still accept Overrides — duplicate of the edge finding above.
+  - `[medium]` `[defer]` (blind) An Override cannot be withdrawn; a mistaken false positive is permanent for the run — real, but a withdrawal is a fifth kind and new CLI surface; deferred.
+  - `[low]` `[reject]` (blind) Overriding with the copilot's own value is recorded as unchanged — it is a recorded DM confirmation with a reason, and `unchanged` exists for it; harmless.
+  - `[low]` `[patch]` (blind) Latest-wins by timestamp — grouped with the edge ordering patch.
+  - `[low]` `[reject]` (blind) More lapse conditions (level change, stale original shown, data-gap week lapsing permanently) — the story fixes the triggers; a lapse is conservative (the DM re-overrides), and the Risk Score part is patched.
+  - `[false]` `[reject]` (blind) Override model does not enforce per-kind fields — only make_override builds it and the CHECK constraints guard the stored columns; a validator would duplicate make_override.
+  - `[false]` `[reject]` (blind) No foreign key from overrides to review_items — the handler refuses unknown targets before insert, and the append-only triggers are the AD-4 rule; a composite FK adds nothing a reachable path needs.
+  - `[low]` `[patch]` (blind) _chain silently truncated — grouped with the edge logging patch.
+  - `[false]` `[reject]` (blind) The reason is not marked as untrusted text and has no length limit — it is the DM's own text, autoescaped on the page, and never reaches a prompt in this story; Story 5.2 marks text it sends to an agent.
+
 ## Design Notes
 
 Why splice: the full page needs inputs that are not stored (loaded week, analyst outputs), and re-running the pipeline would call the model again. The handler renders only the Overrides section (a one-section `RunReport` through the same `ArtifactPort`) and replaces the text between the section's fixed markers in the review page. Run data is autoescaped, so it cannot forge a marker. Sections other than Overrides show the copilot's proposals; the pack (Story 5.2) renders from `effective_state` directly.
@@ -109,3 +158,19 @@ Lapse rule for RAG Statuses (no linked Signal): the copilot's proposal for the s
 **Commands:**
 - `uv run ruff format --check .` / `uv run ruff check .` / `uv run mypy` / `uv run lint-imports` -- clean.
 - `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest` -- all pass, coverage thresholds hold.
+
+## Auto Run Result
+
+Status: done
+
+**Summary:** The DM can override a RAG Status, a Risk Score, a Signal (false positive) or a CR Candidate (accept or reject) on a run in review with `copilot override rag-status|risk-score|false-positive|cr-candidate --run <id> --target <ID>`. Each call is parsed into one typed command (`parse_override_command`) and handled by one application handler (`handle_override`, AD-13). A missing reason makes the CLI ask for one; an empty answer is refused and nothing is recorded. Each Override is stored append-only (migration 0003: `review_items` and `overrides`, UPDATE/DELETE abort) with original, value, reason, role, time and a direction worked out by code. The Run Report's new "Overrides (DM review)" section (order 50) renders through `effective_state` and is spliced into the review page after every Override. A final week's Overrides carry into the next run, or lapse with the reason shown (new anchor, Risk Score range change, RAG proposal change, target gone). `scripts/demo_fake_run.py` runs a week with canned analyst outputs and no API key.
+
+**Files:** domain `override_commands.py` (typed commands), `overrides.py` (Review Items, directions, carry-forward, `effective_state`), `report_section_overrides.py` (section, splice), `raid_analyst_view.py` (`gated_rag_statuses` extracted), `run_report.py` (`ReportInputs.review`), `errors.py`; application `overrides.py` (handler, chain walk), `weekly_run.py` (additive: items, review, record items); ports `state.py`, `run_store.py`; adapters `state_sqlite.py`, `run_store_files.py`, `state_migrations/0003_overrides.sql`, template `sections/overrides.html.j2`; bootstrap `weekly_run.py` (`override_weekly`); cli `override.py` + registration in `main.py`; `scripts/demo_fake_run.py`; tests per module; README and `docs/run-report-sections.md`.
+
+**Review:** 31 findings. Patched 6 entries (medium 3: Risk Score lapse for Signal-based kinds, handler carry-forward untested, latest-wins by timestamp; low 3: old-run message order, docstring order, silent chain truncation). Deferred 2 (medium): other sections still show only the copilot's proposal; no way to withdraw an Override. Rejected 23 (7 false, 16 low) with reasons in the triage log.
+
+**Follow-up review recommended: true.** Three medium entries were patched. Unverified risk: carry-forward and lapse are proven only on canned analyst outputs for weeks 5 and 6; on real consecutive weeks, analyst wording and anchor changes may lapse Overrides more often than the DM expects.
+
+**Verification:** ruff format/check clean; mypy strict clean (357 files); lint-imports 11 kept; pytest 3440 passed, 99.48% coverage; `GITHUB_ACTIONS=true` pytest 3440 passed. Manual: demo week 5 without an API key, two Overrides recorded, empty reason refused, page shows original → value with reason and direction counts.
+
+**Residual risks:** the page and state can disagree after a failed page write or two concurrent overrides (the next Override rebuilds the section); Review Items are recorded in a second transaction after the run; Overrides on a review run that is never finalised are not carried.

@@ -338,11 +338,50 @@ def test_an_unchanged_target_carries_its_override() -> None:
     assert lapsed == ()
 
 
-def test_the_latest_override_per_target_wins() -> None:
+def test_the_last_recorded_override_per_target_wins() -> None:
     first = _override(_rag(), _rag_command(status=RagStatus.AMBER))
     second = _override(_rag(), _rag_command(status=RagStatus.RED), minutes=5)
-    carried, _ = carry_overrides((_week(RUN_5, 5, (_rag(),), second, first),), (_rag(),))
+    carried, _ = carry_overrides((_week(RUN_5, 5, (_rag(),), first, second),), (_rag(),))
     assert carried == (second,)
+
+
+def test_the_order_recorded_wins_over_an_earlier_time_stamp() -> None:
+    # A simulated Clock (FR-67) may stamp the later-recorded Override with an earlier time.
+    recorded_first = _override(_rag(), _rag_command(status=RagStatus.AMBER), minutes=30)
+    recorded_last = _override(_rag(), _rag_command(status=RagStatus.RED), minutes=0)
+    carried, _ = carry_overrides(
+        (_week(RUN_5, 5, (_rag(),), recorded_first, recorded_last),), (_rag(),)
+    )
+    assert carried == (recorded_last,)
+    state = effective_state(RunReview(items=(_rag(),), overrides=(recorded_first, recorded_last)))
+    [entry] = state.items
+    assert entry.override == recorded_last
+    assert entry.value == "Red"
+    assert state.log == (recorded_first, recorded_last)
+
+
+def test_a_false_positive_on_a_risks_signal_lapses_when_its_score_range_changes() -> None:
+    old = _signal("SIG-005-004").model_copy(update={"score_min": 12, "score_max": 12})
+    new = old.model_copy(update={"score_max": 16})
+    override = _override(old, _false_positive("SIG-005-004"))
+    carried, lapsed = carry_overrides((_week(RUN_5, 5, (old,), override),), (new,))
+    assert carried == ()
+    assert lapsed == (
+        LapsedOverride(override=override, why="its Risk Score changed from 12 to 12\N{EN DASH}16"),
+    )
+    # A plain Signal (no Risk Score range) does not lapse on the range check.
+    plain = _override(_signal(), _false_positive())
+    assert carry_overrides((_week(RUN_5, 5, (_signal(),), plain),), (_signal(),)) == (
+        (plain,),
+        (),
+    )
+
+
+def test_a_signal_that_is_a_risk_takes_its_score_range() -> None:
+    rating = RiskRatingRange(12, 16, RiskLevel.ELEVATED, RiskLevel.HIGH)
+    item = signal_review_item(_a_signal("SIG-005-004"), rating)
+    assert (item.score_min, item.score_max) == (12, 16)
+    assert (signal_review_item(_a_signal("SIG-005-004")).score_min) is None
 
 
 GAINED = SignalAnchors(
@@ -454,7 +493,7 @@ def test_effective_state_applies_carried_then_own_overrides_in_time_order() -> N
     earlier = _override(_risk(), _score_command(1, 1), week=6, minutes=60 * 24 * 7 + 1)
     review = RunReview(
         items=(_rag(), _signal(), _risk(), _candidate()),
-        overrides=(own_amber, later, earlier),
+        overrides=(own_amber, earlier, later),
         carried=(carried_red, carried_fp),
     )
     state = effective_state(review)

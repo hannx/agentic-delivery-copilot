@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -374,3 +375,45 @@ def test_a_chain_naming_an_unknown_run_stops_there() -> None:
         items=ITEMS,
     )
     assert (review.carried, review.lapsed) == ((), ())
+
+
+def test_a_run_made_before_overrides_is_refused_as_such_not_as_an_unknown_target() -> None:
+    harness = _Harness()
+    record = harness.state.add(5, items=())
+    harness.store.pages[record.run_id] = "<html>an old page</html>"
+    with pytest.raises(RunReportRegenerationError, match="made before Overrides"):
+        harness.override(_red(record.run_id))
+    assert harness.state.recorded == []
+    assert harness.store.pages[record.run_id] == "<html>an old page</html>"
+
+
+def test_a_chain_naming_an_unknown_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="delivery_copilot.application.overrides"):
+        run_review(
+            _Harness().state,
+            program_id="PRG-ERP",
+            run_id="06-20261201T090000Z",
+            previous_run_id="05-20261201T090000Z",
+            items=ITEMS,
+        )
+    [warning] = caplog.records
+    assert warning.levelno == logging.WARNING
+    assert "05-20261201T090000Z is not recorded" in warning.getMessage()
+
+
+def test_a_chain_that_cycles_is_cut_and_logged(caplog: pytest.LogCaptureFixture) -> None:
+    harness = _Harness()
+    week_4 = _record(4)
+    week_5 = harness.state.add(5, final=True, previous=week_4.run_id)
+    harness.state.add(4, final=True, previous=week_5.run_id)
+    with caplog.at_level(logging.WARNING, logger="delivery_copilot.application.overrides"):
+        review = run_review(
+            harness.state,
+            program_id="PRG-ERP",
+            run_id="06-20261201T090000Z",
+            previous_run_id=week_5.run_id,
+            items=ITEMS,
+        )
+    assert (review.carried, review.lapsed) == ((), ())
+    [warning] = caplog.records
+    assert f"returns to run {week_5.run_id}" in warning.getMessage()

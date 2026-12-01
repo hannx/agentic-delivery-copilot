@@ -208,6 +208,15 @@ def _region(page: str, what: str) -> tuple[int, int]:
     return begin, end + len(END_MARKER)
 
 
+def check_marked_region(page: str) -> None:
+    """Refuse a review page that has no Overrides section to update.
+
+    Raises:
+        RunReportRegenerationError: If ``page`` holds no single, ordered pair of markers.
+    """
+    _region(page, "Run Report page in review")
+
+
 def replace_marked_region(page: str, fresh: str) -> str:
     """Return ``page`` with its Overrides section replaced by the one in ``fresh``.
 

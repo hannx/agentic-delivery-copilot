@@ -2,10 +2,12 @@
 
 One handler takes every typed Override command, whatever channel built it. It refuses an
 unknown run, a final run and a target that is not one of the run's Review Items of that
-kind (naming the valid IDs). It then renders the Overrides section alone, with the new
-Override, and splices it into the run's review page; only once that succeeds is the
-Override recorded (append-only) and the page written. A page made before Overrides has no
-section to update, so nothing is recorded. Other sections keep the copilot's proposals.
+kind (naming the valid IDs). A review page made before Overrides has no section to update,
+so it is refused first and nothing is recorded. The handler then prepares the page: it
+renders the Overrides section alone, with the new Override, and splices it into the review
+page. Next the Override is recorded (append-only), and then the page is written. If that
+write fails the Override is kept, and the page catches up on the next Override, since the
+section is rebuilt from the state. Other sections keep the copilot's proposals.
 
 :func:`run_review` gathers a run's Review Items, its own Overrides and those carried from
 its previous final week, walking the chain of previous final runs through the state.
@@ -33,6 +35,7 @@ from delivery_copilot.domain.overrides import (
     make_override,
 )
 from delivery_copilot.domain.report_section_overrides import (
+    check_marked_region,
     overrides_report,
     replace_marked_region,
 )
@@ -61,7 +64,12 @@ def _chain(state: StatePort, program_id: str, previous_run_id: str | None) -> li
         seen.add(run_id)
         stored = state.stored_run(program_id, run_id)
         if stored is None:
-            break
+            logger.warning(
+                "Previous final run %s is not recorded; Overrides before it are not carried",
+                run_id,
+                extra={"run_id": run_id},
+            )
+            return chain[::-1]
         chain.append(
             ReviewedRun(
                 run_id=run_id,
@@ -71,6 +79,12 @@ def _chain(state: StatePort, program_id: str, previous_run_id: str | None) -> li
             )
         )
         run_id = stored.previous_run_id
+    if run_id is not None and run_id in seen:
+        logger.warning(
+            "The chain of previous final runs returns to run %s; it is cut there",
+            run_id,
+            extra={"run_id": run_id},
+        )
     return chain[::-1]
 
 
@@ -135,6 +149,8 @@ def handle_override(  # noqa: PLR0913  # the command and one keyword per port
     """
     stored = _in_review(state, program_id, command.run_id)
     record = stored.record
+    page = run_store.read_run_report(record)
+    check_marked_region(page)  # a page made before Overrides: refused before the target
     items = state.review_items(program_id, record.run_id)
     override = make_override(
         command,
@@ -143,7 +159,6 @@ def handle_override(  # noqa: PLR0913  # the command and one keyword per port
         week=record.week,
         recorded_at=clock.now(),
     )
-    page = run_store.read_run_report(record)
     review = run_review(
         state,
         program_id=program_id,

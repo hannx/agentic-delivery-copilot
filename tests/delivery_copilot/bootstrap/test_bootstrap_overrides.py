@@ -242,6 +242,28 @@ def test_week_6_carries_unchanged_overrides_and_lapses_changed_ones(
     # Week 6's own counts start at zero: carried Overrides were counted in week 5.
     assert "0 softening, 0 hardening" in section
 
+    # An Override on week 6 regenerates the section through the handler: carried and lapsed
+    # Overrides of week 5 stay, next to the new row.
+    _override(
+        runs,
+        clock,
+        RagStatusOverride(
+            kind="rag_status",
+            run_id=week_6.record.run_id,
+            target_id="MS-05",
+            status=RagStatus.RED,
+            reason="The rehearsal date is lost",
+        ),
+    )
+    section = _section(_page(week_6), "overrides")
+    assert "Amber \N{RIGHTWARDS ARROW} Red" in section
+    assert "The rehearsal date is lost" in section
+    assert "Raised (Elevated) \N{RIGHTWARDS ARROW} False positive" in section
+    assert "Carried from final week 5" in section
+    lapsed = section[section.index("Lapsed Overrides") :]
+    assert "<strong>WS-FIN</strong> (RAG Status): Green \N{RIGHTWARDS ARROW} Red" in lapsed
+    assert "0 softening, 1 hardening" in section
+
 
 def test_a_final_run_takes_no_override(config_dir: Path, tmp_path: Path, clock: _Clock) -> None:
     runs = tmp_path / "runs"

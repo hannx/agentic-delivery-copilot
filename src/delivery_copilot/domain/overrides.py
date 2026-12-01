@@ -41,7 +41,7 @@ from delivery_copilot.domain.override_commands import (
 )
 from delivery_copilot.domain.rag_gate import GatedRag
 from delivery_copilot.domain.raid_analyst_view import anchor_pairs, gated_rag_statuses
-from delivery_copilot.domain.raid_assessment import score_text
+from delivery_copilot.domain.raid_assessment import RANGE_DASH, score_text
 from delivery_copilot.domain.risk import RiskRatingRange
 from delivery_copilot.domain.run_signals import run_signals_of
 from delivery_copilot.domain.scope_assessment import CRCandidate
@@ -80,7 +80,8 @@ class ReviewItem(ContractModel):
         label: What it is, for the page.
         original: The copilot's proposal as shown, e.g. ``Green`` or ``12``-``16``.
         rag_rank: The rank of a RAG Status; None for "Cannot assess" and other kinds.
-        score_min: The low end of a Risk's Risk Score range; None for other kinds.
+        score_min: The low end of the Risk Score range of a Risk, or of a Signal that is a
+            Risk; None otherwise.
         score_max: The high end of a Risk's Risk Score range; None for other kinds.
         anchors: The anchors of a Signal-based item's Signal; None for a RAG Status.
     """
@@ -272,13 +273,15 @@ def risk_review_item(
     )
 
 
-def signal_review_item(signal: Signal) -> ReviewItem:
-    """The Review Item of a Signal: raised at its level."""
+def signal_review_item(signal: Signal, rating: RiskRatingRange | None = None) -> ReviewItem:
+    """The Review Item of a Signal: raised at its level, with its Risk's Score range if any."""
     return ReviewItem(
         kind=OverrideKind.SIGNAL,
         target_id=signal.signal_id,
         label=signal.description,
         original=f"Raised ({signal.level.value})",
+        score_min=None if rating is None else rating.min_score,
+        score_max=None if rating is None else rating.max_score,
         anchors=signal.anchors,
     )
 
@@ -297,7 +300,9 @@ def cr_review_item(candidate: CRCandidate, anchors: SignalAnchors) -> ReviewItem
 def review_items(inputs: ReportInputs) -> tuple[ReviewItem, ...]:
     """Every Review Item of a run: RAG Statuses, Risks, Signals, then CR Candidates.
 
-    A Signal-based item takes the anchors of the run's merged Signal with its ID.
+    A Signal-based item takes the anchors of the run's merged Signal with its ID; a Signal
+    that is a Risk also takes that Risk's Score range, so an Override on it lapses when the
+    range changes.
     """
     run_signals = run_signals_of(inputs)
     merged = {signal.signal_id: signal for signal in run_signals.signals}
@@ -307,6 +312,7 @@ def review_items(inputs: ReportInputs) -> tuple[ReviewItem, ...]:
 
     risks = () if run_signals.risk is None else run_signals.risk.risks
     candidates = () if run_signals.scope is None else run_signals.scope.cr_candidates
+    ratings = {risk.risk_id: risk.rating for risk in risks}
     return _unique(
         (
             *rag_review_items(gated_rag_statuses(inputs)),
@@ -314,7 +320,7 @@ def review_items(inputs: ReportInputs) -> tuple[ReviewItem, ...]:
                 risk_review_item(r.risk_id, r.entry.description.text, r.rating, anchors(r.signal))
                 for r in risks
             ),
-            *(signal_review_item(signal) for signal in run_signals.signals),
+            *(signal_review_item(s, ratings.get(s.signal_id)) for s in run_signals.signals),
             *(cr_review_item(c, anchors(c.signal)) for c in candidates),
         )
     )
@@ -347,6 +353,13 @@ def _gained(old: SignalAnchors | None, new: SignalAnchors | None) -> tuple[str, 
     return tuple(f"{label} {record}" for label, record in after if (label, record) not in before)
 
 
+def _range(item: ReviewItem) -> str:
+    """The Risk Score range of an item as shown: ``12``, or ``12`` en dash ``16``."""
+    if item.score_min == item.score_max:
+        return str(item.score_min)
+    return f"{item.score_min}{RANGE_DASH}{item.score_max}"
+
+
 def _lapse(override: Override, old: ReviewItem | None, new: ReviewItem | None) -> str | None:
     """Why ``override`` lapses from the ``old`` proposal to the ``new`` one; None if it stays."""
     if new is None:
@@ -359,11 +372,13 @@ def _lapse(override: Override, old: ReviewItem | None, new: ReviewItem | None) -
         gained = _gained(old.anchors, new.anchors)
         if gained:
             return f"its Signal gained an anchor: {', '.join(gained)}"
-    if override.kind is OverrideKind.RISK_SCORE and (old.score_min, old.score_max) != (
-        new.score_min,
-        new.score_max,
+    ranged = None not in (old.score_min, old.score_max, new.score_min, new.score_max)
+    if (
+        override.kind in SIGNAL_BASED
+        and ranged
+        and (old.score_min, old.score_max) != (new.score_min, new.score_max)
     ):
-        return f"its Risk Score changed from {old.original} to {new.original}"
+        return f"its Risk Score changed from {_range(old)} to {_range(new)}"
     return None
 
 
@@ -383,10 +398,6 @@ def _check(
     return tuple(kept), tuple(lapsed)
 
 
-def _in_time_order(overrides: Iterable[Override]) -> tuple[Override, ...]:
-    return tuple(sorted(overrides, key=lambda override: override.recorded_at))
-
-
 def carry_overrides(
     chain: Sequence[ReviewedRun], items: Sequence[ReviewItem]
 ) -> tuple[tuple[Override, ...], tuple[LapsedOverride, ...]]:
@@ -402,7 +413,7 @@ def carry_overrides(
     for run in chain:
         kept, _ = _check(in_effect.values(), previous, run.items)
         in_effect = {override.key: override for override in kept}
-        for override in _in_time_order(run.overrides):
+        for override in run.overrides:
             in_effect.pop(override.key, None)
             in_effect[override.key] = override
         previous = run.items
@@ -442,7 +453,7 @@ class EffectiveState:
 
     Attributes:
         items: Every Review Item with its effective value, in item order.
-        log: The run's own Overrides in time order.
+        log: The run's own Overrides in the order recorded.
         carried: Overrides carried from the previous final week and still in effect there.
         lapsed: Overrides of earlier final weeks that lapse at this run, and why.
         counts: The directions of the run's own Overrides.
@@ -461,8 +472,12 @@ class EffectiveState:
 
 
 def effective_state(review: RunReview) -> EffectiveState:
-    """Apply the carried Overrides, then the run's own in time order; the latest wins."""
-    log = _in_time_order(review.overrides)
+    """Apply the carried Overrides, then the run's own in the order recorded; the last wins.
+
+    The order recorded, not the time stamped, decides: a simulated Clock may stamp a later
+    Override with an earlier time.
+    """
+    log = review.overrides
     carried_keys = {override.key for override in review.carried}
     in_effect = {override.key: override for override in (*review.carried, *log)}
     own_keys = {override.key for override in log}
