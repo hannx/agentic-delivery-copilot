@@ -36,6 +36,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 14 | 3.6, 3.7 | Finance and Scope Analysts reuse 3.5's schema; separate prompts, checks and modules. 3.6's `no_literal_numbers` check is reused by 3.9 |
 | 15 | 3.8 | Runs the three analysts in parallel, merges and links Signals, "Cannot assess" RAG rule. **Owner step:** one real run with her API key (5-15 minutes, costs money) |
 | 16 | 3.9 | Verification gate over the merged Signals, with the revise loop |
+| 16b | 5.1 | Added 2026-12-01 at the owner's request to use the day's budget: Overrides need only the RAG Statuses, Risks, Signals and CR Candidates that 3.8 now produces, not the gate |
 | 17 | 3.10 | Citation support verifier enters 3.9's revise loop. **Owner step:** label 20-30 Claim-source pairs |
 
 Epics 4 to 7 are planned into waves when Epic 3 is merged.
