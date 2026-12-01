@@ -1,6 +1,6 @@
-# RAID rubric: for owner approval
+# RAID rubric: owner approval
 
-Status: **draft, awaiting owner approval.** Story 3.5 is not done until the owner approves the anchor texts, the impact thresholds and the likelihood of an analyst's Signal below, or changes them.
+Status: **approved by the owner on 2026-12-01.** The owner chose "Approve all (Recommended)" for the anchor texts, the impact thresholds and the likelihood of an analyst's Signal below; the texts are unchanged.
 
 The Risk Analyst rates each Risk's likelihood and impact from 1 to 5 (anchor names are the PRD FR-12 scale names) and names the written anchor it applied for each value. Code computes everything else (Risk Score, level, any-5 rule, evidence strength, Escalation). The texts live in `src/delivery_copilot/domain/raid_rubric.py`; the Skill `src/delivery_copilot/agents/runtime/skills/raid-rubric/SKILL.md` holds them word for word (a test checks it). To change a text, change both; the test fails until they match.
 
@@ -42,7 +42,7 @@ Code, not the analyst, sets the level of a Signal the Risk Analyst raises (for e
 
 ## Decision
 
-- [ ] Likelihood anchor texts approved (or changes listed here)
-- [ ] Impact anchor texts approved (or changes listed here)
-- [ ] Impact thresholds approved (or changes listed here)
-- [ ] `contradicted_assumption_likelihood` = 4 approved (or changes listed here)
+- [x] Likelihood anchor texts approved (or changes listed here)
+- [x] Impact anchor texts approved (or changes listed here)
+- [x] Impact thresholds approved (or changes listed here)
+- [x] `contradicted_assumption_likelihood` = 4 approved (or changes listed here)

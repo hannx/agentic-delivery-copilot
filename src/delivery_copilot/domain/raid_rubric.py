@@ -7,9 +7,8 @@ Skill cannot drift. Impact anchors name a measurable consequence; the minimums c
 Program config (``risk_matrix.impact_anchors``) and reach the analyst in its inputs, never as
 figures in the Skill.
 
-Names are the PRD FR-12 scale names. Status: draft. The owner approves the anchor texts and the
-impact thresholds
-(``docs/raid-rubric-approval.md``).
+Names are the PRD FR-12 scale names. The owner approved the anchor texts and the impact
+thresholds on 2026-12-01 (``docs/raid-rubric-approval.md``).
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
-RUBRIC_STATUS: Final = "draft, awaiting owner approval"
+RUBRIC_STATUS: Final = "approved by the owner on 2026-12-01"
 
 
 @dataclass(frozen=True)

@@ -43,5 +43,5 @@ def test_anchor_label_is_id_and_name() -> None:
         anchor_label("L6")
 
 
-def test_the_rubric_is_a_draft_until_the_owner_approves_it() -> None:
-    assert "draft" in RUBRIC_STATUS
+def test_the_rubric_is_approved_by_the_owner() -> None:
+    assert RUBRIC_STATUS == "approved by the owner on 2026-12-01"

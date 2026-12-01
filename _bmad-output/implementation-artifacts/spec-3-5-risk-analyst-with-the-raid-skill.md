@@ -2,7 +2,7 @@
 title: 'Story 3.5: Risk Analyst with the RAID Skill'
 type: 'feature'
 created: '2026-12-01'
-status: 'blocked'
+status: 'done'
 baseline_revision: '5066561c77231c6d74f2d7521d6fc63f74b415c0'
 review_loop_iteration: 0
 followup_review_recommended: true
@@ -116,7 +116,7 @@ deferred:
 - `src/delivery_contracts/raid.py` -- `LikelihoodAnchorId`, `ImpactAnchorId`, `Rating`, `RaidType` (Risk, Issue), `RaidEntryProposal`, `RagStatusProposal`, `RiskAnalystOutput(AnalystOutput)`; signals must be category 5.
 - `src/delivery_contracts/program_config.py`, `config/programs/PRG-ERP.toml` -- `AnalystInputLimits(max_work_items, max_utterances)`.
 - `src/delivery_contracts/model_roles.py`, `PRG-ERP.toml` -- risk_analyst Skill `raid-rubric`.
-- `src/delivery_copilot/domain/raid_rubric.py` -- anchor IDs, names and texts (draft until owner approval).
+- `src/delivery_copilot/domain/raid_rubric.py` -- anchor IDs, names and texts (approved by the owner on 2026-12-01).
 - `src/delivery_copilot/agents/runtime/skills/raid-rubric/SKILL.md` -- the rubric: matrix, bands, any-5 rule, every anchor text verbatim, basis labels.
 - `src/delivery_copilot/agents/prompts/risk_analyst.md`, `agents/prompts.py` -- system prompt file and its loader.
 - `src/delivery_copilot/domain/risk_analyst_inputs.py` -- select relevant facts, Work Items, utterances, Assumptions, Dependencies, Milestones, Workstreams, code Signals; render as JSON with impact thresholds and omitted counts.
@@ -199,11 +199,11 @@ deferred:
 - `uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run lint-imports` -- expected: clean
 - `uv run pytest` and `GITHUB_ACTIONS=true uv run pytest` -- expected: all pass, coverage thresholds hold
 
-## Owner approval needed (Hanna)
+## Owner review
 
-The story is built and checked; it is not done until Hanna approves these. Full texts: [raid-rubric-approval.md](../../docs/raid-rubric-approval.md).
+On 2026-12-01 the owner approved the anchor texts, the impact thresholds and the contradicted-assumption likelihood of 4, choosing "Approve all (Recommended)"; the texts are unchanged. Full texts: [raid-rubric-approval.md](../../docs/raid-rubric-approval.md).
 
-| What | Draft value |
+| What | Approved value |
 |---|---|
 | Likelihood 1 Rarely | Nothing cited shows the cause starting. |
 | Likelihood 2 Unlikely | One source mentions it as possible; nothing shows it developing. |
@@ -220,8 +220,8 @@ The story is built and checked; it is not done until Hanna approves these. Full 
 
 ## Auto Run Result
 
-Status: blocked
-Blocking condition: owner approval of the RAID anchor texts, impact thresholds and `contradicted_assumption_likelihood` (only Hanna can approve).
+Status: done
+Owner approval of the RAID anchor texts, impact thresholds and `contradicted_assumption_likelihood` recorded 2026-12-01.
 
 **Summary:** Shared analyst output schema (basis-labelled Statements, Signals without levels, suspected injections, no confidence field); RAID rubric Skill and Risk Analyst prompt as files; code-selected inputs as one JSON document; code scores the analyst's likelihood and impact (Risk Score, ranges, "DM to decide", any-5, impact from data, evidence strength, Escalation, Risk IDs as category 5 Signal IDs); Risk Analyst agent step through the Story 3.2 runner; RAID section shows it with basis labels; CI leakage check over prompt and Skill files.
 
@@ -231,4 +231,4 @@ Blocking condition: owner approval of the RAID anchor texts, impact thresholds a
 
 **Verification:** ruff format/check clean, mypy strict clean (268 files), lint-imports 11 kept, pytest 2744 passed (99.37% coverage), `GITHUB_ACTIONS=true` pytest 2744 passed.
 
-**Residual risks:** Citation unions not tried against a live structured-output call; anchor texts are drafts; analyst Risks are not yet stored or linked across weeks (Story 3.8).
+**Residual risks:** Citation unions not tried against a live structured-output call; analyst Risks are not yet stored or linked across weeks (Story 3.8).

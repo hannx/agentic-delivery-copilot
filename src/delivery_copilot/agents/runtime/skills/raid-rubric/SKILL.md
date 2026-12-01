@@ -5,7 +5,7 @@ description: The RAID rubric of the delivery copilot. Use it to rate a Risk's li
 
 # RAID rubric
 
-Status: draft, awaiting owner approval.
+Status: approved by the owner on 2026-12-01.
 
 Use this rubric for every Risk you propose. You give a likelihood and an impact, each from 1 to 5, and for each value you give you name the anchor below that you applied. Code computes everything else: the Risk Score, its level, the any-5 rule, the evidence strength and whether the Risk is an Escalation. Never write a Risk Score, a level of a Risk, a probability, a percentage or a confidence.
 
