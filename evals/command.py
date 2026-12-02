@@ -3,7 +3,9 @@
 The single module the CLI imports from ``evals`` (``delivery_copilot.cli.main``). The CLI
 wires in the week runner and the other collaborators from the composition root, so ``evals``
 never imports adapters. Each repeat also prints its trap and detail cases (Story 4.2);
-``--code-only`` runs without the agent steps. Every count, rate and lead time printed here is
+``--code-only`` runs without the agent steps. After the repeats it prints how many errors
+people caught that the checks missed (SM-C3), read from the DM's state through a collaborator
+(Story 5.8). Every count, rate and lead time printed here is
 computed by code; rates and money are rounded once, here, for display.
 """
 
@@ -17,10 +19,12 @@ from pathlib import Path
 from typing import Final
 
 from delivery_contracts.answer_key import SignalAnchors
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.errors import CopilotError
 from evals.answer_key_store import DEFAULT_ANSWER_KEYS_DIR, LoadedAnswerKey, load_answer_key
 from evals.errors import EvalError, EvalScopeExistsError
+from evals.human_caught import count_human_caught, human_caught_lines
 from evals.outputs import RunOutputs, capture_run
 from evals.result import (
     EvalRequestRecord,
@@ -84,6 +88,12 @@ class EvalRequest:
     """``--code-only``: run without the agent steps, so no model is called."""
 
 
+def _no_reported_misses(program_id: str) -> tuple[ErrorLogEntry, ...]:
+    """No DM state is wired in: no reported misses."""
+    del program_id
+    return ()
+
+
 @dataclass(frozen=True)
 class EvalCollaborators:
     """What the eval command needs from the outside, wired by the CLI."""
@@ -101,6 +111,8 @@ class EvalCollaborators:
     settings_path: Path = DEFAULT_SETTINGS_PATH
     echo_error: Callable[[str], None] | None = None
     """Where the one ``Error:`` line of a failure goes; ``echo`` if None."""
+    reported_misses: Callable[[str], Sequence[ErrorLogEntry]] = _no_reported_misses
+    """The Program's person-caught Error Log entries from the DM's state, read only."""
 
     def error(self, line: str) -> None:
         """Write an error line."""
@@ -341,8 +353,11 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
             [score.details.risks for score in scores if score.details is not None]
         ),
         code_only=not parts,
+        human_caught=count_human_caught(collaborators.reported_misses(program_id)),
     )
     _report(result, eval_dir, echo)
+    for line in human_caught_lines(result.human_caught):
+        echo(line)
     echo(f"Result: {write_result(result, eval_dir)}")
     return EXIT_FAILED if execution.shortfall or execution.spend_unknown else EXIT_OK
 

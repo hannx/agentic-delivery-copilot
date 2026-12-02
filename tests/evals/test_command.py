@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Signal, WorkItemCitation
 from delivery_copilot.application.finalise import FinalisedRun
@@ -648,3 +649,72 @@ def test_code_only_runs_without_asking_and_says_so(tmp_path: Path) -> None:
     result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
     assert result["agent_parts"] == []
     assert result["code_only"] is True
+
+
+# --- SM-C3: errors people caught that the checks missed (Story 5.8) ---
+
+
+def _reported(error_type: str, caught_by: str = "person") -> ErrorLogEntry:
+    return ErrorLogEntry.model_validate(
+        {
+            "program_id": "PRG-ERP",
+            "run_id": "05-20261201T090000Z",
+            "error_type": error_type,
+            "found_by": "Delivery Manager" if caught_by == "person" else "citation_check",
+            "caught_by": caught_by,
+            "detail": "code-written",
+            "recorded_at": NOW,
+        }
+    )
+
+
+def test_the_person_caught_count_is_printed_after_the_repeats_and_kept_in_result_json(
+    tmp_path: Path,
+) -> None:
+    asked: list[str] = []
+    entries = (
+        _reported("wrong_speaker"),
+        _reported("wrong_citation", "check"),
+        _reported("person_named"),
+    )
+
+    def reported_misses(program_id: str) -> tuple[ErrorLogEntry, ...]:
+        asked.append(program_id)
+        # The DM's state holds check entries too; only the person-caught ones count.
+        return (
+            *entries,
+            _reported("number_mismatch", "check"),
+            _reported("unsupported_claim", "check"),
+        )
+
+    console = _Console()
+    collaborators = replace(
+        _collaborators(tmp_path, _FakeWeekRunner(), console), reported_misses=reported_misses
+    )
+    code = run_eval_command(EvalRequest(seed="dev", weeks="1-3"), collaborators)
+
+    assert code == 0
+    assert asked == ["PRG-ERP"]
+    lines = console.lines
+    start = lines.index("Errors caught by people, missed by checks (SM-C3): 2")
+    assert lines[start + 1 : start + 3] == ["  wrong_speaker: 1", "  person_named: 1"]
+    assert start > max(i for i, line in enumerate(lines) if line.startswith("Repeat "))
+    assert lines[-1].startswith("Result: ")
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["human_caught"] == {
+        "total": 2,
+        "by_type": [
+            {"error_type": "wrong_speaker", "count": 1},
+            {"error_type": "person_named", "count": 1},
+        ],
+    }
+
+
+def test_without_reported_misses_the_count_is_zero(tmp_path: Path) -> None:
+    code, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="1-1"))
+    assert code == 0
+    assert "Errors caught by people, missed by checks (SM-C3): 0" in console.lines
+    result = EvalResult.model_validate_json(
+        (tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text()
+    )
+    assert result.human_caught.total == 0

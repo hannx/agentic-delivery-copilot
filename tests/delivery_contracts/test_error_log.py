@@ -96,3 +96,19 @@ def test_entries_are_frozen_and_refuse_unknown_fields() -> None:
 def test_entries_round_trip_through_json() -> None:
     entry = ErrorLogEntry.model_validate(_raw())
     assert ErrorLogEntry.model_validate_json(entry.model_dump_json()) == entry
+
+
+def test_an_entry_has_no_note_unless_a_person_gave_one() -> None:
+    assert ErrorLogEntry.model_validate(_raw()).note is None
+    entry = ErrorLogEntry.model_validate(
+        _raw(caught_by="person", found_by="Delivery Manager", note="Said by the vendor, not us")
+    )
+    assert entry.note == "Said by the vendor, not us"
+    assert ErrorLogEntry.model_validate_json(entry.model_dump_json()) == entry
+
+
+@pytest.mark.parametrize("note", ["", "   "])
+def test_a_blank_note_is_refused(note: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        ErrorLogEntry.model_validate(_raw(note=note))
+    assert {error["loc"][0] for error in caught.value.errors()} == {"note"}

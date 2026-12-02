@@ -2,8 +2,8 @@
 
 It only inserts and queries; nothing recorded is ever changed or deleted. It also holds the
 Program's Error Log (AD-17), each run's Review Items and Overrides (FR-25) and its Follow-up
-Runs with the facts they added (Story 6.2). A run's status is ``final`` when a finalisation is
-recorded for it, else ``review``.
+Runs with the facts they added (Story 6.2), and the errors the DM reports (Story 5.8). A
+run's status is ``final`` when a finalisation is recorded for it, else ``review``.
 """
 
 from __future__ import annotations
@@ -124,4 +124,16 @@ class FollowupStatePort(ErrorLogPort, Protocol):
 
     def followup_facts(self, program_id: str, run_id: str) -> tuple[Fact, ...]:
         """Return every fact the Follow-ups of run ``run_id`` added, in the order added."""
+        ...
+
+
+class MissReportStatePort(ErrorLogPort, Protocol):
+    """Reads a recorded run and its Review Items, and appends a reported miss (Story 5.8)."""
+
+    def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
+        """Return the recorded run ``run_id`` of the Program, or None if there is none."""
+        ...
+
+    def review_items(self, program_id: str, run_id: str) -> tuple[ReviewItem, ...]:
+        """Return the Review Items of run ``run_id`` in order; none if it has none."""
         ...

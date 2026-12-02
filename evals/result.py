@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from delivery_contracts.base import ContractModel
 from evals.answer_key_store import AnswerKeyAddition
+from evals.human_caught import HumanCaughtCount
 from evals.risk_scoring import RiskStability
 from evals.runner import EvalExecution, EvalRun
 from evals.scoring import Scorecard
@@ -59,6 +60,8 @@ class EvalResult(ContractModel):
     """Each Risk case across the repeats: stable weeks, matches and ranges (Story 4.2)."""
     code_only: bool = False
     """Whether no agent steps ran: left out by ``--code-only`` or none configured."""
+    human_caught: HumanCaughtCount = HumanCaughtCount()
+    """Errors people caught that checks missed, from the DM's state (SM-C3, Story 5.8)."""
 
 
 def write_result(result: EvalResult, eval_dir: Path) -> Path:

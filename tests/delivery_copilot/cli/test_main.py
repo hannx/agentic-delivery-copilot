@@ -16,9 +16,11 @@ import pytest
 from mcp import Client
 from typer.testing import CliRunner
 
+from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.source import DATASET_MODELS, WEEK_OPERATIONS, SourceOperation
 from delivery_copilot.adapters.source_mcp import McpSource
+from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap.eval_run import EvalWeekRunner
@@ -663,7 +665,18 @@ def test_default_evaluator_code_only_runs_without_asking_or_agent_steps(
 
     result = CliRunner().invoke(
         app,
-        ["eval", "--seed", "dev", "--weeks", "1-1", "--code-only", "--eval-root", str(tmp_path)],
+        [
+            "eval",
+            "--seed",
+            "dev",
+            "--weeks",
+            "1-1",
+            "--code-only",
+            "--eval-root",
+            str(tmp_path),
+            "--runs-dir",
+            str(tmp_path / "runs"),
+        ],
     )
 
     out = _plain(result.stdout)
@@ -676,3 +689,86 @@ def test_default_evaluator_code_only_runs_without_asking_or_agent_steps(
     [result_file] = tmp_path.glob("*/result.json")
     [run] = json.loads(result_file.read_text())["execution"]["runs"]
     assert (run["agent_calls"], run["outputs"]["analysts_ran"]) == (0, False)
+
+
+# --- SM-C3: the eval counts the misses the DM reported (Story 5.8) ---
+
+
+def test_eval_passes_the_runs_dir_to_the_evaluator_only_when_given(tmp_path: Path) -> None:
+    spy = _EvaluatorSpy()
+    _invoke_eval(spy, "--seed", "dev", "--runs-dir", str(tmp_path))
+    _invoke_eval(spy, "--seed", "dev")
+    assert spy.calls[0]["runs_dir"] == tmp_path
+    assert "runs_dir" not in spy.calls[1]
+
+
+def _code_only_eval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runs: Path
+) -> tuple[int, str, dict[str, Any]]:
+    def in_process_source(config: SourceConfig) -> SourcePort:
+        server = create_server()
+        return McpSource(lambda: Client(server), timeout_seconds=config.timeout_seconds)
+
+    def in_process_runner(**kwargs: Any) -> EvalWeekRunner:
+        return EvalWeekRunner(
+            **kwargs,
+            source_factory=in_process_source,
+            tracer_factory=lambda run_id: build_tracer(run_id, env={}),
+        )
+
+    monkeypatch.setattr(cli_main, "EvalWeekRunner", in_process_runner)
+    app = create_app(env={}, configure=_LoggingSpy())
+    eval_root = tmp_path / "evals"
+    args = ["eval", "--seed", "dev", "--weeks", "1-1", "--code-only"]
+    result = CliRunner().invoke(
+        app, [*args, "--eval-root", str(eval_root), "--runs-dir", str(runs)]
+    )
+    [result_file] = eval_root.glob("*/result.json")
+    out = _plain(result.stdout)
+    assert result.exit_code == 0, out + _plain(result.stderr)
+    return result.exit_code, out, json.loads(result_file.read_text())
+
+
+def _logged(error_type: ErrorType, caught_by: CaughtBy) -> ErrorLogEntry:
+    return ErrorLogEntry(
+        program_id="PRG-ERP",
+        run_id="05-20261202T090001Z",
+        error_type=error_type,
+        found_by="Delivery Manager" if caught_by is CaughtBy.PERSON else "citation_check",
+        caught_by=caught_by,
+        detail="code-written",
+        recorded_at=NOW,
+        note="seen in SteerCo" if caught_by is CaughtBy.PERSON else None,
+    )
+
+
+def test_eval_counts_the_person_caught_entries_of_the_dms_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    state = SqliteState(runs)
+    for entry in (
+        _logged(ErrorType.WRONG_SPEAKER, CaughtBy.PERSON),
+        _logged(ErrorType.WRONG_CITATION, CaughtBy.CHECK),
+        _logged(ErrorType.NUMBER_MISMATCH, CaughtBy.CHECK),
+        _logged(ErrorType.PERSON_NAMED, CaughtBy.PERSON),
+        _logged(ErrorType.UNSUPPORTED_CLAIM, CaughtBy.CHECK),
+    ):
+        state.record_error(entry)
+
+    _, out, result = _code_only_eval(tmp_path, monkeypatch, runs)
+
+    assert "Errors caught by people, missed by checks (SM-C3): 2\n" in out
+    assert "  wrong_speaker: 1\n  person_named: 1\n" in out
+    assert result["human_caught"]["total"] == 2
+    assert len(state.error_log("PRG-ERP", "05-20261202T090001Z")) == 5
+
+
+def test_eval_without_the_dms_state_counts_zero_and_creates_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    _, out, result = _code_only_eval(tmp_path, monkeypatch, runs)
+    assert "Errors caught by people, missed by checks (SM-C3): 0\n" in out
+    assert result["human_caught"] == {"total": 0, "by_type": []}
+    assert not runs.exists()

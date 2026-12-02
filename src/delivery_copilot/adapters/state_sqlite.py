@@ -4,8 +4,9 @@ One database per Program, in WAL mode, opened for each call and holding each tra
 briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations/NNNN_*.sql``)
 applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review
 Items and the DM's Overrides (``0003_overrides.sql``) and its Follow-up Runs with the facts
-they added (``0004_followups.sql``). Every table has triggers that abort
-any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
+they added (``0004_followups.sql``); the Error Log also holds the misses the DM reports,
+read Program-wide by :meth:`SqliteState.person_caught_errors`. Every table has triggers that
+abort any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
 the exact text of their ``Decimal``.
 """
 
@@ -20,7 +21,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Final
 
-from delivery_contracts.error_log import ErrorLogEntry
+from delivery_contracts.error_log import CaughtBy, ErrorLogEntry
 from delivery_contracts.facts import Fact, FactUnit
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_contracts.signals import Signal
@@ -260,6 +261,18 @@ class SqliteState:
                 (program_id, run_id),
             )
             return tuple(ErrorLogEntry.model_validate_json(payload) for (payload,) in rows)
+
+    def person_caught_errors(self, program_id: str) -> tuple[ErrorLogEntry, ...]:
+        """Return the Program's person-caught entries in order; none if it has no state."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT entry_json FROM error_log WHERE program_id = ? ORDER BY entry_id",
+                (program_id,),
+            )
+            entries = (ErrorLogEntry.model_validate_json(payload) for (payload,) in rows)
+            return tuple(entry for entry in entries if entry.caught_by is CaughtBy.PERSON)
 
     def record_review_items(self, record: RunRecord, items: Sequence[ReviewItem]) -> None:
         """Insert the run's Review Items in order, in one transaction.
