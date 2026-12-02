@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from demo_fake_followup import FakeOrchestrator
 from mcp import Client
 
 from delivery_contracts.model_roles import AgentRole
@@ -16,18 +17,23 @@ from delivery_contracts.program_config import SourceConfig
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.adapters.trace_langfuse import LangfuseTraceSink
+from delivery_copilot.adapters.trace_run import RunTracer
+from delivery_copilot.application.agent_steps import AgentRunContext
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap import eval_run
 from delivery_copilot.bootstrap import weekly_run as bootstrap_weekly_run
 from delivery_copilot.bootstrap.eval_run import (
     DEFAULT_EVAL_ROOT,
+    EvalFollowupAsker,
     EvalWeekRunner,
     head_is_tagged,
     weekly_agent_parts,
 )
-from delivery_copilot.bootstrap.tracing import build_tracer
+from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer
 from delivery_copilot.bootstrap.weekly_run import weekly_agent_steps
 from delivery_copilot.domain.errors import UnknownProgramError
+from delivery_copilot.ports.llm import LLMPort
 from delivery_copilot.ports.source import SourcePort
 from delivery_copilot.ports.trace import TracePort
 from mcp_delivery_data.server import create_server
@@ -195,3 +201,109 @@ def test_a_code_only_runner_keeps_its_options_but_runs_no_agent_step(tmp_path: P
     assert code_only.agent_steps == ()
     assert (code_only.config_dir, code_only.env, code_only.llm_mode) == (tmp_path, {}, "replay")
     assert runner.agent_steps is None
+
+
+QUESTION = "Which 20% of SKUs block 80% of UAT scenarios?"
+
+
+class _FakeObservation:
+    id = "root"
+
+    def end(self) -> _FakeObservation:
+        return self
+
+
+class _FakeLangfuse:
+    """A Langfuse client that only builds trace URLs; no network."""
+
+    def __init__(self, *, url_error: Exception | None = None) -> None:
+        self.url_error = url_error
+
+    def create_trace_id(self, *, seed: str | None = None) -> str:
+        return f"t-{seed}"
+
+    # Any: mirrors the real client's keyword arguments.
+    def start_observation(self, **kwargs: Any) -> _FakeObservation:
+        return _FakeObservation()
+
+    def flush(self) -> None:
+        """Send nothing."""
+
+    def get_trace_url(self, *, trace_id: str | None = None) -> str | None:
+        if self.url_error is not None:
+            raise self.url_error
+        return f"https://langfuse.invalid/trace/{trace_id}"
+
+
+def _fake_orchestrator(context: AgentRunContext) -> LLMPort:
+    return FakeOrchestrator(context.tracer)
+
+
+def _week_10(config_dir: Path, scope: Path) -> str:
+    runner = EvalWeekRunner(
+        config_dir=config_dir,
+        env={},
+        source_factory=_in_process_source,
+        clock=_TickingClock(),
+        tracer_factory=_tracer,
+        agent_steps=(),
+    )
+    started = runner.run_week(program_id="PRG-ERP", week=10, runs_dir=scope)
+    runner.finalise(run_id=started.record.run_id, program_id="PRG-ERP", runs_dir=scope)
+    return started.record.run_id
+
+
+def _asker(config_dir: Path, **options: Any) -> EvalFollowupAsker:
+    return EvalFollowupAsker(
+        config_dir=config_dir,
+        env={},
+        source_factory=_in_process_source,
+        clock=_TickingClock(),
+        llm_factory=_fake_orchestrator,
+        **options,
+    )
+
+
+def test_the_followup_asker_asks_on_a_run_of_the_scope(config_dir: Path, tmp_path: Path) -> None:
+    scope = tmp_path / "eval" / "dev-r1"
+    scope.mkdir(parents=True)
+    run_id = _week_10(config_dir, scope)
+
+    record, trace_link = _asker(config_dir).ask(
+        program_id="PRG-ERP", run_id=run_id, runs_dir=scope, question=QUESTION
+    )
+
+    assert record.answered
+    assert record.run_id == run_id
+    assert record.run_status == "final"
+    assert record.question == QUESTION
+    assert trace_link is None
+    assert (scope / "PRG-ERP" / run_id / record.folder / "followup.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("client", "expected"),
+    [
+        (_FakeLangfuse(), "https://langfuse.invalid/trace/t-fu-"),
+        (_FakeLangfuse(url_error=RuntimeError("down")), None),
+    ],
+)
+def test_the_followup_asker_reads_the_langfuse_trace_url(
+    config_dir: Path, tmp_path: Path, client: _FakeLangfuse, expected: str | None
+) -> None:
+    scope = tmp_path / "eval" / "dev-r1"
+    scope.mkdir(parents=True)
+    run_id = _week_10(config_dir, scope)
+
+    def langfuse_tracer(followup_id: str) -> TracePort:
+        return RunTracer(LangfuseTraceSink(client, followup_id), build_redactor({}))
+
+    record, trace_link = _asker(config_dir, tracer_factory=langfuse_tracer).ask(
+        program_id="PRG-ERP", run_id=run_id, runs_dir=scope, question=QUESTION
+    )
+
+    assert record.answered
+    if expected is None:
+        assert trace_link is None
+    else:
+        assert trace_link == f"{expected}{record.followup_id[3:]}"
