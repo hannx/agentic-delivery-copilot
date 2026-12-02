@@ -80,7 +80,7 @@ deferred: []
 ## Review Triage Log
 
 ### 2026-12-02 — Review pass
-- verdicts: 23 findings — high 0, medium 7, low 10, false 6, maybe-false 0
+- verdicts: 24 findings — high 0, medium 8, low 10, false 6, maybe-false 0
 - findings:
   - `[medium]` `[patch]` (edge) ADR 0003 says rounding happens only in `resolve_fact`; costs and hours are rounded elsewhere — now "a fact's value is rounded only there".
   - `[low]` `[patch]` (edge) ADR 0003 digits exemption omits that the Finance Analyst gets no quote or anchor exemption — clause added, links `FINANCE_CLAIM_RULES`.
@@ -126,7 +126,7 @@ ADR numbering `0001`–`0005` (Nygard style) so later ADRs append. Each ADR's Al
 
 - **Summary:** Five ADRs and an index in `docs/adr/`, each under one page and grounded in the spine's AD-n decisions, and an additive Architecture section in the README with a Mermaid diagram and a table linking each Agent SDK mechanism to its files. Unbuilt parts (judge, Slack and MessagingPort, Pack writer and SteerCo guideline, support verifier, demo replay) are labelled with their story or phase.
 - **Files:** `docs/adr/README.md` (index); `docs/adr/0001`–`0005` (the five ADRs); `README.md` (new Architecture section, additions only); `docs/build-log.md` (Story 7.4 row).
-- **Review:** 4 layers, 23 findings. Patched: 7 medium, 10 low (as grouped: diagram loop/hooks/state/evals/tracing, rounding, Finance exemption, escaping, Alert cap, MessagingPort tense, SDK-upgrade claim, dates, links, hooks wording, runtime built-ins). Deferred: none. Rejected: revisit triggers (not required, at page limit), link-check test (outside docs-only scope; follow-up), and 6 false findings listed in the triage log.
+- **Review:** 4 layers, 24 findings. Patched: 8 medium, 8 low (as grouped: diagram loop/hooks/state/evals/tracing, rounding, Finance exemption, escaping, Alert cap, MessagingPort tense, SDK-upgrade claim, dates, links, hooks wording, runtime built-ins). Deferred: none. Rejected: revisit triggers (not required, at page limit), link-check test (outside docs-only scope; follow-up), and 6 false findings listed in the triage log.
 - **Follow-up review recommended:** true — 2+ medium patched. Named unverified risk: the README Mermaid diagram has not been rendered (no Mermaid renderer available offline); check it on GitHub after push.
 - **Verification:** `ruff format --check .`, `ruff check .`, `mypy` (423 files), `lint-imports` (11 kept), `pytest` (3854 passed, 99.44%) all pass. Scratchpad link checker: 0 missing targets across README, ADRs and build log. No local paths. README diff has 0 removed lines.
 - **Residual risks:** Mermaid render unverified; doc links to code have no automated guard and can break on a rename.
