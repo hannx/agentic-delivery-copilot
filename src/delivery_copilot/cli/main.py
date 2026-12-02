@@ -11,8 +11,9 @@ itself. Known failures end with one message on stderr and exit code 1.
 ``--disable-source <operation>`` (repeatable) turns a week operation off for this run, so
 its data becomes a data gap; any other value is a usage error (exit code 2).
 ``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
-state scopes and scores them against the answer key; ``--code-only`` leaves the agent steps
-out, so no model is called. This module is the one declared place
+state scopes and scores them against the answer key, then asks the key's Follow-up question
+once (the Follow-up case); ``--code-only`` leaves the agent steps and the Follow-up out, so no
+model is called. This module is the one declared place
 where product code imports ``evals`` (``evals.command``): it wires the composition root's
 week runner into the eval, so ``evals`` never imports adapters.
 """
@@ -32,6 +33,7 @@ from delivery_copilot.application.followup import AnsweredFollowup
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap.eval_run import (
     DEFAULT_EVAL_ROOT,
+    EvalFollowupAsker,
     EvalWeekRunner,
     head_is_tagged,
     system_clock,
@@ -96,6 +98,7 @@ def evaluate(*, request: EvalRequest, env: Mapping[str, str] | None, eval_root: 
         echo=typer.echo,
         confirm=_confirm,
         echo_error=_echo_error,
+        followup_asker=EvalFollowupAsker(env=env, clock=clock),
     )
     return run_eval_command(request, collaborators)
 

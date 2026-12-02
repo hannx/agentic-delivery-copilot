@@ -18,15 +18,25 @@ from pathlib import Path
 
 import pytest
 
+from delivery_contracts.analyst_output import Basis, Statement
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.followup import FollowupAnswer
 from delivery_contracts.program_config import SourceConfig
-from delivery_contracts.signals import Signal, WorkItemCitation
+from delivery_contracts.signals import FactCitation, Signal, WorkItemCitation
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.domain.agent_run import AgentPartStatus
 from delivery_copilot.domain.compute import ComputeResult
-from delivery_copilot.domain.errors import SourceUnavailableError
+from delivery_copilot.domain.errors import SourceChangedError, SourceUnavailableError
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot
-from evals.command import CODE_ONLY_TEXT, EvalCollaborators, EvalRequest, run_eval_command
+from evals.command import (
+    CODE_ONLY_TEXT,
+    EvalCollaborators,
+    EvalRequest,
+    FollowupAsker,
+    run_eval_command,
+)
 from evals.result import EvalResult
 
 NOW = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
@@ -45,9 +55,11 @@ def _signal(week: int, work_item_id: str, ordinal: int) -> Signal:
     )
 
 
-def _record(program_id: str, week: int, budget: AgentBudgetRecord | None = None) -> RunRecord:
+def _record(
+    program_id: str, week: int, budget: AgentBudgetRecord | None = None, repeat: int = 1
+) -> RunRecord:
     return RunRecord(
-        run_id=f"{week:02d}-20261201T090000Z",
+        run_id=f"{week:02d}-20261201T0900{repeat - 1:02d}Z",
         program_id=program_id,
         week=week,
         request=None,
@@ -85,7 +97,7 @@ class _FakeWeekRunner:
         )
         folder = runs_dir / program_id / f"{week:02d}"
         return StartedRun(
-            record=_record(program_id, week, self.budget),
+            record=_record(program_id, week, self.budget, int(runs_dir.name.rpartition("-r")[2])),
             run_folder=folder,
             snapshot=WeekSnapshot(program_id=program_id, week=week, datasets={}, gaps=()),
             report_path=folder / "review" / "run-report.html",
@@ -123,6 +135,7 @@ def _collaborators(
     *,
     agent_parts: Sequence[str] = (),
     tagged: bool = False,
+    followup_asker: FollowupAsker | None = None,
 ) -> EvalCollaborators:
     return EvalCollaborators(
         week_runner=runner,
@@ -132,6 +145,7 @@ def _collaborators(
         eval_root=tmp_path / "eval_runs",
         echo=console.echo,
         confirm=console.confirm,
+        followup_asker=followup_asker,
     )
 
 
@@ -648,3 +662,230 @@ def test_code_only_runs_without_asking_and_says_so(tmp_path: Path) -> None:
     result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
     assert result["agent_parts"] == []
     assert result["code_only"] is True
+
+
+FOLLOWUP_QUESTION = "Which 20% of SKUs block 80% of UAT scenarios?"
+KEY_SKUS = (
+    "SKU-11526",
+    "SKU-29484",
+    "SKU-95848",
+    "SKU-24802",
+    "SKU-30568",
+    "SKU-39358",
+    "SKU-91033",
+    "SKU-63907",
+)
+"""The dev answer key's ``follow_up.pareto_sku_ids``."""
+
+
+class _FakeAsker:
+    """Answers the Follow-up naming ``skus`` in one cited Claim, at a cost of $0.16."""
+
+    def __init__(
+        self,
+        skus: Sequence[str] = KEY_SKUS,
+        *,
+        error: Exception | None = None,
+        trace_link: str | None = None,
+    ) -> None:
+        self.skus = skus
+        self.error = error
+        self.trace_link = trace_link
+        self.calls: list[dict[str, object]] = []
+        self.cost: str | None = "0.16"
+
+    def ask(
+        self, *, program_id: str, run_id: str, runs_dir: Path, question: str
+    ) -> tuple[FollowupRecord, str | None]:
+        self.calls.append(
+            {"program_id": program_id, "run_id": run_id, "runs_dir": runs_dir, "question": question}
+        )
+        if self.error is not None:
+            raise self.error
+        claim = Statement(
+            text=f"The blockers are {', '.join(self.skus)}.",
+            basis=Basis.FACT,
+            citations=(FactCitation(fact_id="pareto_sku_count.program"),),
+        )
+        record = FollowupRecord(
+            followup_id="fu-20261201T090100Z",
+            program_id=program_id,
+            run_id=run_id,
+            week=int(run_id[:2]),
+            run_status="final",
+            question=question,
+            asked_at=NOW,
+            folder="followups/fu-20261201T090100Z",
+            status=AgentPartStatus.COMPLETED,
+            status_text="completed",
+            answer=FollowupAnswer(claims=(claim,)),
+            agent_budget=_budget(self.cost),
+        )
+        return record, self.trace_link
+
+
+def test_the_followup_is_asked_once_on_repeat_1s_last_run(tmp_path: Path) -> None:
+    asker = _FakeAsker(trace_link="https://trace.example/t/1")
+
+    code, console, _ = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="9-10", repeats=2), followup_asker=asker
+    )
+
+    assert code == 0
+    eval_dir = tmp_path / "eval_runs" / EVAL_ID
+    runs = json.loads((eval_dir / "result.json").read_text())["execution"]["runs"]
+    last_of = {run["repeat"]: run["run_id"] for run in runs}
+    assert last_of[1] != last_of[2]
+    assert [call["run_id"] for call in asker.calls] == [last_of[1]]
+    assert asker.calls == [
+        {
+            "program_id": "PRG-ERP",
+            "run_id": "10-20261201T090000Z",
+            "runs_dir": eval_dir / "dev-r1",
+            "question": FOLLOWUP_QUESTION,
+        }
+    ]
+    text = console.text
+    assert (
+        "Follow-up case (UJ-1): pass\n"
+        f"  Question: {FOLLOWUP_QUESTION}\n"
+        "  Run 10-20261201T090000Z; SKUs 8 of 8 match the answer key; "
+        "every Claim cited: yes (1 of 1)\n"
+        "  Cost $0.16; trace: https://trace.example/t/1"
+    ) in text
+    assert "Spend: $0.16 of the $20.00 full-eval cap (week runs $0.00, Follow-up $0.16)." in text
+    result = json.loads((eval_dir / "result.json").read_text())
+    case = result["followup"]
+    assert case["outcome"] == "pass"
+    assert case["cost_usd"] == "0.16"
+    assert case["trace_link"] == "https://trace.example/t/1"
+    assert case["every_claim_cited"] is True
+
+
+def test_a_wrong_sku_set_fails_and_lists_the_differences(tmp_path: Path) -> None:
+    asker = _FakeAsker((*KEY_SKUS[:-1], "SKU-00001"))
+
+    code, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="10-10"), followup_asker=asker)
+
+    assert code == 0
+    assert "Follow-up case (UJ-1): fail" in console.text
+    assert "  Missing SKUs: SKU-63907; extra SKUs: SKU-00001" in console.text
+    assert "trace: no trace" in console.text
+
+
+def test_code_only_does_not_ask_the_followup(tmp_path: Path) -> None:
+    asker = _FakeAsker()
+
+    _, console, _ = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="10-10", code_only=True), followup_asker=asker
+    )
+
+    assert asker.calls == []
+    assert "Follow-up case (UJ-1): not assessed (code-only run)" in console.text
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["followup"]["outcome"] == "not assessed (code-only run)"
+
+
+def test_the_spend_cap_leaves_the_followup_not_run(tmp_path: Path) -> None:
+    asker = _FakeAsker()
+
+    code, console, _ = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-5", assume_yes=True),
+        runner=_FakeWeekRunner(budget=_budget("8")),
+        agent_parts=("risk",),
+        followup_asker=asker,
+    )
+
+    assert code == 1
+    assert asker.calls == []
+    assert "Follow-up case (UJ-1): not run: the spend cap was reached" in console.text
+
+
+def test_a_failing_followup_is_a_fail_and_the_result_is_still_written(tmp_path: Path) -> None:
+    asker = _FakeAsker(error=SourceChangedError("the source no longer gives the week"))
+
+    code, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="10-10"), followup_asker=asker)
+
+    assert code == 0
+    assert "Follow-up case (UJ-1): fail" in console.text
+    assert (
+        "  Run 10-20261201T090000Z; error: the source no longer gives the week; "
+        "every Claim cited: no"
+    ) in console.text
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["followup"]["error"] == "the source no longer gives the week"
+
+
+def test_without_an_asker_the_followup_is_not_run(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="10-10"))
+
+    assert "Follow-up case (UJ-1): not run: no Follow-up asker is wired in" in console.text
+
+
+def test_the_paid_eval_confirmation_mentions_the_followup(tmp_path: Path) -> None:
+    console = _Console(answer=False)
+
+    _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-10"),
+        console=console,
+        agent_parts=("risk",),
+        followup_asker=_FakeAsker(),
+    )
+
+    assert (
+        "It then asks the answer key's Follow-up question once, on repeat 1's last run "
+        "(one Follow-up Run, not in the estimate)."
+    ) in console.text
+    assert console.prompts == ["Run the eval (10 week runs and one Follow-up)?"]
+
+
+def test_a_followup_without_weekly_agent_steps_still_asks_first(tmp_path: Path) -> None:
+    console = _Console(answer=False)
+    asker = _FakeAsker()
+
+    code, _, runner = _run(
+        tmp_path, EvalRequest(seed="dev", weeks="1-2"), console=console, followup_asker=asker
+    )
+
+    assert code == 1
+    assert runner.weeks == []
+    assert "This eval makes no model calls" not in console.text
+    assert "the Follow-up case asks the model one question" in console.text
+    assert console.prompts == ["Run the eval (2 week runs and one Follow-up)?"]
+
+
+def test_a_result_without_the_followup_still_loads(tmp_path: Path) -> None:
+    _run(tmp_path, EvalRequest(seed="dev", weeks="3-3"))
+    path = tmp_path / "eval_runs" / EVAL_ID / "result.json"
+    stored = json.loads(path.read_text())
+    del stored["followup"]
+
+    assert EvalResult.model_validate(stored).followup is None
+
+
+def test_an_unexpected_asker_error_is_a_fail_and_the_result_is_still_written(
+    tmp_path: Path,
+) -> None:
+    asker = _FakeAsker(error=RuntimeError("adapter broke"))
+
+    code, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="10-10"), followup_asker=asker)
+
+    assert code == 0
+    assert "Follow-up case (UJ-1): fail" in console.text
+    assert "error: RuntimeError" in console.text
+    result_path = tmp_path / "eval_runs" / EVAL_ID / "result.json"
+    assert result_path.is_file()
+    assert json.loads(result_path.read_text())["followup"]["outcome"] == "fail"
+
+
+def test_an_unknown_followup_cost_counts_as_reaching_the_cap(tmp_path: Path) -> None:
+    asker = _FakeAsker()
+    asker.cost = None
+
+    code, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="10-10"), followup_asker=asker)
+
+    assert code == 1
+    assert "  Cost unknown; trace: no trace" in console.text
+    assert "cost of an agent call was not reported" in console.text

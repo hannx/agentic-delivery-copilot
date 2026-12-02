@@ -158,6 +158,7 @@ def test_dev_seed_weeks_1_to_10(config_dir: Path, tmp_path: Path) -> None:
     assert "False positives for manual review: 0\n" in text
     assert "SL-5 Item Master risk to Mock Cutover: detection week 5, first raised week 5: " in text
     assert "Spend: $0.00 of the $20.00 full-eval cap." in text
+    assert "Follow-up case (UJ-1): not assessed (code-only run)" in text
     _assert_trap_and_detail_section(text)
 
     result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
@@ -179,6 +180,7 @@ def test_dev_seed_weeks_1_to_10(config_dir: Path, tmp_path: Path) -> None:
     assert [run["week"] for run in result["execution"]["runs"]] == list(range(1, 11))
     assert result["agent_parts"] == []
     assert result["code_only"] is True
+    assert result["followup"]["outcome"] == "not assessed (code-only run)"
     details = result["scorecards"][0]["details"]
     assert [(r["type"], r["found"]) for r in details["defect_recall"]] == [
         ("Duplicate", 1),

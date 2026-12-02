@@ -3,24 +3,38 @@
 The single module the CLI imports from ``evals`` (``delivery_copilot.cli.main``). The CLI
 wires in the week runner and the other collaborators from the composition root, so ``evals``
 never imports adapters. Each repeat also prints its trap and detail cases (Story 4.2);
-``--code-only`` runs without the agent steps. Every count, rate and lead time printed here is
+after the week runs, the answer key's Follow-up question is asked once, on repeat 1's last
+run, and scored as the Follow-up case (Story 6.3). ``--code-only`` runs without the agent
+steps and asks no Follow-up. Every count, rate and lead time printed here is
 computed by code; rates and money are rounded once, here, for display.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 from delivery_contracts.answer_key import SignalAnchors
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.errors import CopilotError
+from delivery_copilot.domain.followup import FollowupRecord
 from evals.answer_key_store import DEFAULT_ANSWER_KEYS_DIR, LoadedAnswerKey, load_answer_key
 from evals.errors import EvalError, EvalScopeExistsError
+from evals.followup_scoring import (
+    FollowupCase,
+    followup_cost,
+    followup_cost_unknown,
+    followup_failed,
+    followup_lines,
+    followup_not_assessed,
+    followup_not_run,
+    score_followup,
+)
 from evals.outputs import RunOutputs, capture_run
 from evals.result import (
     EvalRequestRecord,
@@ -38,11 +52,14 @@ from evals.runner import (
     execute_eval,
     parse_weeks,
     resolve_seed,
+    scope_folder,
 )
 from evals.scoring import Scorecard, StorylineOutcome, StorylineStatus, score_eval
 from evals.settings import DEFAULT_SETTINGS_PATH, EvalSettings, load_eval_settings
 from evals.trap_report import stability_lines, trap_lines
 from evals.trap_scoring import score_details
+
+logger = logging.getLogger(__name__)
 
 EXIT_OK: Final = 0
 EXIT_FAILED: Final = 1
@@ -58,6 +75,18 @@ CODE_ONLY_TEXT: Final = (
     '(code-only run)".'
 )
 CANCELLED_TEXT: Final = "Eval cancelled; nothing was run."
+FOLLOWUP_ESTIMATE_TEXT: Final = (
+    "It then asks the answer key's Follow-up question once, on repeat 1's last run "
+    "(one Follow-up Run, not in the estimate)."
+)
+FOLLOWUP_ONLY_TEXT: Final = (
+    "The Weekly Run has no agent steps, so only code raises Signals; the Follow-up case asks "
+    "the model one question (one Follow-up Run on repeat 1's last run), so this eval calls "
+    "the model."
+)
+NO_ASKER_TEXT: Final = "no Follow-up asker is wired in"
+CAP_REACHED_TEXT: Final = "the spend cap was reached"
+FOLLOWUP_REPEAT: Final = 1
 ANCHOR_FIELDS: Final = (
     "work_item_ids",
     "workstream_ids",
@@ -84,6 +113,16 @@ class EvalRequest:
     """``--code-only``: run without the agent steps, so no model is called."""
 
 
+class FollowupAsker(Protocol):
+    """Asks a Follow-up question on a recorded run in a given runs root (a state scope)."""
+
+    def ask(
+        self, *, program_id: str, run_id: str, runs_dir: Path, question: str
+    ) -> tuple[FollowupRecord, str | None]:
+        """Ask ``question`` on run ``run_id``; return the Follow-up and its trace URL, if any."""
+        ...
+
+
 @dataclass(frozen=True)
 class EvalCollaborators:
     """What the eval command needs from the outside, wired by the CLI."""
@@ -101,6 +140,8 @@ class EvalCollaborators:
     settings_path: Path = DEFAULT_SETTINGS_PATH
     echo_error: Callable[[str], None] | None = None
     """Where the one ``Error:`` line of a failure goes; ``echo`` if None."""
+    followup_asker: FollowupAsker | None = None
+    """Asks the Follow-up case's question; None leaves the case not run."""
 
     def error(self, line: str) -> None:
         """Write an error line."""
@@ -203,6 +244,10 @@ def _estimate_text(parts: Sequence[str], estimate: CostEstimate) -> str:
     )
 
 
+def _asks_followup(request: EvalRequest, collaborators: EvalCollaborators) -> bool:
+    return not request.code_only and collaborators.followup_asker is not None
+
+
 def _confirmed(
     request: EvalRequest,
     collaborators: EvalCollaborators,
@@ -211,18 +256,25 @@ def _confirmed(
     settings: EvalSettings,
 ) -> bool:
     echo = collaborators.echo
+    followup = _asks_followup(request, collaborators)
     if request.code_only:
         echo(CODE_ONLY_TEXT)
         return True
-    if not parts:
+    if not parts and not followup:
         echo(NO_COST_TEXT)
         return True
-    measured = earlier_runs(collaborators.eval_root, request.seed)
-    cap = settings.spend.full_eval_max_usd
-    echo(_estimate_text(parts, estimate_cost(measured, planned_runs=planned_runs, cap_usd=cap)))
+    if parts:
+        measured = earlier_runs(collaborators.eval_root, request.seed)
+        cap = settings.spend.full_eval_max_usd
+        estimate = estimate_cost(measured, planned_runs=planned_runs, cap_usd=cap)
+        text = _estimate_text(parts, estimate)
+        echo(f"{text} {FOLLOWUP_ESTIMATE_TEXT}" if followup else text)
+    else:
+        echo(FOLLOWUP_ONLY_TEXT)
     if request.assume_yes:
         return True
-    return collaborators.confirm(f"Run the eval ({planned_runs} week runs)?")
+    what = f"{planned_runs} week runs" + (" and one Follow-up" if followup else "")
+    return collaborators.confirm(f"Run the eval ({what})?")
 
 
 def _scores(
@@ -249,11 +301,17 @@ def _capture(loaded: LoadedAnswerKey) -> Callable[[StartedRun], RunOutputs]:
     return capture
 
 
-def _spend_lines(execution: EvalExecution) -> list[str]:
-    lines = [
-        f"Spend: {_money(execution.spent_usd)} of the {_money(execution.cap_usd)} full-eval cap."
-    ]
-    if execution.spend_unknown:
+def _spend_lines(execution: EvalExecution, followup: FollowupCase | None) -> list[str]:
+    cap = f"the {_money(execution.cap_usd)} full-eval cap"
+    followup_usd = None if followup is None or followup.followup_id is None else followup.cost_usd
+    if followup_usd is None:
+        lines = [f"Spend: {_money(execution.spent_usd)} of {cap}."]
+    else:
+        lines = [
+            f"Spend: {_money(execution.spent_usd + followup_usd)} of {cap} (week runs "
+            f"{_money(execution.spent_usd)}, Follow-up {_money(followup_usd)})."
+        ]
+    if execution.spend_unknown or followup_cost_unknown(followup):
         lines.append(
             "The cost of an agent call was not reported, so the spend is unknown and counts "
             "as reaching the cap."
@@ -280,8 +338,44 @@ def _report(result: EvalResult, eval_dir: Path, echo: Callable[[str], None]) -> 
     if result.scorecards:
         for line in stability_lines(result.risk_stability, len(result.scorecards)):
             echo(line)
-    for line in _spend_lines(result.execution):
+    if result.followup is not None:
+        for line in followup_lines(result.followup):
+            echo(line)
+    for line in _spend_lines(result.execution, result.followup):
         echo(line)
+
+
+def _followup_case(
+    request: EvalRequest,
+    collaborators: EvalCollaborators,
+    execution: EvalExecution,
+    loaded: LoadedAnswerKey,
+    eval_dir: Path,
+) -> FollowupCase:
+    """Ask the key's Follow-up question once, on repeat 1's last run, and score the answer."""
+    expected = loaded.key.follow_up
+    if request.code_only:
+        return followup_not_assessed(expected)
+    asker = collaborators.followup_asker
+    if asker is None:
+        return followup_not_run(expected, NO_ASKER_TEXT)
+    runs = [run for run in execution.runs if run.repeat == FOLLOWUP_REPEAT]
+    if execution.cap_reached or not runs:
+        # A repeat 1 without runs means a shortfall, which always reaches the cap.
+        return followup_not_run(expected, CAP_REACHED_TEXT)
+    run_id = runs[-1].run_id
+    try:
+        record, trace_link = asker.ask(
+            program_id=loaded.key.program_id,
+            run_id=run_id,
+            runs_dir=scope_folder(eval_dir, request.seed, FOLLOWUP_REPEAT),
+            question=expected.question,
+        )
+    except Exception as error:  # a failed Follow-up must not lose the paid week runs
+        logger.warning("The Follow-up case on run %s failed: %s", run_id, type(error).__name__)
+        text = str(error) if isinstance(error, CopilotError) else type(error).__name__
+        return followup_failed(expected, run_id, text)
+    return score_followup(record, expected, trace_link, followup_cost(record))
 
 
 def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
@@ -341,10 +435,12 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
             [score.details.risks for score in scores if score.details is not None]
         ),
         code_only=not parts,
+        followup=_followup_case(request, collaborators, execution, loaded, eval_dir),
     )
     _report(result, eval_dir, echo)
     echo(f"Result: {write_result(result, eval_dir)}")
-    return EXIT_FAILED if execution.shortfall or execution.spend_unknown else EXIT_OK
+    unknown = execution.spend_unknown or followup_cost_unknown(result.followup)
+    return EXIT_FAILED if execution.shortfall or unknown else EXIT_OK
 
 
 def run_eval_command(request: EvalRequest, collaborators: EvalCollaborators) -> int:

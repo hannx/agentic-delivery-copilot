@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from demo_fake_followup import FakeOrchestrator
 from mcp import Client
 from typer.testing import CliRunner
 
@@ -21,7 +22,7 @@ from delivery_contracts.source import DATASET_MODELS, WEEK_OPERATIONS, SourceOpe
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
-from delivery_copilot.bootstrap.eval_run import EvalWeekRunner
+from delivery_copilot.bootstrap.eval_run import EvalFollowupAsker, EvalWeekRunner
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.cli import main as cli_main
 from delivery_copilot.cli.main import WeekOperation, create_app
@@ -588,19 +589,35 @@ def test_default_evaluator_runs_a_week_into_the_given_eval_root(
             tracer_factory=lambda run_id: build_tracer(run_id, env={}),
         )
 
+    askers: list[EvalFollowupAsker] = []
+
+    def in_process_asker(**kwargs: Any) -> EvalFollowupAsker:
+        made = EvalFollowupAsker(
+            **kwargs,
+            source_factory=in_process_source,
+            llm_factory=lambda context: FakeOrchestrator(context.tracer),
+        )
+        askers.append(made)
+        return made
+
     monkeypatch.setattr(cli_main, "EvalWeekRunner", in_process_runner)
+    monkeypatch.setattr(cli_main, "EvalFollowupAsker", in_process_asker)
     monkeypatch.setattr(cli_main, "weekly_agent_parts", lambda program_id: ())
     app = create_app(env={}, configure=_LoggingSpy())
 
     result = CliRunner().invoke(
-        app, ["eval", "--seed", "dev", "--weeks", "1-1", "--eval-root", str(tmp_path)]
+        app, ["eval", "--seed", "dev", "--weeks", "1-1", "--yes", "--eval-root", str(tmp_path)]
     )
 
-    assert result.exit_code == 0, _plain(result.stdout) + _plain(result.stderr)
+    out = _plain(result.stdout)
+    assert result.exit_code == 0, out + _plain(result.stderr)
     (eval_dir,) = tmp_path.iterdir()
     assert eval_dir.name.startswith("eval-")
     assert (eval_dir / "result.json").is_file()
     assert (eval_dir / "dev-r1").is_dir()
+    assert askers[0].env == {}
+    assert "Follow-up case (UJ-1): pass" in out
+    assert "trace: no trace" in out
 
 
 def test_eval_on_the_repository_config_shows_an_estimate_and_asks_before_any_run(
@@ -628,7 +645,8 @@ def test_eval_on_the_repository_config_shows_an_estimate_and_asks_before_any_run
     out = _plain(result.stdout)
     assert "The Weekly Run has agent steps (risk, finance, scope)" in out
     assert "Estimated cost:" in out
-    assert "Run the eval (1 week runs)?" in out
+    assert "It then asks the answer key's Follow-up question once" in out
+    assert "Run the eval (1 week runs and one Follow-up)?" in out
     assert runs == []
 
 
@@ -671,6 +689,7 @@ def test_default_evaluator_code_only_runs_without_asking_or_agent_steps(
     assert "Code-only eval (--code-only)" in out
     assert "Run the eval" not in out
     assert "Trap and detail cases (code-scored):" in out
+    assert "Follow-up case (UJ-1): not assessed (code-only run)" in out
     assert "Spend: $0.00" in out
     assert runners[0].agent_steps is None  # the CLI makes the code-only copy itself
     [result_file] = tmp_path.glob("*/result.json")

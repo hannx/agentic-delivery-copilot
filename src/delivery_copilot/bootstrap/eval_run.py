@@ -2,7 +2,9 @@
 
 The eval runs each week through the same ``run_weekly`` and ``finalise_weekly`` as the
 product, with the runs root pointed at the eval's own scope folder, so its SQLite state is
-fresh and the Program's ``runs/`` is never touched. Nothing here imports ``evals``: the CLI
+fresh and the Program's ``runs/`` is never touched. The eval's Follow-up case asks its
+question through the product's ``ask_weekly`` on a run of that scope, and reads the
+Follow-up's Langfuse trace URL when there is one. Nothing here imports ``evals``: the CLI
 passes these parts to the eval command.
 """
 
@@ -18,10 +20,14 @@ from typing import Final
 
 from delivery_copilot.adapters.clock import SystemClock
 from delivery_copilot.adapters.config_toml import load_program_config
+from delivery_copilot.adapters.trace_langfuse import LangfuseTraceSink
+from delivery_copilot.adapters.trace_run import RunTracer
 from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory
+from delivery_copilot.bootstrap.followup import ask_weekly
 from delivery_copilot.bootstrap.llm import LLMMode
+from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import (
     DEFAULT_CONFIG_DIR,
     REPO_ROOT,
@@ -31,7 +37,9 @@ from delivery_copilot.bootstrap.weekly_run import (
     run_weekly,
     weekly_agent_steps,
 )
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.ports.clock import Clock
+from delivery_copilot.ports.trace import TracePort
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +90,66 @@ class EvalWeekRunner:
         return finalise_weekly(
             run_id=run_id, program_id=program_id, runs_dir=runs_dir, clock=self.clock
         )
+
+
+@dataclass(frozen=True)
+class EvalFollowupAsker:
+    """Asks the eval's Follow-up question on a run of a given runs root (the eval's scope).
+
+    It runs the product's Follow-up (``ask_weekly``) unchanged; ``llm_factory`` replaces the
+    guarded model (tests pass a fake orchestrator).
+    """
+
+    config_dir: Path = DEFAULT_CONFIG_DIR
+    env: Mapping[str, str] | None = None
+    source_factory: SourceFactory = build_source
+    clock: Clock | None = None
+    tracer_factory: TracerFactory | None = None
+    llm_mode: LLMMode = "live"
+    llm_factory: LLMFactory | None = None
+
+    def ask(
+        self, *, program_id: str, run_id: str, runs_dir: Path, question: str
+    ) -> tuple[FollowupRecord, str | None]:
+        """Ask ``question`` on run ``run_id``; return the Follow-up and its trace URL, if any.
+
+        Raises:
+            CopilotError: As ``ask_weekly`` does (unknown run, source changed, ...).
+        """
+        tracers: list[TracePort] = []
+        base = self.tracer_factory or (lambda followup_id: build_tracer(followup_id, self.env))
+
+        def tracer_factory(followup_id: str) -> TracePort:
+            tracer = base(followup_id)
+            tracers.append(tracer)
+            return tracer
+
+        answered = ask_weekly(
+            run_id=run_id,
+            question=question,
+            program_id=program_id,
+            config_dir=self.config_dir,
+            runs_dir=runs_dir,
+            env=self.env,
+            source_factory=self.source_factory,
+            clock=self.clock,
+            tracer_factory=tracer_factory,
+            llm_mode=self.llm_mode,
+            llm_factory=self.llm_factory,
+        )
+        return answered.followup, _trace_url(tracers)
+
+
+def _trace_url(tracers: Sequence[TracePort]) -> str | None:
+    """The Langfuse trace URL of the first tracer that sends to Langfuse; None otherwise."""
+    for tracer in tracers:
+        if isinstance(tracer, RunTracer) and isinstance(tracer.sink, LangfuseTraceSink):
+            try:
+                return tracer.sink.trace_url()
+            except Exception as error:  # a missing link must never fail the eval (NFR-4)
+                logger.warning("Could not read the Follow-up trace URL: %s", type(error).__name__)
+                return None
+    return None
 
 
 def weekly_agent_parts(program_id: str, config_dir: Path = DEFAULT_CONFIG_DIR) -> tuple[str, ...]:
