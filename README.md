@@ -75,6 +75,23 @@ To try this without an API key, run a week with canned (fake) analyst outputs, t
 uv run python scripts/demo_fake_run.py --week 5
 ```
 
+## Ask a Follow-up question
+
+```bash
+uv run copilot ask --run <run_id> "Which 20% of SKUs block 80% of UAT scenarios?" [--program PRG-ERP] [--runs-dir DIR]
+```
+
+The DM can ask a question about a recorded week, in review or final, without re-running the Weekly Run. A **Follow-up Run** reads the same week again through the source (it refuses if the dataset counts or data gaps no longer match the run), and the Follow-up orchestrator (Opus, role `followup_orchestrator`) answers it. It may call the query tools, which compute rankings and sums in code and register every number as a new fact, and start two SDK subagents on Sonnet: the **Transcript reader** (`find_utterances`) and the **Work Item reader** (`find_work_items`, `work_items_blocked_by_dependency`). Each reads a capped slice of the week, marked as untrusted data. Models, tools, subagents and turn limits come from `[model_roles.roles.followup_orchestrator]` in the Program config. The guard hook checks every tool call against the allow-list of whoever makes it (orchestrator or subagent). Only the two configured subagents can be started, on their configured models and never in the background. Each Follow-up Run has its own spend cap: the `run_budget` of the Program config, checked before the call and before each revision round. The turn limits apply too.
+
+The answer is a list of Claims, each with at least one Citation and every number written as a fact token. It goes through the same verification gate as the analysts: a failing Claim is sent back at most twice, then kept and shown as unverified with the reason, and each failure is an Error Log entry under the Follow-up ID (`fu-<UTC timestamp>`). The CLI prints each Claim with its values filled in by code and the path of the **Follow-up Run Report**, `runs/<program>/<run_id>/followups/<followup_id>/followup-report.html`, written next to `followup.json`. That folder sits beside `review/` and `final/`, so a final run's `final/` folder never changes. The question, the answer and the new facts are recorded, append-only, against the run in the Program's state. A later Follow-up of the same run reuses those facts. If the model call fails or stops, the Follow-up is still recorded and its page says why, and the command exits with 1.
+
+To try it without an API key, run a demo week, then ask with a fake orchestrator that calls the real SKU ranking tool:
+
+```bash
+uv run python scripts/demo_fake_run.py --week 5
+uv run python scripts/demo_fake_followup.py --run <run_id> "Which SKUs block most UAT scenarios?"
+```
+
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
 ## Layout

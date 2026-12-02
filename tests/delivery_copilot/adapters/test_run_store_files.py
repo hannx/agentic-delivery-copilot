@@ -17,12 +17,20 @@ from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Signal, WorkItemCitation
 from delivery_copilot.adapters.run_store_files import (
     FINAL_FOLDER,
+    FOLLOWUP_FILE,
+    FOLLOWUP_REPORT_FILE,
     MANIFEST_FILE,
     RUN_RECORD_FILE,
     RUN_REPORT_FILE,
     FileRunStore,
 )
-from delivery_copilot.domain.errors import RunFolderExistsError, RunNotInReviewError
+from delivery_copilot.domain.agent_run import AgentPartStatus
+from delivery_copilot.domain.errors import (
+    RunFolderExistsError,
+    RunNotInReviewError,
+    UnknownRunError,
+)
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import SignalStatus, TrackedSignal
 from delivery_copilot.domain.runs import DatasetLoad, RunRecord
 
@@ -260,3 +268,72 @@ def test_a_run_without_a_review_page_has_none_to_read(tmp_path: Path) -> None:
     _finalise(store, record)
     with pytest.raises(RunNotInReviewError):
         store.read_run_report(record)
+
+
+# --- Follow-up folders (Story 6.2) ---
+
+
+def _followup(followup_id: str = "fu-20261129T100000Z") -> FollowupRecord:
+    return FollowupRecord.model_validate(
+        {
+            "followup_id": followup_id,
+            "program_id": "PRG-ERP",
+            "run_id": "03-20261127T090507Z",
+            "week": 3,
+            "run_status": "review",
+            "question": "Which SKUs block UAT?",
+            "asked_at": NOW,
+            "folder": f"followups/{followup_id}",
+            "status": AgentPartStatus.FAILED,
+            "status_text": "Failed",
+        }
+    )
+
+
+PARETO = Fact.model_validate(
+    {
+        "fact_id": "pareto_sku_count.program",
+        "value": Decimal(3),
+        "unit": FactUnit.COUNT,
+        "sources": [{"dataset": "uat_scenarios"}],
+    }
+)
+
+
+def test_a_followup_is_written_in_its_own_folder_of_the_run(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    run_folder = store.create_run(_record())
+    page = store.write_followup(_record(), _followup(), html="<p>page</p>", facts=(PARETO,))
+    folder = run_folder / "followups" / "fu-20261129T100000Z"
+    assert page == folder / FOLLOWUP_REPORT_FILE
+    assert page.read_text() == "<p>page</p>"
+    saved = json.loads((folder / FOLLOWUP_FILE).read_text())
+    assert FollowupRecord.model_validate(saved["followup"]) == _followup()
+    assert [Fact.model_validate(f) for f in saved["new_facts"]] == [PARETO]
+    assert store.followup_folder(_record(), "fu-20261129T100000Z") == folder
+    assert sorted(p.name for p in run_folder.iterdir()) == ["followups", "review", "run.json"]
+
+
+def test_a_followup_folder_is_never_overwritten(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    store.write_followup(_record(), _followup(), html="first", facts=())
+    with pytest.raises(RunFolderExistsError, match="fu-20261129T100000Z"):
+        store.write_followup(_record(), _followup(), html="second", facts=())
+    folder = store.followup_folder(_record(), "fu-20261129T100000Z")
+    assert (folder / FOLLOWUP_REPORT_FILE).read_text() == "first"
+
+
+def test_a_followup_of_a_run_without_a_folder_is_refused(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    with pytest.raises(UnknownRunError, match="03-20261127T090507Z"):
+        store.write_followup(_record(), _followup(), html="page", facts=())
+    assert not (tmp_path / "runs" / "PRG-ERP" / "03-20261127T090507Z").exists()
+
+
+@pytest.mark.parametrize("followup_id", ["../x", "fu-1/..", "final"])
+def test_a_followup_id_that_is_not_a_followup_id_names_no_folder(
+    tmp_path: Path, followup_id: str
+) -> None:
+    with pytest.raises(ValueError, match="Follow-up ID"):
+        FileRunStore(tmp_path / "runs").followup_folder(_record(), followup_id)

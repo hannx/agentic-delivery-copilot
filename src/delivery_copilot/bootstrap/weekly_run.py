@@ -205,6 +205,17 @@ def _program(state: SqliteState, run_id: str, program_id: str | None) -> str:
     return program_id if program_id is not None else _program_of_run(state, run_id)
 
 
+def program_for_run(state: SqliteState, run_id: str, program_id: str | None) -> str:
+    """Return ``program_id`` checked, or the one Program whose state records ``run_id``.
+
+    Raises:
+        UnknownProgramError: If ``program_id`` is not a valid Program ID.
+        UnknownRunError: If no Program records the run.
+        StateError: If several Programs record the run.
+    """
+    return _program(state, run_id, program_id)
+
+
 def finalise_weekly(
     *,
     run_id: str,

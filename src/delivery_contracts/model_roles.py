@@ -22,6 +22,8 @@ MAX_TURNS_LIMIT = 50
 
 ToolName = Annotated[str, Field(pattern=NAME_PATTERN)]
 SkillName = Annotated[str, Field(pattern=NAME_PATTERN)]
+SubagentName = Annotated[str, Field(pattern=NAME_PATTERN)]
+TurnLimit = Annotated[int, Field(strict=True, ge=1, le=MAX_TURNS_LIMIT)]
 
 
 class AgentRole(StrEnum):
@@ -36,8 +38,24 @@ class AgentRole(StrEnum):
     SUPPORT_VERIFIER = "support_verifier"
 
 
+class SubagentSettings(BaseModel):
+    """How one SDK subagent of a role calls the model: model, effort, tools and turn limit.
+
+    The subagent's description and prompt come with the request (they are prompt text); its
+    model, effort, tools and turn limit come from here (Story 6.2).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    model: Annotated[str, Field(pattern=MODEL_PATTERN)]
+    effort: Effort
+    allowed_tools: tuple[ToolName, ...] = ()
+    max_turns: TurnLimit = DEFAULT_MAX_TURNS
+    """Turn limit of the subagent: the SDK's ``maxTurns`` and the hook's tool-call backstop."""
+
+
 class ModelRoleSettings(BaseModel):
-    """How one role calls the model: model, effort, tools, Skills and turn limit.
+    """How one role calls the model: model, effort, tools, Skills, subagents and turn limit.
 
     Tool and Skill names are bare; the LLM adapter qualifies them.
     """
@@ -48,8 +66,10 @@ class ModelRoleSettings(BaseModel):
     effort: Effort
     allowed_tools: tuple[ToolName, ...] = ()
     skills: tuple[SkillName, ...] = ()
-    max_turns: Annotated[int, Field(strict=True, ge=1, le=MAX_TURNS_LIMIT)] = DEFAULT_MAX_TURNS
+    max_turns: TurnLimit = DEFAULT_MAX_TURNS
     """Turn limit of one call: the SDK's ``max_turns`` and the hook's tool-call backstop."""
+    subagents: dict[SubagentName, SubagentSettings] = Field(default_factory=dict)
+    """SDK subagents the role may start with the ``Agent`` tool, by name (Story 6.2)."""
 
 
 class ModelRoles(BaseModel):
@@ -75,6 +95,19 @@ _SONNET = "claude-sonnet-5-5"
 _OPUS = "claude-opus-5-5"
 _HAIKU = "claude-haiku-5-5"
 
+TRANSCRIPT_READER = "transcript-reader"
+"""The Follow-up orchestrator's subagent that reads the week's Transcripts (Story 6.2)."""
+WORK_ITEM_READER = "work-item-reader"
+"""The Follow-up orchestrator's subagent that reads the week's Work Items (Story 6.2)."""
+FOLLOWUP_QUERY_TOOLS = (
+    "rank_skus_by_blocked_uat_scenarios",
+    "hours_by_work_item",
+    "work_items_blocked_by_dependency",
+)
+"""The Story 6.1 query tools the Follow-up orchestrator may call."""
+FOLLOWUP_MAX_TURNS = 20
+"""The orchestrator's turn limit: it plans, starts subagents and queries in one call."""
+
 DEFAULT_MODEL_ROLES = ModelRoles(
     roles={
         AgentRole.RISK_ANALYST: ModelRoleSettings(
@@ -85,11 +118,27 @@ DEFAULT_MODEL_ROLES = ModelRoles(
         ),
         AgentRole.SCOPE_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
         AgentRole.PACK_WRITER: ModelRoleSettings(model=_OPUS, effort="high"),
-        AgentRole.FOLLOWUP_ORCHESTRATOR: ModelRoleSettings(model=_OPUS, effort="high"),
+        AgentRole.FOLLOWUP_ORCHESTRATOR: ModelRoleSettings(
+            model=_OPUS,
+            effort="high",
+            allowed_tools=FOLLOWUP_QUERY_TOOLS,
+            max_turns=FOLLOWUP_MAX_TURNS,
+            subagents={
+                TRANSCRIPT_READER: SubagentSettings(
+                    model=_SONNET, effort="medium", allowed_tools=("find_utterances",)
+                ),
+                WORK_ITEM_READER: SubagentSettings(
+                    model=_SONNET,
+                    effort="medium",
+                    allowed_tools=("find_work_items", "work_items_blocked_by_dependency"),
+                ),
+            },
+        ),
         AgentRole.CONVERSATIONAL_EDITOR: ModelRoleSettings(model=_OPUS, effort="high"),
         AgentRole.SUPPORT_VERIFIER: ModelRoleSettings(model=_HAIKU, effort="low"),
     }
 )
 """Starting assignment from AD-9. Tools and Skills are added by the agent stories: the Risk
 Analyst applies the ``raid-rubric`` Skill (Story 3.5); the Finance Analyst may call the
-``hours_by_work_item`` query tool (Story 3.6)."""
+``hours_by_work_item`` query tool (Story 3.6); the Follow-up orchestrator may call the query
+tools and start the Transcript reader and Work Item reader subagents (Story 6.2)."""

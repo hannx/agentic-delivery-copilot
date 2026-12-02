@@ -22,6 +22,7 @@ COPILOT_SERVER: Final = "copilot"
 """Name of the in-process MCP server that holds a role's tools."""
 
 TOOL_ALLOW_LIST: Final = "tool_allow_list"
+SUBAGENT_ALLOW_LIST: Final = "subagent_allow_list"
 NO_OUTBOUND_TOOLS: Final = "no_outbound_tools"
 WRITE_GUARD: Final = "write_guard"
 SPEND_CAP: Final = "spend_cap"
@@ -64,6 +65,7 @@ _CAMEL_BOUNDARY: Final = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][
 SAFE_TOOL_NAME: Final = re.compile(r"^[A-Za-z0-9_.:()-]{1,100}$")
 """A tool name safe to write into an Error Log detail or a trace."""
 UNRECOGNISED_TOOL: Final = "an unrecognised tool"
+UNRECOGNISED_SUBAGENT: Final = "an unrecognised subagent"
 _PLURAL: Final = "s"
 _HOME: Final = "~"
 
@@ -91,6 +93,39 @@ def check_tool_allowed(tool_name: str, allowed: Collection[str], *, role: str) -
         ErrorType.TOOL_NOT_ALLOWED,
         f"{role} called {safe_tool_name(tool_name)}, which is not on its allow-list",
     )
+
+
+def check_subagent_allowed(
+    subagent_type: object,
+    configured: Collection[str],
+    *,
+    role: str,
+    model: object = None,
+    background: object = None,
+) -> CheckResult:
+    """Pass if an ``Agent`` call starts a configured subagent on its model, in the call.
+
+    ``subagent_type``, ``model`` and ``background`` are the call's arguments. A call that names
+    a model of its own fails, since a subagent's model comes from the Program config; so does
+    one that runs the subagent in the background, past the call's turns and spend. The name
+    comes from the model, so the detail names it only if it is a plain tool name.
+    """
+    shown = UNRECOGNISED_SUBAGENT
+    if isinstance(subagent_type, str) and SAFE_TOOL_NAME.fullmatch(subagent_type):
+        shown = subagent_type
+    if not isinstance(subagent_type, str) or subagent_type not in configured:
+        detail = f"{role} asked for subagent {shown}, which is not configured for it"
+    elif model is not None:
+        detail = (
+            f"{role} asked for subagent {shown} on a model of its own; models come from the config"
+        )
+    elif background:
+        detail = (
+            f"{role} asked for subagent {shown} in the background; subagents run within the call"
+        )
+    else:
+        return CheckResult.ok(SUBAGENT_ALLOW_LIST)
+    return CheckResult.failed(SUBAGENT_ALLOW_LIST, ErrorType.TOOL_NOT_ALLOWED, detail)
 
 
 def _outbound_words(text: str) -> set[str]:

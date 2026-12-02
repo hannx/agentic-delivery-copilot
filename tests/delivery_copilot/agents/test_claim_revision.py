@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from decimal import Decimal
 
 from delivery_contracts.claim_revision import ClaimRevisionOutput
@@ -16,7 +17,7 @@ from delivery_copilot.agents.prompts import PROMPTS_DIR
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.claim_revision import CLAIM_REVISION_OPEN, FailingClaim
 from delivery_copilot.domain.claims import Claim
-from delivery_copilot.ports.llm import LLMRequest
+from delivery_copilot.ports.llm import LLMRequest, Subagent
 
 OWN = LLMRequest(
     role=AgentRole.RISK_ANALYST,
@@ -50,3 +51,10 @@ def test_the_request_is_the_analysts_own_plus_the_rule_and_the_marked_claims() -
     assert f"{CLAIM_REVISION_OPEN}{block}".endswith("</claim-revision>")
     assert '"location": "signals[0].reason"' in block
     assert '"attempt": 2' in block
+
+
+def test_a_revision_keeps_the_subagents_of_the_request() -> None:
+    reader = Subagent("transcript-reader", "Reads utterances.", "You read utterances.")
+    own = dataclasses.replace(OWN, subagents=(reader,))
+    request = build_claim_revision_request(own, [FAILING], attempt=2, max_budget_usd=None)
+    assert request.subagents == (reader,)

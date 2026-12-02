@@ -26,7 +26,7 @@ class Answer(BaseModel):
 
 def _roles() -> ModelRoles:
     roles = {
-        role: settings.model_copy(update={"allowed_tools": (), "skills": ()})
+        role: settings.model_copy(update={"allowed_tools": (), "skills": (), "subagents": {}})
         for role, settings in DEFAULT_MODEL_ROLES.roles.items()
     }
     return ModelRoles(roles=roles)

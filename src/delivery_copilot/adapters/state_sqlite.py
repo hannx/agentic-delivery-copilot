@@ -3,7 +3,8 @@
 One database per Program, in WAL mode, opened for each call and holding each transaction
 briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations/NNNN_*.sql``)
 applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review
-Items and the DM's Overrides (``0003_overrides.sql``). Every table has triggers that abort
+Items and the DM's Overrides (``0003_overrides.sql``) and its Follow-up Runs with the facts
+they added (``0004_followups.sql``). Every table has triggers that abort
 any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
 the exact text of their ``Decimal``.
 """
@@ -24,6 +25,7 @@ from delivery_contracts.facts import Fact, FactUnit
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_contracts.signals import Signal
 from delivery_copilot.domain.errors import StateError
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import (
     KeyFigure,
     PreviousWeek,
@@ -344,6 +346,81 @@ class SqliteState:
                 (program_id, run_id),
             )
             return tuple(Override.model_validate_json(payload) for (payload,) in rows)
+
+    def record_followup(self, followup: FollowupRecord, facts: Sequence[Fact]) -> None:
+        """Insert the Follow-up and the facts it added in one transaction.
+
+        Raises:
+            StateError: If its run is not recorded, it is already recorded, or one of its
+                facts is already a Follow-up fact of the run.
+        """
+        with self._connect(followup.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    connection.execute(
+                        "INSERT INTO followups (run_id, followup_id, program_id, asked_at,"
+                        " run_status, folder, question, status, followup_json)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            followup.run_id,
+                            followup.followup_id,
+                            followup.program_id,
+                            followup.asked_at.isoformat(),
+                            followup.run_status,
+                            followup.folder,
+                            followup.question,
+                            followup.status.value,
+                            followup.model_dump_json(),
+                        ),
+                    )
+                    connection.executemany(
+                        "INSERT INTO followup_facts (run_id, followup_id, position, fact_id,"
+                        " value, unit, currency, fact_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        [
+                            (
+                                followup.run_id,
+                                followup.followup_id,
+                                position,
+                                fact.fact_id,
+                                str(fact.value),
+                                fact.unit.value,
+                                fact.currency,
+                                fact.model_dump_json(),
+                            )
+                            for position, fact in enumerate(facts)
+                        ],
+                    )
+            except sqlite3.IntegrityError as error:
+                msg = (
+                    f"Follow-up {followup.followup_id} of run {followup.run_id} "
+                    f"cannot be recorded: {error}"
+                )
+                raise StateError(msg) from error
+
+    def followups(self, program_id: str, run_id: str) -> tuple[FollowupRecord, ...]:
+        """Return the run's Follow-ups in the order asked; none if the Program has no state."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT followup_json FROM followups WHERE program_id = ? AND run_id = ?"
+                " ORDER BY rowid",
+                (program_id, run_id),
+            )
+            return tuple(FollowupRecord.model_validate_json(payload) for (payload,) in rows)
+
+    def followup_facts(self, program_id: str, run_id: str) -> tuple[Fact, ...]:
+        """Return the facts the run's Follow-ups added, in the order added."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT f.fact_json FROM followup_facts f JOIN followups u"
+                " ON u.run_id = f.run_id AND u.followup_id = f.followup_id"
+                " WHERE f.run_id = ? AND u.program_id = ? ORDER BY u.rowid, f.position",
+                (run_id, program_id),
+            )
+            return tuple(Fact.model_validate_json(payload) for (payload,) in rows)
 
     @staticmethod
     def _signals(connection: sqlite3.Connection, run_id: str) -> tuple[TrackedSignal, ...]:

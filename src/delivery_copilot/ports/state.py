@@ -1,8 +1,9 @@
 """StatePort: the append-only memory of a Program's runs across weeks (FR-73, AD-4, AD-14).
 
 It only inserts and queries; nothing recorded is ever changed or deleted. It also holds the
-Program's Error Log (AD-17) and each run's Review Items and Overrides (FR-25). A run's status is
-``final`` when a finalisation is recorded for it, else ``review``.
+Program's Error Log (AD-17), each run's Review Items and Overrides (FR-25) and its Follow-up
+Runs with the facts they added (Story 6.2). A run's status is ``final`` when a finalisation is
+recorded for it, else ``review``.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Protocol
 
 from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
 from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.runs import RunRecord
@@ -97,4 +99,29 @@ class StatePort(ErrorLogPort, Protocol):
 
     def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
         """Return the Overrides of run ``run_id`` in the order recorded."""
+        ...
+
+
+class FollowupStatePort(ErrorLogPort, Protocol):
+    """Reads a recorded run and records its Follow-up Runs, append-only (Story 6.2)."""
+
+    def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
+        """Return the recorded run ``run_id`` of the Program, or None if there is none."""
+        ...
+
+    def record_followup(self, followup: FollowupRecord, facts: Sequence[Fact]) -> None:
+        """Insert a Follow-up of a recorded run and the facts it added, in one go.
+
+        Raises:
+            StateError: If its run is not recorded, the Follow-up is already recorded, or a
+                fact ID is already one of the run's Follow-up facts.
+        """
+        ...
+
+    def followups(self, program_id: str, run_id: str) -> tuple[FollowupRecord, ...]:
+        """Return the Follow-ups of run ``run_id`` in the order asked; none if it has none."""
+        ...
+
+    def followup_facts(self, program_id: str, run_id: str) -> tuple[Fact, ...]:
+        """Return every fact the Follow-ups of run ``run_id`` added, in the order added."""
         ...

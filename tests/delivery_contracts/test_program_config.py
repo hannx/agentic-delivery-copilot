@@ -448,7 +448,14 @@ def test_the_committed_program_config_sets_the_budget_and_turn_limits(repo_root:
         config = ProgramConfig.model_validate(tomllib.load(file))
     assert config.run_budget.max_budget_usd == Decimal(5)
     assert config.run_budget.call_timeout_seconds == 900
-    assert {settings.max_turns for settings in config.model_roles.roles.values()} == {12}
+    turns = {role: settings.max_turns for role, settings in config.model_roles.roles.items()}
+    assert turns.pop(AgentRole.FOLLOWUP_ORCHESTRATOR) == 20
+    assert set(turns.values()) == {12}
+    readers = config.model_roles.settings(AgentRole.FOLLOWUP_ORCHESTRATOR).subagents
+    assert {name: reader.max_turns for name, reader in readers.items()} == {
+        "transcript-reader": 12,
+        "work-item-reader": 12,
+    }
 
 
 # --- analyst inputs (Story 3.5) ---

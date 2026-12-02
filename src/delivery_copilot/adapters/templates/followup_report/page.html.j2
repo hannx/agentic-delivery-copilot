@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="robots" content="noindex">
+<title>Follow-up {{ report.followup_id }}, {{ report.program_id }} week {{ report.week }}</title>
+<style>
+:root { --ink: #1d2433; --muted: #5b6475; --line: #d9dde5; --paper: #ffffff; --band: #f4f6f9; --warn: #8a4b00; --warn-bg: #fff4e0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+header { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 24px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+.labels { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.label { border: 1px solid var(--ink); border-radius: 4px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
+dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 8px 0 0; }
+dl.meta dt { color: var(--muted); }
+dl.meta dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+section { margin: 0 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; }
+.notice { background: var(--warn-bg); border-left: 4px solid var(--warn); padding: 8px 12px; margin: 8px 0; }
+.empty { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--band); }
+.basis { color: var(--muted); font-size: 13px; }
+.unverified { background: var(--warn-bg); color: var(--warn); padding: 0 6px; border-radius: 4px; font-size: 13px; }
+.table-wrap { overflow-x: auto; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+{% macro prose(row) -%}
+{% for part in row.parts %}{% if part.fact is none %}{{ part.text }}{% else %}<a href="#{{ part.fact.anchor }}">{{ part.fact.text }}</a>{% endif %}{% endfor %}
+{%- endmacro %}
+{% macro details(row) -%}
+{% if row.basis is not none %} <span class="basis">[{{ row.basis }}]</span>{% endif %}{% if row.unverified is not none %} <span class="unverified">Unverified: {{ row.unverified }}</span>{% endif %}{% if row.citations %}
+Cites: {% for citation in row.citations %}{% if citation.anchor is none %}{{ citation.label }}{% else %}<a href="#{{ citation.anchor }}">{{ citation.label }}</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}
+{%- endmacro %}
+<header>
+<h1>Follow-up Run Report: {{ report.program_id }}, Week {{ report.week }}</h1>
+<div class="labels">
+<span class="label">{{ report.synthetic_label }}</span>
+<span class="label">{{ report.audience_label }}</span>
+</div>
+<dl class="meta">
+<dt>Follow-up ID</dt><dd>{{ report.followup_id }}</dd>
+<dt>Weekly Run</dt><dd>{{ report.run_id }} ({{ report.run_status }}): {% if report.review_report_href is not none %}<a href="{{ report.review_report_href }}">page in review</a>, {% endif %}<a href="{{ report.final_report_href }}">final page</a>{% if report.link_note is not none %}. {{ report.link_note }}{% endif %}</dd>
+<dt>Asked</dt><dd>{{ report.asked_at }}</dd>
+<dt>Question</dt><dd>{{ report.question }}</dd>
+<dt>Agent call</dt><dd>{{ report.status_text }}{% if report.detail is not none %} (reason reported: {{ report.detail }}){% endif %}</dd>
+<dt>Cost</dt><dd>{{ report.cost_line }}</dd>
+</dl>
+</header>
+
+<section id="answer">
+<h2>Answer</h2>
+{% if report.claims %}
+<ol>
+{% for row in report.claims %}
+<li>{{ prose(row) }}{{ details(row) }}</li>
+{% endfor %}
+</ol>
+{% else %}
+<p class="notice">{{ report.no_answer_text }} {{ report.status_text }}.</p>
+{% endif %}
+{% if report.suspected_injections %}
+<h3>Suspected injections reported by the orchestrator</h3>
+<ul>
+{% for row in report.suspected_injections %}
+<li><strong>{{ row.label }}</strong>: {{ prose(row) }}{{ details(row) }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</section>
+
+<section id="sources">
+<h2>Fact sources</h2>
+{% if report.sources %}
+<ul class="sources">
+{% for fact in report.sources %}
+<li id="{{ fact.anchor }}"><code>{{ fact.fact_id }}</code> = {{ fact.text }} ({{ fact.audience.value }}).
+{% for source in fact.sources %}{% if loop.first %}From: {% endif %}{{ source.dataset }}{% if source.workstream_id is not none %} of {{ source.workstream_id }}{% endif %}{% if source.record_ids %} [{{ source.record_ids | join(", ") }}]{% endif %}{% if not loop.last %}; {% else %}.{% endif %}{% endfor %}
+{% if fact.derived_from %}Derived from: {{ fact.derived_from | join(", ") }}.{% endif %}
+</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="empty">No fact is cited.</p>
+{% endif %}
+</section>
+
+<section id="data-gaps">
+<h2>Data gaps of the week</h2>
+{% if report.gaps %}
+<ul>
+{% for gap in report.gaps %}<li class="notice">{{ gap }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>{{ report.no_gaps_text }}</p>
+{% endif %}
+</section>
+
+<section id="error-log">
+<h2>Error Log</h2>
+{% if report.error_log %}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Error type</th><th>Found by</th><th>Caught by</th><th>Source refs</th><th>Detail</th></tr></thead>
+<tbody>
+{% for row in report.error_log %}
+<tr><td>{{ row.error_type }}</td><td>{{ row.found_by }}</td><td>{{ row.caught_by }}</td><td>{{ row.source_refs }}</td><td>{{ row.detail }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">{{ report.no_errors_text }}</p>
+{% endif %}
+</section>
+
+<footer>{{ report.synthetic_label }}. {{ report.audience_label }}.</footer>
+</main>
+</body>
+</html>

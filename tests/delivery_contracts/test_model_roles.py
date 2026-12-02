@@ -7,9 +7,11 @@ from pydantic import ValidationError
 
 from delivery_contracts.model_roles import (
     DEFAULT_MODEL_ROLES,
+    FOLLOWUP_QUERY_TOOLS,
     AgentRole,
     ModelRoles,
     ModelRoleSettings,
+    SubagentSettings,
 )
 
 ANALYSTS = {AgentRole.RISK_ANALYST, AgentRole.FINANCE_ANALYST, AgentRole.SCOPE_ANALYST}
@@ -49,10 +51,15 @@ def test_defaults_follow_ad9() -> None:
 def test_defaults_grant_the_finance_analyst_its_tool_and_the_risk_analyst_a_skill() -> None:
     for role in AgentRole:
         settings = DEFAULT_MODEL_ROLES.settings(role)
-        tools = ("hours_by_work_item",) if role is AgentRole.FINANCE_ANALYST else ()
+        tools = {
+            AgentRole.FINANCE_ANALYST: ("hours_by_work_item",),
+            AgentRole.FOLLOWUP_ORCHESTRATOR: FOLLOWUP_QUERY_TOOLS,
+        }.get(role, ())
         assert settings.allowed_tools == tools
         expected = ("raid-rubric",) if role is AgentRole.RISK_ANALYST else ()
         assert settings.skills == expected
+        if role is not AgentRole.FOLLOWUP_ORCHESTRATOR:
+            assert settings.subagents == {}
 
 
 def test_every_role_must_be_configured() -> None:
@@ -99,7 +106,52 @@ def test_valid_tool_and_skill_names_are_kept() -> None:
 
 def test_max_turns_defaults_to_twelve() -> None:
     assert _settings().max_turns == 12
-    assert all(settings.max_turns == 12 for settings in DEFAULT_MODEL_ROLES.roles.values())
+    for role, settings in DEFAULT_MODEL_ROLES.roles.items():
+        assert settings.max_turns == (20 if role is AgentRole.FOLLOWUP_ORCHESTRATOR else 12)
+
+
+# --- subagents (Story 6.2) ---
+
+
+def test_the_orchestrator_has_two_sonnet_readers_with_their_own_tools() -> None:
+    settings = DEFAULT_MODEL_ROLES.settings(AgentRole.FOLLOWUP_ORCHESTRATOR)
+    assert settings.model == "claude-opus-5-5"
+    assert settings.allowed_tools == (
+        "rank_skus_by_blocked_uat_scenarios",
+        "hours_by_work_item",
+        "work_items_blocked_by_dependency",
+    )
+    assert settings.subagents == {
+        "transcript-reader": SubagentSettings(
+            model="claude-sonnet-5-5", effort="medium", allowed_tools=("find_utterances",)
+        ),
+        "work-item-reader": SubagentSettings(
+            model="claude-sonnet-5-5",
+            effort="medium",
+            allowed_tools=("find_work_items", "work_items_blocked_by_dependency"),
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "subagent",
+    [
+        {"model": "gpt-5", "effort": "low"},
+        {"model": "claude-sonnet-5-5", "effort": "extreme"},
+        {"model": "claude-sonnet-5-5", "effort": "low", "allowed_tools": ["Read"]},
+        {"model": "claude-sonnet-5-5", "effort": "low", "max_turns": 51},
+        {"model": "claude-sonnet-5-5", "effort": "low", "skills": ["raid"]},
+    ],
+)
+def test_subagent_settings_are_checked_like_a_roles(subagent: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        _settings(subagents={"reader": subagent})
+
+
+@pytest.mark.parametrize("name", ["Reader", "has space", "1st", ""])
+def test_subagent_names_are_plain_lowercase(name: str) -> None:
+    with pytest.raises(ValidationError):
+        _settings(subagents={name: {"model": "claude-sonnet-5-5", "effort": "low"}})
 
 
 @pytest.mark.parametrize("value", [1, 50])

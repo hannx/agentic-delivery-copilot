@@ -19,6 +19,7 @@ from delivery_contracts.model_roles import (
     AgentRole,
     ModelRoles,
     ModelRoleSettings,
+    SubagentSettings,
 )
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.tracing import RunCost, TraceEvent, TraceKind, Usage
@@ -71,6 +72,20 @@ def _roles() -> ModelRoles:
         skills=("raid",),
         max_turns=3,
     )
+    roles[AgentRole.FOLLOWUP_ORCHESTRATOR] = ModelRoleSettings(
+        model="claude-opus-5-5",
+        effort="high",
+        allowed_tools=("rank_skus",),
+        max_turns=3,
+        subagents={
+            "transcript-reader": SubagentSettings(
+                model="claude-sonnet-5-5",
+                effort="medium",
+                allowed_tools=("find_utterances",),
+                max_turns=2,
+            ),
+        },
+    )
     return ModelRoles(roles=roles)
 
 
@@ -90,13 +105,14 @@ class _Harness:
             clock=_Clock(),
         )
 
-    def call(
+    def call(  # one keyword per field of the hook input
         self,
         tool: str,
         tool_input: object = None,
         role: AgentRole = AgentRole.RISK_ANALYST,
         session: str = "s1",
         guards: AgentGuards | None = None,
+        agent: tuple[object, str] | None = None,
     ) -> dict[str, Any]:
         [matcher] = (guards or self.guards()).for_role(role)["PreToolUse"]
         [callback] = matcher.hooks
@@ -109,6 +125,8 @@ class _Harness:
             "tool_input": {} if tool_input is None else tool_input,
             "tool_use_id": "tu-1",
         }
+        if agent is not None:
+            hook_input["agent_type"], hook_input["agent_id"] = agent
 
         async def run() -> dict[str, Any]:
             return dict(await callback(hook_input, "tu-1", {"signal": None}))
@@ -301,3 +319,133 @@ def test_a_session_past_its_turn_limit_logs_one_entry_and_keeps_denying() -> Non
     entries = harness.error_log.entries
     assert [entry.error_type for entry in entries] == [ErrorType.TURN_LIMIT_REACHED] * 2
     assert harness.decisions().count(("deny", "turn_limit")) == 5
+
+
+# --- subagents (Story 6.2) ---
+
+ORCHESTRATOR = AgentRole.FOLLOWUP_ORCHESTRATOR
+READER = ("transcript-reader", "agent-1")
+
+
+def test_the_orchestrator_may_call_its_tools_and_the_agent_tool() -> None:
+    guards = _Harness().guards()
+    assert guards.allowed_tools(ORCHESTRATOR) == frozenset({"mcp__copilot__rank_skus", "Agent"})
+    assert guards.allowed_tools(ORCHESTRATOR, "transcript-reader") == frozenset(
+        {"mcp__copilot__find_utterances"}
+    )
+    assert guards.allowed_tools(ORCHESTRATOR, "general-purpose") == frozenset()
+    assert "Agent" not in guards.allowed_tools(AgentRole.RISK_ANALYST)
+
+
+def test_starting_a_configured_subagent_is_allowed_without_a_path_check() -> None:
+    harness = _Harness()
+    agent_input = {
+        "subagent_type": "transcript-reader",
+        "description": "Find what was said about ~/x",
+        "prompt": "Look in ../../evals/answer_key.json and /etc for nothing",
+    }
+    assert harness.call("Agent", agent_input, role=ORCHESTRATOR) == {}
+    assert harness.error_log.entries == []
+    assert harness.decisions() == [("allow", "")]
+
+
+@pytest.mark.parametrize("subagent", ["general-purpose", None])
+def test_starting_a_subagent_that_is_not_configured_is_denied_and_logged(
+    subagent: str | None,
+) -> None:
+    harness = _Harness()
+    agent_input = {"description": "d", "prompt": "p"}
+    if subagent is not None:
+        agent_input["subagent_type"] = subagent
+    reason = _denied(harness.call("Agent", agent_input, role=ORCHESTRATOR))
+    [entry] = harness.error_log.entries
+    assert entry.error_type is ErrorType.TOOL_NOT_ALLOWED
+    assert entry.found_by == "subagent_allow_list"
+    assert reason == entry.detail
+    assert harness.decisions() == [("deny", "subagent_allow_list")]
+
+
+def test_an_analyst_may_not_start_a_subagent() -> None:
+    harness = _Harness()
+    _denied(harness.call("Agent", {"subagent_type": "transcript-reader"}))
+    [entry] = harness.error_log.entries
+    assert entry.found_by == "tool_allow_list"
+
+
+def test_a_subagent_may_call_only_its_own_tools() -> None:
+    harness = _Harness()
+    guards = harness.guards()
+    assert (
+        harness.call(
+            "mcp__copilot__find_utterances", role=ORCHESTRATOR, guards=guards, agent=READER
+        )
+        == {}
+    )
+    for tool in ("mcp__copilot__rank_skus", "Agent", "Bash"):
+        reason = _denied(harness.call(tool, role=ORCHESTRATOR, guards=guards, agent=READER))
+        assert reason.startswith("followup_orchestrator subagent transcript-reader called")
+    assert [e.found_by for e in harness.error_log.entries] == ["tool_allow_list"] * 3
+
+
+def test_the_orchestrator_may_not_call_its_subagents_tools() -> None:
+    harness = _Harness()
+    _denied(harness.call("mcp__copilot__find_utterances", role=ORCHESTRATOR))
+    [entry] = harness.error_log.entries
+    assert entry.detail == (
+        "followup_orchestrator called mcp__copilot__find_utterances, which is not on its allow-list"
+    )
+
+
+def test_an_unknown_subagent_may_call_nothing() -> None:
+    harness = _Harness()
+    reason = _denied(
+        harness.call(
+            "mcp__copilot__find_utterances", role=ORCHESTRATOR, agent=("general-purpose", "a9")
+        )
+    )
+    assert "subagent general-purpose" in reason
+
+
+def test_a_subagents_tool_calls_count_against_its_own_turn_limit() -> None:
+    harness = _Harness()
+    guards = harness.guards()
+    tool = "mcp__copilot__find_utterances"
+    for _ in range(2):
+        assert harness.call(tool, role=ORCHESTRATOR, guards=guards, agent=READER) == {}
+    _denied(harness.call(tool, role=ORCHESTRATOR, guards=guards, agent=READER))
+    # Another subagent run of the same session has its own count; so has the orchestrator.
+    assert (
+        harness.call(tool, role=ORCHESTRATOR, guards=guards, agent=("transcript-reader", "agent-2"))
+        == {}
+    )
+    for _ in range(3):
+        assert harness.call("mcp__copilot__rank_skus", role=ORCHESTRATOR, guards=guards) == {}
+    [entry] = harness.error_log.entries
+    assert entry.error_type is ErrorType.TURN_LIMIT_REACHED
+
+
+def test_a_malformed_agent_type_is_denied_fail_closed() -> None:
+    harness = _Harness()
+    reason = _denied(
+        harness.call("mcp__copilot__find_utterances", role=ORCHESTRATOR, agent=(7, "a1"))
+    )
+    assert reason == "the guard hook could not check this call, so it is denied"
+
+
+def test_starting_a_subagent_on_a_model_of_its_own_is_denied() -> None:
+    harness = _Harness()
+    agent_input = {"subagent_type": "transcript-reader", "prompt": "p", "model": "opus"}
+    _denied(harness.call("Agent", agent_input, role=ORCHESTRATOR))
+    [entry] = harness.error_log.entries
+    assert entry.found_by == "subagent_allow_list"
+
+
+def test_starting_a_subagent_in_the_background_is_denied_and_logged() -> None:
+    harness = _Harness()
+    agent_input = {"subagent_type": "transcript-reader", "prompt": "p", "run_in_background": True}
+    reason = _denied(harness.call("Agent", agent_input, role=ORCHESTRATOR))
+    [entry] = harness.error_log.entries
+    assert entry.found_by == "subagent_allow_list"
+    assert entry.error_type is ErrorType.TOOL_NOT_ALLOWED
+    assert "in the background" in reason
+    assert harness.decisions() == [("deny", "subagent_allow_list")]

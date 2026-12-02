@@ -191,7 +191,7 @@ def test_fake_run_leaks_nothing_to_traces_or_logs(
     install_log_redaction(build_redactor(ENV), logging.getLogger("delivery_copilot"))
     # The test toolbox holds only fake tools, so no role keeps a product tool.
     roles = {
-        role: settings.model_copy(update={"allowed_tools": ()})
+        role: settings.model_copy(update={"allowed_tools": (), "subagents": {}})
         for role, settings in DEFAULT_MODEL_ROLES.roles.items()
     }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
