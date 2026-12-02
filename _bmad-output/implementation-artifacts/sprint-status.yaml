@@ -88,13 +88,13 @@ development_status:
   5-5-client-safe-and-number-checks-on-the-pack: backlog
   5-6-conversational-edits-with-versions-and-an-edit-log: backlog
   5-7-readiness-checks-speaker-notes-and-the-send-copy: backlog
-  5-8-the-dm-reports-misses-from-the-cli: in-progress
+  5-8-the-dm-reports-misses-from-the-cli: done
   epic-5-retrospective: optional
 
   epic-6: in-progress
   6-1-deterministic-query-tools-that-register-their-results-as-fac: done
   6-2-follow-up-orchestrator-with-sdk-subagents: done
-  6-3-follow-up-eval-case: in-progress
+  6-3-follow-up-eval-case: done
   epic-6-retrospective: optional
 
   epic-7: backlog
