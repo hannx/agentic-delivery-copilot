@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from decimal import Decimal
 
 import pytest
@@ -14,6 +16,7 @@ from delivery_copilot.ports.llm import (
     LLMRequest,
     LLMTimeoutError,
     LLMTurnLimitError,
+    Subagent,
 )
 
 
@@ -101,3 +104,57 @@ def test_max_budget_is_none_by_default_and_not_part_of_the_replay_key() -> None:
 def test_stop_errors_are_call_errors() -> None:
     for error in (LLMBudgetExceededError, LLMTurnLimitError, LLMTimeoutError):
         assert issubclass(error, LLMCallError)
+
+
+# --- subagents (Story 6.2) ---
+
+READER = Subagent(
+    name="transcript-reader", description="Reads utterances.", prompt="You read utterances."
+)
+
+
+def test_a_request_has_no_subagents_by_default_and_its_key_is_unchanged() -> None:
+    request = _request()
+    assert request.subagents == ()
+    # The key of a request without subagents is the one recorded before Story 6.2.
+    schema = Answer.model_json_schema()
+    canonical = json.dumps(
+        {
+            "role": "risk_analyst",
+            "system_prompt": "You are a test.",
+            "user_prompt": "Say hi.",
+            "schema_title": schema["title"],
+            "schema": schema,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    assert request.input_key() == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def test_subagents_are_part_of_the_replay_key() -> None:
+    plain = _request()
+    with_reader = _request(subagents=(READER,))
+    other = _request(subagents=(Subagent("transcript-reader", "Reads.", "Other prompt."),))
+    assert len({plain.input_key(), with_reader.input_key(), other.input_key()}) == 3
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": "Transcript Reader", "description": "d", "prompt": "p"},
+        {"name": "reader", "description": " ", "prompt": "p"},
+        {"name": "reader", "description": "d", "prompt": ""},
+    ],
+)
+def test_a_subagent_needs_a_plain_name_a_description_and_a_prompt(
+    fields: dict[str, str],
+) -> None:
+    with pytest.raises(ValueError, match="subagent"):
+        Subagent(**fields)
+
+
+def test_two_subagents_may_not_share_a_name() -> None:
+    with pytest.raises(ValueError, match="transcript-reader"):
+        _request(subagents=(READER, READER))

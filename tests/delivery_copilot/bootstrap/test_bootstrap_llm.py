@@ -95,7 +95,7 @@ async def get_facts(args: dict[str, Any]) -> dict[str, Any]:
 def test_custom_roles_and_tools_reach_the_sdk_adapter(mode: LLMMode, tmp_path: Path) -> None:
     # The test toolbox holds only fake tools, so no role keeps a product tool.
     roles = {
-        role: settings.model_copy(update={"allowed_tools": ()})
+        role: settings.model_copy(update={"allowed_tools": (), "subagents": {}})
         for role, settings in DEFAULT_MODEL_ROLES.roles.items()
     }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
@@ -132,7 +132,7 @@ def test_tracer_reaches_the_sdk_adapter(
     tracer = RunTracer(sink, Redactor.from_name_pools())
     # The test toolbox holds only fake tools, so no role keeps a product tool.
     roles = {
-        role: settings.model_copy(update={"allowed_tools": ()})
+        role: settings.model_copy(update={"allowed_tools": (), "subagents": {}})
         for role, settings in DEFAULT_MODEL_ROLES.roles.items()
     }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(

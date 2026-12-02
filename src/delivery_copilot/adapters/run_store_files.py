@@ -2,7 +2,9 @@
 
 Folder names come only from a validated run record, are checked against a simple-name
 pattern again here, and the folder must resolve inside the runs root. An existing folder
-is never overwritten.
+is never overwritten. A Follow-up Run (Story 6.2) gets its own folder
+``<run folder>/followups/<followup_id>/``, created exclusively, beside ``review/`` and
+``final/`` and never inside them.
 """
 
 from __future__ import annotations
@@ -20,7 +22,16 @@ from typing import Final
 
 from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
-from delivery_copilot.domain.errors import RunFolderExistsError, RunNotInReviewError
+from delivery_copilot.domain.errors import (
+    RunFolderExistsError,
+    RunNotInReviewError,
+    UnknownRunError,
+)
+from delivery_copilot.domain.followup import (
+    FOLLOWUP_ID_PATTERN,
+    FOLLOWUPS_FOLDER,
+    FollowupRecord,
+)
 from delivery_copilot.domain.history import TrackedSignal
 from delivery_copilot.domain.runs import RunRecord
 
@@ -32,6 +43,9 @@ FACT_REGISTRY_FILE: Final = "fact-registry.json"
 SIGNALS_FILE: Final = "signals.json"
 MANIFEST_FILE: Final = "manifest.json"
 FINAL_STATUS: Final = "final"
+FOLLOWUP_REPORT_FILE: Final = "followup-report.html"
+FOLLOWUP_FILE: Final = "followup.json"
+_FOLLOWUP_ID: Final = re.compile(FOLLOWUP_ID_PATTERN)
 _TEMPORARY_PREFIX: Final = ".final-"
 _READ_ONLY: Final = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
 _SIMPLE_NAME: Final = re.compile(SIMPLE_NAME_PATTERN)
@@ -117,6 +131,56 @@ class FileRunStore:
         except FileNotFoundError as error:
             msg = f"run {record.run_id} has no Run Report page in review"
             raise RunNotInReviewError(msg) from error
+
+    def followup_folder(self, record: RunRecord, followup_id: str) -> Path:
+        """Return the Follow-up's folder ``followups/<followup_id>`` of the run, not created.
+
+        Raises:
+            ValueError: If ``followup_id`` is not a Follow-up ID or a run name is not simple.
+        """
+        if not _FOLLOWUP_ID.fullmatch(followup_id):
+            msg = f"{followup_id!r} is not a Follow-up ID"
+            raise ValueError(msg)
+        return self._folder(record) / FOLLOWUPS_FOLDER / followup_id
+
+    def write_followup(
+        self,
+        record: RunRecord,
+        followup: FollowupRecord,
+        *,
+        html: str,
+        facts: Sequence[Fact],
+    ) -> Path:
+        """Write the Follow-up's page and ``followup.json`` into its new folder; return the page.
+
+        ``followup.json`` holds the Follow-up record and the facts it added, in full. Nothing
+        in ``review/`` or ``final/`` is touched.
+
+        Raises:
+            ValueError: If a name is not simple or not a Follow-up ID.
+            UnknownRunError: If the run has no folder.
+            RunFolderExistsError: If the Follow-up's folder exists; it is never overwritten.
+        """
+        folder = self.followup_folder(record, followup.followup_id)
+        if not self._folder(record).is_dir():
+            msg = f"run {record.run_id} has no run folder under {self.runs_root}"
+            raise UnknownRunError(msg)
+        folder.parent.mkdir(exist_ok=True)
+        try:
+            folder.mkdir()
+        except FileExistsError as error:
+            msg = f"Follow-up folder {folder} already exists; it is never overwritten"
+            raise RunFolderExistsError(msg) from error
+        payload = {
+            "followup": followup.model_dump(mode="json"),
+            "new_facts": [fact.model_dump(mode="json") for fact in facts],
+        }
+        with (folder / FOLLOWUP_FILE).open("xb") as file:
+            file.write(_json_bytes(payload))
+        page = folder / FOLLOWUP_REPORT_FILE
+        with page.open("x", encoding="utf-8") as file:
+            file.write(html)
+        return page
 
     def finalise_run(
         self,

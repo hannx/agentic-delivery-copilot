@@ -98,3 +98,7 @@ class UnknownOverrideTargetError(CopilotError):
 
 class RunReportRegenerationError(CopilotError):
     """The review Run Report page has no Overrides section to update, so nothing is recorded."""
+
+
+class SourceChangedError(CopilotError):
+    """The reloaded week differs from the one a run recorded, so a Follow-up is refused."""

@@ -111,9 +111,28 @@ model = "claude-opus-5-5"
 effort = "high"
 max_turns = 12
 
+# The Follow-up orchestrator (Story 6.2): it answers the DM's question on a stored week with the
+# query tools (numbers computed by code) and starts its two reader subagents with the Agent tool.
 [model_roles.roles.followup_orchestrator]
 model = "claude-opus-5-5"
 effort = "high"
+allowed_tools = [
+  "rank_skus_by_blocked_uat_scenarios", # SKUs ranked by blocked UAT scenarios (Story 6.1)
+  "hours_by_work_item",                 # hours by Work Item of a Workstream (Story 6.1)
+  "work_items_blocked_by_dependency",   # Work Items linked to a Dependency (Story 6.1)
+]
+max_turns = 20
+
+[model_roles.roles.followup_orchestrator.subagents.transcript-reader]
+model = "claude-sonnet-5-5"
+effort = "medium"
+allowed_tools = ["find_utterances"] # the week's utterances, capped, marked as data
+max_turns = 12
+
+[model_roles.roles.followup_orchestrator.subagents.work-item-reader]
+model = "claude-sonnet-5-5"
+effort = "medium"
+allowed_tools = ["find_work_items", "work_items_blocked_by_dependency"]
 max_turns = 12
 
 [model_roles.roles.conversational_editor]

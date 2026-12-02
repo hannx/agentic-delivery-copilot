@@ -3,7 +3,8 @@
 A revision call is the analyst's own request, rebuilt as for its first call (with the DM's
 request), plus the rule ``prompts/claim_revision.md`` at the end of the system prompt and the
 marked block of failing Claims (:func:`mark_claim_revision`) at the end of the task text. It
-asks for a :class:`ClaimRevisionOutput`, in the analyst's own role.
+asks for a :class:`ClaimRevisionOutput`, in the analyst's own role, with the same subagents
+(the Follow-up orchestrator revises with its readers, Story 6.2).
 """
 
 from __future__ import annotations
@@ -44,4 +45,5 @@ def build_claim_revision_request(
         user_prompt=f"{request.user_prompt.rstrip()}\n\n{block}",
         output_schema=ClaimRevisionOutput,
         max_budget_usd=max_budget_usd,
+        subagents=request.subagents,
     )

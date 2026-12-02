@@ -14,11 +14,14 @@ import pytest
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
 from delivery_contracts.facts import Fact, FactUnit, SourceReference
+from delivery_contracts.followup import FollowupAnswer
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Signal, WorkItemCitation
 from delivery_copilot.adapters import state_sqlite
 from delivery_copilot.adapters.state_sqlite import STATE_FILE, SqliteState
+from delivery_copilot.domain.agent_run import AgentPartStatus
 from delivery_copilot.domain.errors import StateError
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import (
     KeyFigure,
     PreviousWeek,
@@ -29,13 +32,15 @@ from delivery_copilot.domain.history import (
 from delivery_copilot.domain.override_commands import FalsePositiveOverride, OverrideKind
 from delivery_copilot.domain.overrides import Override, ReviewItem, make_override
 from delivery_copilot.domain.runs import RunRecord
-from delivery_copilot.ports.state import StatePort
+from delivery_copilot.ports.state import FollowupStatePort, StatePort
 
 CREATED = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 FINALISED = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
 TABLES = (
     "error_log",
     "finalisations",
+    "followup_facts",
+    "followups",
     "overrides",
     "review_items",
     "run_facts",
@@ -176,7 +181,7 @@ def test_the_database_is_one_per_program_in_wal_mode_with_its_migrations(tmp_pat
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
         names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         assert tuple(sorted(name for (name,) in names)) == TABLES
 
@@ -185,7 +190,7 @@ def test_reopening_applies_no_migration_twice(tmp_path: Path) -> None:
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     _state(tmp_path).record_run(_record(stamp="20261127T100000Z"), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
 
 
 def _filled(tmp_path: Path) -> None:
@@ -196,6 +201,7 @@ def _filled(tmp_path: Path) -> None:
     state.record_override(_override(record))
     state.record_finalisation(record, FINALISED)
     state.record_error(_entry())
+    state.record_followup(_followup(record), (PARETO,))
 
 
 @pytest.mark.parametrize("table", TABLES)
@@ -212,7 +218,7 @@ def test_delete_on_any_state_table_is_aborted(tmp_path: Path, table: str) -> Non
         connection.execute(f"DELETE FROM {table}")  # noqa: S608  # fixed table names
 
 
-@pytest.mark.parametrize("owner", [StatePort, SqliteState])
+@pytest.mark.parametrize("owner", [StatePort, FollowupStatePort, SqliteState])
 def test_the_state_offers_no_update_or_delete(owner: type) -> None:
     methods = [name for name, _ in inspect.getmembers(owner, inspect.isfunction)]
     public = [name for name in methods if not name.startswith("_")]
@@ -370,7 +376,7 @@ def test_a_migration_applied_by_another_process_meanwhile_is_skipped(
     assert stored is not None
     assert len(reads) == 2
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
 
 
 # --- Error Log (Story 3.2) ---
@@ -491,3 +497,114 @@ def test_a_story_3_2_database_gains_the_override_tables_and_keeps_its_runs(
     assert state.review_items("PRG-ERP", _record().run_id) == ()
     state.record_override(_override(_record()))
     assert len(state.overrides("PRG-ERP", _record().run_id)) == 1
+
+
+# --- Follow-up Runs (Story 6.2) ---
+
+PARETO = _fact("pareto_sku_count.program", "3", FactUnit.COUNT)
+SHARE = _fact("pareto_sku_share.program", "0.25", FactUnit.PERCENT)
+ASKED = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
+
+
+def _followup(record: RunRecord, minute: int = 0, run_status: str = "review") -> FollowupRecord:
+    followup_id = f"fu-20261129T10{minute:02d}00Z"
+    return FollowupRecord.model_validate(
+        {
+            "followup_id": followup_id,
+            "program_id": record.program_id,
+            "run_id": record.run_id,
+            "week": record.week,
+            "run_status": run_status,
+            "question": "Which SKUs block UAT?",
+            "asked_at": ASKED.replace(minute=minute),
+            "folder": f"followups/{followup_id}",
+            "status": AgentPartStatus.COMPLETED,
+            "status_text": "Completed",
+            "answer": FollowupAnswer.model_validate(
+                {
+                    "claims": [
+                        {
+                            "text": "[[fact:pareto_sku_count.program]] SKUs block most",
+                            "basis": "fact",
+                            "citations": [{"kind": "fact", "fact_id": PARETO.fact_id}],
+                        }
+                    ]
+                }
+            ),
+            "new_fact_ids": [PARETO.fact_id],
+        }
+    )
+
+
+def test_followups_and_their_facts_round_trip_in_order(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    first, second = _followup(record), _followup(record, minute=5, run_status="final")
+    state.record_followup(first, (PARETO,))
+    state.record_followup(second, (SHARE,))
+    assert state.followups("PRG-ERP", record.run_id) == (first, second)
+    assert state.followup_facts("PRG-ERP", record.run_id) == (PARETO, SHARE)
+    assert state.followups("PRG-ERP", "04-20261127T090507Z") == ()
+    assert state.stored_run("PRG-ERP", record.run_id) is not None  # the run is unchanged
+    assert state.stored_run("PRG-ERP", record.run_id).facts == FACTS  # type: ignore[union-attr]  # checked just above
+
+
+def test_followups_of_a_program_without_state_are_empty_and_create_nothing(
+    tmp_path: Path,
+) -> None:
+    state = _state(tmp_path)
+    assert state.followups("PRG-ERP", "03-20261127T090507Z") == ()
+    assert state.followup_facts("PRG-ERP", "03-20261127T090507Z") == ()
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_followup_needs_a_recorded_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    state.record_run(_record(), _history(), FACTS)
+    with pytest.raises(StateError, match="Follow-up"):
+        state.record_followup(_followup(_record(week=4)), ())
+    assert state.followups("PRG-ERP", _record(week=4).run_id) == ()
+
+
+def test_a_followup_is_recorded_once_and_a_fact_once_per_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    state.record_followup(_followup(record), (PARETO,))
+    with pytest.raises(StateError, match="Follow-up"):
+        state.record_followup(_followup(record), ())
+    with pytest.raises(StateError, match="Follow-up"):
+        state.record_followup(_followup(record, minute=9), (PARETO,))
+    assert len(state.followups("PRG-ERP", record.run_id)) == 1
+
+
+def test_a_story_5_1_database_gains_the_followup_tables_and_keeps_its_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older = tmp_path / "migrations"
+    older.mkdir()
+    for name in ("0001_initial.sql", "0002_error_log.sql", "0003_overrides.sql"):
+        (older / name).write_text((state_sqlite.MIGRATIONS_DIR / name).read_text())
+    monkeypatch.setattr(state_sqlite, "MIGRATIONS_DIR", older)
+    _state(tmp_path).record_run(_record(), _history(), FACTS)
+    monkeypatch.undo()
+    state = _state(tmp_path)
+    assert state.followups("PRG-ERP", _record().run_id) == ()
+    state.record_followup(_followup(_record()), (PARETO,))
+    assert state.followup_facts("PRG-ERP", _record().run_id) == (PARETO,)
+
+
+@pytest.mark.parametrize("table", ["followups", "followup_facts"])
+def test_followups_and_their_facts_refuse_update_and_delete(tmp_path: Path, table: str) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    state.record_followup(_followup(record), (PARETO,))
+    with closing(_connect(tmp_path)) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(f"UPDATE {table} SET run_id = run_id")  # noqa: S608  # fixed names
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(f"DELETE FROM {table}")  # noqa: S608  # fixed names
+    assert state.followups("PRG-ERP", record.run_id) == (_followup(record),)
+    assert state.followup_facts("PRG-ERP", record.run_id) == (PARETO,)

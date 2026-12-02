@@ -22,13 +22,14 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final, Protocol
 
 import anyio
 from claude_agent_sdk import (
+    AgentDefinition,
     ClaudeAgentOptions,
     ClaudeSDKError,
     CLINotFoundError,
@@ -44,7 +45,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import HookEvent
 from pydantic import BaseModel, ValidationError
 
-from delivery_contracts.model_roles import AgentRole, ModelRoles
+from delivery_contracts.model_roles import AgentRole, ModelRoles, ModelRoleSettings
 from delivery_copilot.adapters.output_schema import strict_output_schema
 from delivery_copilot.domain.guards import COPILOT_SERVER, check_tool_is_internal, mcp_tool_name
 from delivery_copilot.domain.redaction import JsonLike, Redactor
@@ -56,6 +57,7 @@ from delivery_copilot.ports.llm import (
     LLMRequest,
     LLMTimeoutError,
     LLMTurnLimitError,
+    Subagent,
 )
 from delivery_copilot.ports.trace import TracePort
 
@@ -63,6 +65,9 @@ logger = logging.getLogger(__name__)
 
 MCP_SERVER_NAME = COPILOT_SERVER
 """Name of the in-process MCP server holding a role's tools."""
+
+AGENT_TOOL: Final = "Agent"
+"""The one built-in tool a role with subagents gets: it starts a subagent (Story 6.2)."""
 
 HookFactory = Callable[[AgentRole], dict[HookEvent, list[HookMatcher]]]
 """Builds the SDK hooks of one role's calls (the run's guards)."""
@@ -306,6 +311,23 @@ def _plugin_name(runtime_dir: Path) -> str:
     return name
 
 
+def _check_roles(roles: ModelRoles, toolbox: Collection[str], runtime_dir: Path) -> None:
+    """Refuse a role or subagent naming a tool not in ``toolbox`` or a Skill with no file."""
+    for role, settings in roles.roles.items():
+        for name in settings.allowed_tools:
+            if name not in toolbox:
+                raise LLMConfigError(f"role {role.value} allows unknown tool {name}")
+        for name in settings.skills:
+            if not (runtime_dir / "skills" / name / "SKILL.md").is_file():
+                raise LLMConfigError(f"role {role.value} names Skill {name} with no SKILL.md")
+        for subagent, sub in settings.subagents.items():
+            unknown = [name for name in sub.allowed_tools if name not in toolbox]
+            if unknown:
+                raise LLMConfigError(
+                    f"role {role.value} subagent {subagent} allows unknown tool {unknown[0]}"
+                )
+
+
 class ClaudeSdkLLM:
     """Calls Claude through the Agent SDK, one locked-down ``query()`` per request."""
 
@@ -358,13 +380,7 @@ class ClaudeSdkLLM:
                 raise LLMConfigError(f"two tools are named {sdk_tool.name}")
             self._toolbox[sdk_tool.name] = sdk_tool
         self._query = query
-        for role, settings in roles.roles.items():
-            for name in settings.allowed_tools:
-                if name not in self._toolbox:
-                    raise LLMConfigError(f"role {role.value} allows unknown tool {name}")
-            for name in settings.skills:
-                if not (runtime_dir / "skills" / name / "SKILL.md").is_file():
-                    raise LLMConfigError(f"role {role.value} names Skill {name} with no SKILL.md")
+        _check_roles(roles, self._toolbox, runtime_dir)
 
     @property
     def call_timeout_seconds(self) -> float | None:
@@ -372,21 +388,38 @@ class ClaudeSdkLLM:
         return self._timeout
 
     def build_options(self, request: LLMRequest[Any]) -> ClaudeAgentOptions:
-        """Return the SDK options for ``request``; public so tests can inspect them."""
+        """Return the SDK options for ``request``; public so tests can inspect them.
+
+        Each subagent of the request becomes an ``AgentDefinition``: its description and
+        prompt from the request, its model, effort, tools and turn limit from the role's
+        config. The role then also gets the ``Agent`` tool, and the copilot server holds its
+        subagents' tools as well as its own.
+
+        Raises:
+            LLMConfigError: The request names a subagent its role does not configure.
+        """
         settings = self._roles.settings(request.role)
         skills = [f"{self._plugin}:{name}" for name in settings.skills]
-        role_tools = [self._toolbox[name] for name in settings.allowed_tools]
+        agents = self._agents(request, settings)
+        names = list(settings.allowed_tools)
+        for subagent in request.subagents:
+            names += [n for n in settings.subagents[subagent.name].allowed_tools if n not in names]
+        builtins = [*(["Skill"] if skills else []), *([AGENT_TOOL] if agents else [])]
         return ClaudeAgentOptions(
             system_prompt=request.system_prompt,
             setting_sources=[],
-            tools=["Skill"] if skills else [],
+            tools=builtins,
             allowed_tools=[
-                *(mcp_tool_name(name) for name in settings.allowed_tools),
+                *(mcp_tool_name(name) for name in names),
                 *(f"Skill({skill})" for skill in skills),
+                *([AGENT_TOOL] if agents else []),
             ],
             mcp_servers={
-                MCP_SERVER_NAME: create_sdk_mcp_server(name=MCP_SERVER_NAME, tools=role_tools)
+                MCP_SERVER_NAME: create_sdk_mcp_server(
+                    name=MCP_SERVER_NAME, tools=[self._toolbox[name] for name in names]
+                )
             },
+            agents=agents or None,
             strict_mcp_config=True,
             model=settings.model,
             effort=settings.effort,
@@ -405,6 +438,36 @@ class ClaudeSdkLLM:
             max_budget_usd=(
                 None if request.max_budget_usd is None else float(request.max_budget_usd)
             ),
+        )
+
+    def _agents(
+        self, request: LLMRequest[Any], settings: ModelRoleSettings
+    ) -> dict[str, AgentDefinition]:
+        """The ``AgentDefinition`` of each subagent of ``request``, by name."""
+        return {
+            subagent.name: self._agent(request, subagent, settings)
+            for subagent in request.subagents
+        }
+
+    @staticmethod
+    def _agent(
+        request: LLMRequest[Any], subagent: Subagent, settings: ModelRoleSettings
+    ) -> AgentDefinition:
+        sub = settings.subagents.get(subagent.name)
+        if sub is None:
+            raise LLMConfigError(
+                f"role {request.role.value} asks for subagent {subagent.name},"
+                " which its config does not define"
+            )
+        return AgentDefinition(
+            description=subagent.description,
+            prompt=subagent.prompt,
+            tools=[mcp_tool_name(name) for name in sub.allowed_tools],
+            model=sub.model,
+            effort=sub.effort,
+            maxTurns=sub.max_turns,
+            background=False,
+            skills=[],
         )
 
     async def call[T: BaseModel](self, request: LLMRequest[T]) -> T:

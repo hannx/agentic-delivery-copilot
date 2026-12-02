@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from delivery_contracts.facts import Fact
+from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import TrackedSignal
 from delivery_copilot.domain.runs import RunRecord
 
@@ -69,5 +70,35 @@ class RunStorePort(Protocol):
         Raises:
             RunFolderExistsError: If ``final/`` already exists; it is never overwritten.
             RunNotInReviewError: If the run has no Run Report page in review.
+        """
+        ...
+
+
+class FollowupRunStorePort(Protocol):
+    """Names a run's folder and writes its Follow-up folders (Story 6.2)."""
+
+    def run_folder(self, record: RunRecord) -> Path:
+        """Return the run's folder, whether or not it exists yet; nothing is created."""
+        ...
+
+    def followup_folder(self, record: RunRecord, followup_id: str) -> Path:
+        """Return the Follow-up's folder ``followups/<followup_id>`` of the run, not created."""
+        ...
+
+    def write_followup(
+        self,
+        record: RunRecord,
+        followup: FollowupRecord,
+        *,
+        html: str,
+        facts: Sequence[Fact],
+    ) -> Path:
+        """Write the Follow-up's page and record into ``followups/<id>/``; return the page.
+
+        Nothing in the run's ``review/`` or ``final/`` folder is touched.
+
+        Raises:
+            UnknownRunError: If the run has no folder.
+            RunFolderExistsError: If the Follow-up's folder exists; it is never overwritten.
         """
         ...

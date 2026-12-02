@@ -1,8 +1,11 @@
-"""The ``copilot`` command line (AD-13): ``run``, ``finalise``, ``override``, ``eval``.
+"""The ``copilot`` command line (AD-13): ``run``, ``finalise``, ``override``, ``ask``, ``eval``.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it
 was compared with; ``copilot finalise --run <run_id>`` makes a run final; ``copilot override
-<kind>`` records the DM's Override on a run in review (``cli/override.py``). The CLI parses
+<kind>`` records the DM's Override on a run in review (``cli/override.py``); ``copilot ask --run
+<run_id> "<question>"`` asks a Follow-up question on a recorded run (Story 6.2), prints the
+answer with its values filled in by code and the Follow-up Run Report page, and exits with 1
+when the orchestrator gave no answer. The CLI parses
 arguments, configures logging and calls the composition root; it never builds adapters
 itself. Known failures end with one message on stderr and exit code 1.
 ``--disable-source <operation>`` (repeatable) turns a week operation off for this run, so
@@ -24,6 +27,7 @@ import typer
 
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.application.finalise import FinalisedRun
+from delivery_copilot.application.followup import AnsweredFollowup
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap.eval_run import (
     DEFAULT_EVAL_ROOT,
@@ -32,6 +36,7 @@ from delivery_copilot.bootstrap.eval_run import (
     system_clock,
     weekly_agent_parts,
 )
+from delivery_copilot.bootstrap.followup import ask_weekly
 from delivery_copilot.bootstrap.weekly_run import (
     configure_logging,
     finalise_weekly,
@@ -98,6 +103,61 @@ def _comparison(started: StartedRun) -> str:
     return f"Compared with final week {previous.week} (run {previous.run_id})."
 
 
+def _followup_text(answered: AnsweredFollowup) -> str:
+    followup = answered.followup
+    return "\n".join(
+        (
+            f"Follow-up {followup.followup_id} on run {followup.run_id} "
+            f"(week {followup.week}, {followup.run_status})",
+            f"Question: {followup.question}",
+            answered.answer_text,
+            f"Follow-up Run Report: {answered.report_path}",
+        )
+    )
+
+
+def _add_ask(
+    app: typer.Typer,
+    asker: Callable[..., AnsweredFollowup],
+    env: Mapping[str, str] | None,
+    configure: LoggingSetup,
+) -> None:
+    """Add ``copilot ask`` to ``app``."""
+
+    @app.command()
+    def ask(  # one parameter per CLI option
+        question: Annotated[str, typer.Argument(help="The DM's question, in quotes.")],
+        run: Annotated[str, typer.Option("--run", help="Run ID, e.g. 05-20261127T090507Z.")],
+        program: Annotated[
+            str | None,
+            typer.Option("--program", help="Program ID; found from the state if not given."),
+        ] = None,
+        runs_dir: Annotated[
+            Path | None, typer.Option("--runs-dir", help="Root of the run folders.")
+        ] = None,
+        config_dir: Annotated[
+            Path | None, typer.Option("--config-dir", help="Folder of Program configs.")
+        ] = None,
+    ) -> None:
+        """Ask a Follow-up question on a recorded run, without re-running its Weekly Run."""
+        configure(env)
+        options: dict[str, object] = {"run_id": run, "question": question, "env": env}
+        if program is not None:
+            options["program_id"] = program
+        if runs_dir is not None:
+            options["runs_dir"] = runs_dir
+        if config_dir is not None:
+            options["config_dir"] = config_dir
+        try:
+            answered = asker(**options)
+        except CopilotError as error:
+            typer.echo(f"Error: {error}", err=True)
+            raise typer.Exit(EXIT_FAILED) from error
+        typer.echo(_followup_text(answered))
+        if not answered.answered:
+            raise typer.Exit(EXIT_FAILED)
+
+
 def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable for tests
     runner: Callable[..., StartedRun] = run_weekly,
     env: Mapping[str, str] | None = None,
@@ -105,6 +165,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     finaliser: Callable[..., FinalisedRun] = finalise_weekly,
     evaluator: Callable[..., int] = evaluate,
     overrider: Overrider = override_weekly,
+    asker: Callable[..., AnsweredFollowup] = ask_weekly,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
@@ -113,11 +174,13 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
         finaliser: Finalises a run; replaced by a fake in tests.
         evaluator: Runs an eval and returns its exit code; replaced by a fake in tests.
         overrider: Records an Override on a run in review; replaced by a fake in tests.
+        asker: Asks a Follow-up question on a recorded run; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
     app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
     app.add_typer(build_override_app(overrider, env, configure), name="override")
+    _add_ask(app, asker, env, configure)
 
     @app.callback()
     def main() -> None:
