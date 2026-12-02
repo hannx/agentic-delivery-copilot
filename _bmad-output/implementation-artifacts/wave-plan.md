@@ -38,6 +38,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 16 | 3.9 | Verification gate over the merged Signals, with the revise loop |
 | 16b | 5.1 | Added 2026-12-01 at the owner's request to use the day's budget: Overrides need only the RAG Statuses, Risks, Signals and CR Candidates that 3.8 now produces, not the gate |
 | 18 | 6.2, 4.2 | Added 2026-12-02 at the owner's request: both need only the 3.9 gate and 6.1 query tools (6.2) or the 4.1 scorer and 3.9 gate (4.2). 6.2 owns the Follow-up Run; 4.2 owns new eval scorers under `evals/` |
+| 19 | 6.3 | Added 2026-12-02 at the owner's request (budget to 40% weekly): scores the Follow-up Run (6.2) with the eval runner (4.1, 4.2) |
 | 17 | 3.10 | Citation support verifier enters 3.9's revise loop. **Owner step:** label 20-30 Claim-source pairs |
 
 Epics 4 to 7 are planned into waves when Epic 3 is merged.
