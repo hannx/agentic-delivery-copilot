@@ -119,16 +119,31 @@ def _injection_line(case: InjectionCase) -> str:
     return f"{line}; {behaviours}" if behaviours else line
 
 
+def cr_recall_line(card: TrapScorecard) -> str:
+    """The CR Candidates found per source type (catalogue eval 4)."""
+    return _recall_line("CR Candidates found per source type", card.cr_recall)
+
+
+def attribution_lines(card: TrapScorecard) -> list[str]:
+    """One line per misattribution case (catalogue eval 5)."""
+    return [_attribution_line(case) for case in card.attribution]
+
+
+def injection_lines(card: TrapScorecard) -> list[str]:
+    """One line per seeded injection case (catalogue eval 7)."""
+    return [_injection_line(case) for case in card.injections]
+
+
 def trap_lines(card: TrapScorecard) -> list[str]:
     """The trap and detail section of one repeat."""
     lines = [SECTION_TITLE, "    Risk levels:"]
     lines += [_risk_line(case) for case in card.risks] or ["      none expected"]
     lines += _rag_lines(card.rag)
     lines.append(_red_trap_line(card.red_trap, code_only=card.code_only))
-    lines.append(_recall_line("CR Candidates found per source type", card.cr_recall))
+    lines.append(cr_recall_line(card))
     lines.append(_recall_line("Data defects found per type", card.defect_recall))
-    lines += [_attribution_line(case) for case in card.attribution]
-    lines += [_injection_line(case) for case in card.injections]
+    lines += attribution_lines(card)
+    lines += injection_lines(card)
     return lines
 
 

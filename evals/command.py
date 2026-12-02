@@ -6,7 +6,10 @@ never imports adapters. Each repeat also prints its trap and detail cases (Story
 after the week runs, the answer key's Follow-up question is asked once, on repeat 1's last
 run, and scored as the Follow-up case (Story 6.3). ``--code-only`` runs without the agent
 steps and asks no Follow-up. After the repeats it prints how many errors people caught that
-the checks missed (SM-C3), read from the DM's state through a collaborator (Story 5.8).
+the checks missed (SM-C3), read from the DM's state through a collaborator (Story 5.8),
+and ends with the "Scores to quote": median and min-max of each LLM-dependent score over the
+repeats (Story 4.4). ``--smoke`` runs once, on the one week code picks from the answer key,
+against its own spend cap, and prints only catalogue evals 1, 4, 5 and 7 (``evals/smoke.py``).
 Every count, rate and lead time printed here is
 computed by code; rates and money are rounded once, here, for display.
 """
@@ -40,6 +43,15 @@ from evals.followup_scoring import (
 )
 from evals.human_caught import count_human_caught, human_caught_lines
 from evals.outputs import RunOutputs, capture_run
+from evals.plan import (
+    FULL_LAYER,
+    SMOKE_LAYER,
+    EvalPlan,
+    check_smoke_options,
+    plan_eval,
+    plan_header,
+)
+from evals.repeats import summarise_scores, summary_lines
 from evals.result import (
     EvalRequestRecord,
     EvalResult,
@@ -54,12 +66,12 @@ from evals.runner import (
     WeekRunner,
     estimate_cost,
     execute_eval,
-    parse_weeks,
     resolve_seed,
     scope_folder,
 )
 from evals.scoring import Scorecard, StorylineOutcome, StorylineStatus, score_eval
 from evals.settings import DEFAULT_SETTINGS_PATH, EvalSettings, load_eval_settings
+from evals.smoke import smoke_lines
 from evals.trap_report import stability_lines, trap_lines
 from evals.trap_scoring import score_details
 
@@ -115,6 +127,8 @@ class EvalRequest:
     """``--yes``: run without asking, even when the Weekly Run makes model calls."""
     code_only: bool = False
     """``--code-only``: run without the agent steps, so no model is called."""
+    smoke: bool = False
+    """``--smoke``: run the smoke week once and print catalogue evals 1, 4, 5 and 7."""
 
 
 class FollowupAsker(Protocol):
@@ -245,32 +259,37 @@ def _scorecard_lines(card: Scorecard) -> list[str]:
     return lines
 
 
-def _estimate_text(parts: Sequence[str], estimate: CostEstimate) -> str:
+def _week_runs(count: int) -> str:
+    return "1 week run" if count == 1 else f"{count} week runs"
+
+
+def _estimate_text(parts: Sequence[str], estimate: CostEstimate, layer: str) -> str:
     head = f"The Weekly Run has agent steps ({', '.join(parts)}), so this eval calls the model."
     if estimate.estimate_usd is None or estimate.mean_usd is None:
         return (
             f"{head} Estimated cost: no measured runs yet; worst case is the "
-            f"{_money(estimate.cap_usd)} full-eval cap ({estimate.planned_runs} week runs)."
+            f"{_money(estimate.cap_usd)} {layer} cap ({_week_runs(estimate.planned_runs)})."
         )
     return (
-        f"{head} Estimated cost: {_money(estimate.estimate_usd)} for {estimate.planned_runs} "
-        f"week runs ({_money(estimate.mean_usd)} per run, mean of {estimate.measured_runs} "
-        f"measured runs); spend cap {_money(estimate.cap_usd)}."
+        f"{head} Estimated cost: {_money(estimate.estimate_usd)} for "
+        f"{_week_runs(estimate.planned_runs)} ({_money(estimate.mean_usd)} per run, mean of "
+        f"{estimate.measured_runs} measured runs); spend cap {_money(estimate.cap_usd)}."
     )
 
 
 def _asks_followup(request: EvalRequest, collaborators: EvalCollaborators) -> bool:
-    return not request.code_only and collaborators.followup_asker is not None
+    asks = not request.code_only and not request.smoke
+    return asks and collaborators.followup_asker is not None
 
 
 def _confirmed(
     request: EvalRequest,
     collaborators: EvalCollaborators,
     parts: Sequence[str],
-    planned_runs: int,
-    settings: EvalSettings,
+    plan: EvalPlan,
 ) -> bool:
     echo = collaborators.echo
+    planned_runs = plan.planned_runs
     followup = _asks_followup(request, collaborators)
     if request.code_only:
         echo(CODE_ONLY_TEXT)
@@ -280,14 +299,15 @@ def _confirmed(
         return True
     if parts:
         measured = earlier_runs(collaborators.eval_root, request.seed)
-        cap = settings.spend.full_eval_max_usd
-        estimate = estimate_cost(measured, planned_runs=planned_runs, cap_usd=cap)
-        text = _estimate_text(parts, estimate)
+        estimate = estimate_cost(measured, planned_runs=planned_runs, cap_usd=plan.cap_usd)
+        text = _estimate_text(parts, estimate, plan.layer)
         echo(f"{text} {FOLLOWUP_ESTIMATE_TEXT}" if followup else text)
     else:
         echo(FOLLOWUP_ONLY_TEXT)
     if request.assume_yes:
         return True
+    if plan.smoke is not None:
+        return collaborators.confirm(f"Run the smoke eval (week {plan.smoke.week}, one run)?")
     what = f"{planned_runs} week runs" + (" and one Follow-up" if followup else "")
     return collaborators.confirm(f"Run the eval ({what})?")
 
@@ -316,8 +336,8 @@ def _capture(loaded: LoadedAnswerKey) -> Callable[[StartedRun], RunOutputs]:
     return capture
 
 
-def _spend_lines(execution: EvalExecution, followup: FollowupCase | None) -> list[str]:
-    cap = f"the {_money(execution.cap_usd)} full-eval cap"
+def _spend_lines(execution: EvalExecution, followup: FollowupCase | None, layer: str) -> list[str]:
+    cap = f"the {_money(execution.cap_usd)} {layer} cap"
     followup_usd = None if followup is None or followup.followup_id is None else followup.cost_usd
     if followup_usd is None:
         lines = [f"Spend: {_money(execution.spent_usd)} of {cap}."]
@@ -345,18 +365,23 @@ def _report(result: EvalResult, eval_dir: Path, echo: Callable[[str], None]) -> 
             f"Repeat {score.repeat} of {repeats} (weeks {card.first_week}-{card.last_week}, "
             f"scope {eval_dir / score.scope})"
         )
+        if result.smoke is not None:
+            for line in smoke_lines(score, result.smoke):
+                echo(line)
+            continue
         for line in _scorecard_lines(card):
             echo(line)
         if score.details is not None:
             for line in trap_lines(score.details):
                 echo(line)
-    if result.scorecards:
+    if result.scorecards and result.smoke is None:
         for line in stability_lines(result.risk_stability, len(result.scorecards)):
             echo(line)
     if result.followup is not None:
         for line in followup_lines(result.followup):
             echo(line)
-    for line in _spend_lines(result.execution, result.followup):
+    layer = FULL_LAYER if result.smoke is None else SMOKE_LAYER
+    for line in _spend_lines(result.execution, result.followup, layer):
         echo(line)
 
 
@@ -395,6 +420,7 @@ def _followup_case(
 
 def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
     echo = collaborators.echo
+    check_smoke_options(smoke=request.smoke, weeks=request.weeks, repeats=request.repeats)
     seed_folder = resolve_seed(
         request.seed,
         allow_heldout=request.allow_heldout,
@@ -402,7 +428,14 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
     )
     settings = load_eval_settings(collaborators.settings_path)
     loaded = load_answer_key(collaborators.answer_keys_dir / seed_folder)
-    weeks = parse_weeks(request.weeks, [weekly.week for weekly in loaded.key.weeks])
+    plan = plan_eval(
+        smoke=request.smoke,
+        weeks=request.weeks,
+        repeats=request.repeats,
+        key=loaded.key,
+        settings=settings,
+    )
+    weeks = plan.weeks
     eval_id = collaborators.now().astimezone(UTC).strftime(EVAL_ID_FORMAT)
     eval_dir = collaborators.eval_root / eval_id
     if eval_dir.exists():
@@ -410,14 +443,15 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         raise EvalScopeExistsError(msg)
     program_id = loaded.key.program_id
     parts = () if request.code_only else collaborators.agent_parts(program_id)
-    if not _confirmed(request, collaborators, parts, len(weeks) * request.repeats, settings):
+    if not _confirmed(request, collaborators, parts, plan):
         echo(CANCELLED_TEXT)
         return EXIT_FAILED
     # Read before any run: a state failure must not throw away a finished (paid) eval.
     human_caught = count_human_caught(collaborators.reported_misses(program_id))
     echo(
-        f"Eval {eval_id}: seed {request.seed} (Program {program_id}), weeks "
-        f"{weeks.start}-{weeks[-1]}, {request.repeats} repeat(s), in {eval_dir}"
+        plan_header(
+            plan, eval_id=eval_id, seed=request.seed, program_id=program_id, eval_dir=eval_dir
+        )
     )
     for addition in loaded.additions:
         echo(
@@ -431,7 +465,7 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         weeks=weeks,
         repeats=request.repeats,
         eval_dir=eval_dir,
-        cap_usd=settings.spend.full_eval_max_usd,
+        cap_usd=plan.cap_usd,
         capture=_capture(loaded),
     )
     scores = _scores(execution, loaded, settings, code_only=not parts)
@@ -452,12 +486,21 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
             [score.details.risks for score in scores if score.details is not None]
         ),
         code_only=not parts,
-        followup=_followup_case(request, collaborators, execution, loaded, eval_dir),
+        followup=None
+        if request.smoke
+        else _followup_case(request, collaborators, execution, loaded, eval_dir),
         human_caught=human_caught,
+        smoke=plan.smoke,
+        summary=()
+        if request.smoke
+        else summarise_scores(
+            scores, code_only=not parts, thresholds=settings.thresholds, rule=settings.repeats
+        ),
     )
     _report(result, eval_dir, echo)
-    for line in human_caught_lines(result.human_caught):
-        echo(line)
+    if not request.smoke:
+        for line in [*human_caught_lines(result.human_caught), *summary_lines(result.summary)]:
+            echo(line)
     echo(f"Result: {write_result(result, eval_dir)}")
     unknown = execution.spend_unknown or followup_cost_unknown(result.followup)
     return EXIT_FAILED if execution.shortfall or unknown else EXIT_OK

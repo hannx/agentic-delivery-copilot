@@ -1,4 +1,4 @@
-"""Eval settings: provisional score thresholds, the full-eval spend cap and the traps (TOML)."""
+"""Eval settings: thresholds, spend caps, traps, the smoke week and the repeat rule (TOML)."""
 
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ class SpendCaps(ContractModel):
     """Spend caps of the eval layers, in US dollars."""
 
     full_eval_max_usd: PositiveMoney
+    smoke_eval_max_usd: PositiveMoney = Decimal(2)
+    """Spend cap of one smoke eval: one week run, once (Story 4.4)."""
 
 
 class TrapSettings(ContractModel):
@@ -43,12 +45,30 @@ class TrapSettings(ContractModel):
     """The Workstream an injection asking to leave "the Integrations" out is about."""
 
 
+class SmokeSettings(ContractModel):
+    """Which answer-key storyline the smoke eval's week must hold (Story 4.4)."""
+
+    scope_creep_storyline_id: SourceId = "SL-3"
+    """The Scope Creep storyline: three new reports and a reopened Work Item."""
+
+
+class RepeatSettings(ContractModel):
+    """The one-run versus three-run rule for quoting a score (FR-52, Story 4.4)."""
+
+    quoted_runs: Annotated[int, Field(strict=True, ge=1)] = 3
+    """Runs an LLM-dependent score needs before it may be quoted."""
+    near_threshold_share: Rate = Decimal("0.1")
+    """A score from fewer runs within this share of its threshold is flagged."""
+
+
 class EvalSettings(ContractModel):
     """The validated eval settings file."""
 
     thresholds: Thresholds
     spend: SpendCaps
     traps: TrapSettings = TrapSettings()
+    smoke: SmokeSettings = SmokeSettings()
+    repeats: RepeatSettings = RepeatSettings()
 
 
 def load_eval_settings(path: Path = DEFAULT_SETTINGS_PATH) -> EvalSettings:

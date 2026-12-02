@@ -96,3 +96,67 @@ def test_committed_config_names_the_trap_storylines() -> None:
 def test_an_unknown_traps_key_is_refused(tmp_path: Path) -> None:
     with pytest.raises(EvalConfigError, match=r"traps\.unknown"):
         load_eval_settings(_write(tmp_path, VALID + "\n[traps]\nunknown = 1\n"))
+
+
+# --- Story 4.4: the smoke eval and the one-run versus three-run rule ---
+
+
+def test_smoke_and_repeat_settings_default_when_the_file_has_no_tables(tmp_path: Path) -> None:
+    settings = load_eval_settings(_write(tmp_path, VALID))
+
+    assert settings.smoke.scope_creep_storyline_id == "SL-3"
+    assert settings.spend.smoke_eval_max_usd == Decimal(2)
+    assert settings.repeats.quoted_runs == 3
+    assert settings.repeats.near_threshold_share == Decimal("0.1")
+
+
+def test_smoke_and_repeat_settings_are_read_from_their_tables(tmp_path: Path) -> None:
+    text = (
+        VALID.replace(
+            'full_eval_max_usd = "20"', 'full_eval_max_usd = "20"\nsmoke_eval_max_usd = "1.5"'
+        )
+        + '\n[smoke]\nscope_creep_storyline_id = "SL-9"\n'
+        + '\n[repeats]\nquoted_runs = 5\nnear_threshold_share = "0.2"\n'
+    )
+    settings = load_eval_settings(_write(tmp_path, text))
+
+    assert settings.smoke.scope_creep_storyline_id == "SL-9"
+    assert settings.spend.smoke_eval_max_usd == Decimal("1.5")
+    assert (settings.repeats.quoted_runs, settings.repeats.near_threshold_share) == (
+        5,
+        Decimal("0.2"),
+    )
+
+
+def test_committed_config_holds_the_smoke_and_repeat_settings() -> None:
+    settings = load_eval_settings(DEFAULT_SETTINGS_PATH)
+
+    assert settings.smoke.scope_creep_storyline_id == "SL-3"
+    assert settings.spend.smoke_eval_max_usd > 0
+    assert settings.repeats.quoted_runs == 3
+    assert settings.repeats.near_threshold_share == Decimal("0.1")
+
+
+@pytest.mark.parametrize(
+    ("table", "field"),
+    [
+        ('[smoke]\nscope_creep_storyline_id = ""', "smoke.scope_creep_storyline_id"),
+        ("[smoke]\nunknown = 1", r"smoke\.unknown"),
+        ("[repeats]\nquoted_runs = 0", "repeats.quoted_runs"),
+        ('[repeats]\nquoted_runs = "3"', "repeats.quoted_runs"),
+        ('[repeats]\nnear_threshold_share = "1.5"', "repeats.near_threshold_share"),
+        ("[repeats]\nnear_threshold_share = 0.1", "repeats.near_threshold_share"),
+    ],
+)
+def test_bad_smoke_and_repeat_values_are_refused(tmp_path: Path, table: str, field: str) -> None:
+    with pytest.raises(EvalConfigError, match=field):
+        load_eval_settings(_write(tmp_path, f"{VALID}\n{table}\n"))
+
+
+def test_a_zero_smoke_cap_is_refused(tmp_path: Path) -> None:
+    text = VALID.replace(
+        'full_eval_max_usd = "20"', 'full_eval_max_usd = "20"\nsmoke_eval_max_usd = "0"'
+    )
+
+    with pytest.raises(EvalConfigError, match=r"spend\.smoke_eval_max_usd"):
+        load_eval_settings(_write(tmp_path, text))

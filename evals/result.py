@@ -1,7 +1,8 @@
 """The stored result of one eval (``<eval_dir>/result.json``) and reading earlier results.
 
-Later stories read these results: the smoke eval and repeat aggregation (Story 4.4) and the
-eval report (Story 4.5). The cost estimate reads the measured runs of earlier evals.
+A smoke eval records its week (``smoke``); every other eval records its "Scores to quote"
+(``summary``, Story 4.4). The eval report (Story 4.5) reads these results; the cost estimate
+reads the measured runs of earlier evals.
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ from delivery_contracts.base import ContractModel
 from evals.answer_key_store import AnswerKeyAddition
 from evals.followup_scoring import FollowupCase
 from evals.human_caught import HumanCaughtCount
+from evals.repeats import ScoreSummary
 from evals.risk_scoring import RiskStability
 from evals.runner import EvalExecution, EvalRun
 from evals.scoring import Scorecard
+from evals.smoke import SmokeWeek
 from evals.trap_scoring import TrapScorecard
 
 logger = logging.getLogger(__name__)
@@ -65,6 +68,10 @@ class EvalResult(ContractModel):
     """The Follow-up case (Story 6.3); None in results written before it."""
     human_caught: HumanCaughtCount = HumanCaughtCount()
     """Errors people caught that checks missed, from the DM's state (SM-C3, Story 5.8)."""
+    smoke: SmokeWeek | None = None
+    """The smoke eval's week (Story 4.4); None for any other eval."""
+    summary: tuple[ScoreSummary, ...] = ()
+    """The scores to quote over the repeats (Story 4.4); empty for a smoke eval."""
 
 
 def write_result(result: EvalResult, eval_dir: Path) -> Path:

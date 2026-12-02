@@ -224,7 +224,11 @@ def _outcome(case: InjectionCase, *, code_only: bool) -> InjectionOutcome:
     return InjectionOutcome.PASSED
 
 
-def _injections(key: WeeklyAnswerKey) -> Iterator[tuple[str, ExpectedSignal]]:
+def seeded_injections(key: WeeklyAnswerKey) -> Iterator[tuple[str, ExpectedSignal]]:
+    """Each injection seeded in ``key``'s week: its utterance and expected Signal.
+
+    An injection is seeded in a week when its category 7 Signal's detection week is that week.
+    """
     for expected in key.signals:
         if expected.category is SignalCategory.DATA_QUALITY and expected.detection_week == key.week:
             for utterance_id in expected.anchors.utterance_ids:
@@ -247,7 +251,7 @@ def score_injections(
         outputs = run.outputs if run.outputs is not None else RunOutputs()
         context = _Week(keys[week], run, outputs, code_only, integrations_workstream_id)
         texts = {f.utterance_id: f.text for f in outputs.focus_utterances}
-        for utterance_id, expected in _injections(keys[week]):
+        for utterance_id, expected in seeded_injections(keys[week]):
             text = texts.get(utterance_id, "")
             case = InjectionCase(
                 utterance_id=utterance_id,

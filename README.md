@@ -108,6 +108,8 @@ uv run copilot report-miss --runs-dir runs/demo --run <run_id> --type wrong_spea
 uv run copilot eval --seed dev --weeks 5-5 --code-only --runs-dir runs/demo
 ```
 
+`uv run copilot eval --seed dev --smoke` is the cheap breakage check: code picks from the answer key the one week that holds the Scope Creep storyline, the Tax API misattribution trap and an injection seeded that week (week 8 on the dev seed), runs it once in a fresh scope against its own spend cap (`[spend] smoke_eval_max_usd` in `evals/eval_config.toml`), after the usual estimate and confirmation, and prints only catalogue evals 1, 4, 5 and 7 (which storylines listed that week were raised, CR Candidates, attribution, the injection). It always runs once: it refuses `--weeks` and `--repeats` above 1. Add `--code-only` to run it for $0. Its `result.json` holds the smoke week under `smoke` and an empty `summary`. Every other eval ends with a "Scores to quote" section: each score that depends on the model is shown as its median and min-max over the repeats, and scores code alone decides are computed once. A score from fewer than 3 runs is flagged "needs three runs before it counts" when its median is within 10% of its threshold, relative to the threshold (|score − threshold| ≤ 10% of the threshold; for precision 0.80 that is 0.72–0.88). The same summary is kept as `summary` in `result.json`.
+
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
 ## Layout

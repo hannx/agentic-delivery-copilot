@@ -12,8 +12,11 @@ itself. Known failures end with one message on stderr and exit code 1.
 its data becomes a data gap; any other value is a usage error (exit code 2).
 ``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
 state scopes and scores them against the answer key, then asks the key's Follow-up question
-once (the Follow-up case); ``--code-only`` leaves the agent steps and the Follow-up out, so no
-model is called; ``--runs-dir`` names where the DM's state is read (no entry
+once (the Follow-up case), and ends with the scores to quote (median and min-max over the
+repeats); ``--code-only`` leaves the agent steps and the Follow-up out, so no model is called;
+``--smoke`` runs once on the one answer-key week that holds the Scope Creep storyline, the
+misattribution trap and a seeded injection, against its own spend cap, and prints catalogue
+evals 1, 4, 5 and 7; ``--runs-dir`` names where the DM's state is read (no entry
 written, no state created) to count the errors people caught that checks missed (SM-C3).
 ``copilot report-miss`` logs such an error on a recorded run (``cli/report_miss.py``, Story
 5.8). This module is the one declared place where product code imports ``evals``
@@ -325,6 +328,13 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
                 "--runs-dir", help="Root of the run folders whose reported misses are counted."
             ),
         ] = None,
+        smoke: Annotated[
+            bool,
+            typer.Option(
+                "--smoke",
+                help="Run the smoke eval: one week, once, scored on catalogue evals 1, 4, 5 and 7.",
+            ),
+        ] = False,
     ) -> None:
         """Run a seed's weeks in fresh state and score the Signals against the answer key."""
         configure(env)
@@ -335,6 +345,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             allow_heldout=allow_heldout,
             assume_yes=yes,
             code_only=code_only,
+            smoke=smoke,
         )
         options: dict[str, object] = {}
         if runs_dir is not None:

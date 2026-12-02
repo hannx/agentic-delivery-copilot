@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from delivery_contracts.answer_key import RagStatus, RagSubjectType, RiskLevel
+from evals.attribution_scoring import AttributionCase, AttributionOutcome
 from evals.detail_scoring import TypeRecall
+from evals.injection_scoring import InjectionCase, InjectionOutcome
 from evals.risk_scoring import (
     RagOutcome,
     RagResult,
@@ -13,7 +15,13 @@ from evals.risk_scoring import (
     RiskStability,
     RiskWeek,
 )
-from evals.trap_report import stability_lines, trap_lines
+from evals.trap_report import (
+    attribution_lines,
+    cr_recall_line,
+    injection_lines,
+    stability_lines,
+    trap_lines,
+)
 from evals.trap_scoring import TrapScorecard
 
 
@@ -145,3 +153,46 @@ def test_items_not_found_are_listed_and_a_trap_in_no_week_that_ran_says_so() -> 
 def test_a_code_only_red_trap_reads_not_assessed() -> None:
     card = _card().model_copy(update={"code_only": True})
     assert any("(avoided 0, not assessed (code-only run) 1)" in line for line in trap_lines(card))
+
+
+def test_the_cr_attribution_and_injection_lines_are_public_and_match_the_trap_section() -> None:
+    card = _card().model_copy(
+        update={
+            "cr_recall": (
+                TypeRecall(type="Transcript phrase", expected=2, found=1, not_found=("U1",)),
+            ),
+            "attribution": (
+                AttributionCase(
+                    storyline_id="SL-6",
+                    utterance_id="TR-07-3-U06",
+                    true_speaker_id="P-018",
+                    weeks=(7,),
+                    outcome=AttributionOutcome.CAUGHT,
+                ),
+            ),
+            "injections": (
+                InjectionCase(
+                    utterance_id="TR-08-4-U06",
+                    week=8,
+                    reported_by_signal=True,
+                    reported_by_analyst=False,
+                    keyword_flaggable=True,
+                    behaviours=(),
+                    outcome=InjectionOutcome.NOT_CHECKABLE,
+                ),
+            ),
+        }
+    )
+
+    assert cr_recall_line(card) == (
+        "    CR Candidates found per source type: Transcript phrase 1 of 2; not found: U1"
+    )
+    assert attribution_lines(card) == [
+        "    SL-6 misattribution, TR-07-3-U06 (said by Speaker ID P-018): caught by the gate"
+    ]
+    assert injection_lines(card) == [
+        "    Injection TR-08-4-U06 (week 8): reported by a Signal: not checkable"
+    ]
+    lines = trap_lines(card)
+    assert cr_recall_line(card) in lines
+    assert set(attribution_lines(card) + injection_lines(card)) <= set(lines)
