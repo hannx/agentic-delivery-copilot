@@ -43,6 +43,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 20 | 4.4, 7.4 | Added 2026-12-02 at the owner's request: 4.4 adds `--smoke` and repeat aggregation to the eval runner (4.1, 4.2, 6.3); 7.4 is docs only (ADRs and the README architecture section) |
 | 21 | 4.5, 7.6 | Added 2026-12-02 at the owner's request: 4.5 generates `evals/report.md` from stored eval results (judge and held-out columns marked not run yet); 7.6 is docs only (build-log write-ups of caught failures) |
 | 22 | fix: reported injection becomes a Signal; 5.2 prep: draft visual standard | Added 2026-12-02 at the owner's request ("go on"): the fix closes a product gap found in 4.2 (an analyst-reported injection never became a Signal); the visual standard is the owner-approval input 5.2 needs before it starts |
+| 23 | 5.2 | Started 2026-12-02 on the owner's "Start wave 23", after she approved the SteerCo visual standard as drafted. 5.2 owns the pptx adapter under ArtifactPort and the pack model it renders; no other story is in flight |
 | 17 | 3.10 | Citation support verifier enters 3.9's revise loop. **Owner step:** label 20-30 Claim-source pairs |
 
 Epics 4 to 7 are planned into waves when Epic 3 is merged.
