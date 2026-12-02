@@ -35,3 +35,11 @@ class EvalScopeExistsError(EvalError):
 
 class SmokeWeekNotFoundError(EvalError):
     """No answer-key week holds everything the smoke eval needs."""
+
+
+class MatcherChangelogError(EvalError):
+    """The matcher changelog (``evals/matcher_changes.json``) is missing or invalid."""
+
+
+class ReportWriteError(EvalError):
+    """The eval report file cannot be written."""

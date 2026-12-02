@@ -1,4 +1,4 @@
-"""The ``copilot`` command line (AD-13): ``run``, ``finalise``, ``override``, ``ask``, ``eval``.
+"""The ``copilot`` command line (AD-13): run, finalise, override, ask, eval, eval-report.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it
 was compared with; ``copilot finalise --run <run_id>`` makes a run final; ``copilot override
@@ -19,9 +19,10 @@ misattribution trap and a seeded injection, against its own spend cap, and print
 evals 1, 4, 5 and 7; ``--runs-dir`` names where the DM's state is read (no entry
 written, no state created) to count the errors people caught that checks missed (SM-C3).
 ``copilot report-miss`` logs such an error on a recorded run (``cli/report_miss.py``, Story
-5.8). This module is the one declared place where product code imports ``evals``
-(``evals.command``): it wires the composition root's week runner into the eval, so
-``evals`` never imports adapters.
+5.8). ``copilot eval-report`` writes ``evals/report.md`` from the stored eval results, with
+no model call (Story 4.5). This module is the one declared place where product code imports
+``evals`` (``evals.command`` and ``evals.report_command``): it wires the composition root's
+week runner into the eval, so ``evals`` never imports adapters.
 """
 
 from __future__ import annotations
@@ -59,6 +60,12 @@ from delivery_copilot.cli.override import Overrider, build_override_app
 from delivery_copilot.cli.report_miss import Reporter, add_report_miss
 from delivery_copilot.domain.errors import CopilotError
 from evals.command import EvalCollaborators, EvalRequest, run_eval_command
+from evals.report_command import (
+    DEFAULT_REPORT_PATH,
+    ReportCollaborators,
+    ReportRequest,
+    run_report_command,
+)
 
 EXIT_FAILED: Final = 1
 NO_PREVIOUS_TEXT: Final = "No previous final week: no trends yet."
@@ -121,6 +128,115 @@ def evaluate(
         reported_misses=functools.partial(reported_misses, runs_dir=runs_dir or DEFAULT_RUNS_DIR),
     )
     return run_eval_command(request, collaborators)
+
+
+def report_evals(*, eval_root: Path | None, output: Path | None) -> int:
+    """Write the eval report from the stored eval results; return the exit code.
+
+    ``eval_root`` is ``eval_runs/`` and ``output`` is ``evals/report.md`` if None.
+    """
+    request = ReportRequest(
+        eval_root=eval_root or DEFAULT_EVAL_ROOT, output=output or DEFAULT_REPORT_PATH
+    )
+    collaborators = ReportCollaborators(echo=typer.echo, echo_error=_echo_error)
+    return run_report_command(request, collaborators)
+
+
+def _add_eval(
+    app: typer.Typer,
+    evaluator: Callable[..., int],
+    env: Mapping[str, str] | None,
+    configure: LoggingSetup,
+) -> None:
+    """Add ``copilot eval`` to ``app``."""
+
+    @app.command("eval")
+    def eval_(  # noqa: PLR0913, PLR0917  # one parameter per CLI option
+        seed: Annotated[EvalSeed, typer.Option("--seed", help="Seed to evaluate.")],
+        weeks: Annotated[
+            str | None,
+            typer.Option(
+                "--weeks", help="Weeks a-b, e.g. 1-10; every answer-key week if not given."
+            ),
+        ] = None,
+        repeats: Annotated[
+            int, typer.Option("--repeats", min=1, help="Repeats, each in its own fresh state.")
+        ] = 1,
+        allow_heldout: Annotated[
+            bool, typer.Option("--allow-heldout", help="Allow the held-out seed.")
+        ] = False,
+        yes: Annotated[
+            bool, typer.Option("--yes", help="Do not ask before an eval that calls the model.")
+        ] = False,
+        eval_root: Annotated[
+            Path | None, typer.Option("--eval-root", help="Root of the eval folders.")
+        ] = None,
+        code_only: Annotated[
+            bool,
+            typer.Option(
+                "--code-only",
+                help="Run without the agent steps: no model calls; analyst-only cases are "
+                "not assessed.",
+            ),
+        ] = False,
+        runs_dir: Annotated[
+            Path | None,
+            typer.Option(
+                "--runs-dir", help="Root of the run folders whose reported misses are counted."
+            ),
+        ] = None,
+        smoke: Annotated[
+            bool,
+            typer.Option(
+                "--smoke",
+                help="Run the smoke eval: one week, once, scored on catalogue evals 1, 4, 5 and 7.",
+            ),
+        ] = False,
+    ) -> None:
+        """Run a seed's weeks in fresh state and score the Signals against the answer key."""
+        configure(env)
+        request = EvalRequest(
+            seed=seed.value,
+            weeks=weeks,
+            repeats=repeats,
+            allow_heldout=allow_heldout,
+            assume_yes=yes,
+            code_only=code_only,
+            smoke=smoke,
+        )
+        options: dict[str, object] = {}
+        if runs_dir is not None:
+            options["runs_dir"] = runs_dir
+        code = evaluator(request=request, env=env, eval_root=eval_root, **options)
+        if code:
+            raise typer.Exit(code)
+
+
+def _add_eval_report(
+    app: typer.Typer,
+    reporter: Callable[..., int],
+    env: Mapping[str, str] | None,
+    configure: LoggingSetup,
+) -> None:
+    """Add ``copilot eval-report`` to ``app``."""
+
+    @app.command("eval-report")
+    def eval_report(
+        eval_root: Annotated[
+            Path | None, typer.Option("--eval-root", help="Root of the eval folders.")
+        ] = None,
+        output: Annotated[
+            Path | None,
+            typer.Option(
+                "--output", help="Where the report is written; evals/report.md if not given."
+            ),
+        ] = None,
+    ) -> None:
+        """Write the eval report (evals/report.md) from the stored eval results."""
+        configure(env)
+        code = reporter(eval_root=eval_root, output=output)
+        if code:
+            raise typer.Exit(code)
 
 
 def _comparison(started: StartedRun) -> str:
@@ -194,6 +310,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     overrider: Overrider = override_weekly,
     asker: Callable[..., AnsweredFollowup] = ask_weekly,
     reporter: Reporter = report_miss_weekly,
+    eval_reporter: Callable[..., int] = report_evals,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
@@ -204,6 +321,8 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
         overrider: Records an Override on a run in review; replaced by a fake in tests.
         asker: Asks a Follow-up question on a recorded run; replaced by a fake in tests.
         reporter: Records a miss the DM reports on a recorded run; replaced by a fake in tests.
+        eval_reporter: Writes the eval report and returns its exit code; replaced by a fake in
+            tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
@@ -211,6 +330,8 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     app.add_typer(build_override_app(overrider, env, configure), name="override")
     _add_ask(app, asker, env, configure)
     add_report_miss(app, reporter, env, configure)
+    _add_eval(app, evaluator, env, configure)
+    _add_eval_report(app, eval_reporter, env, configure)
 
     @app.callback()
     def main() -> None:
@@ -292,67 +413,6 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             typer.echo(f"Error: {error}", err=True)
             raise typer.Exit(EXIT_FAILED) from error
         typer.echo(f"Run {finalised.record.run_id} finalised: {finalised.final_folder}")
-
-    @app.command("eval")
-    def eval_(  # noqa: PLR0913, PLR0917  # one parameter per CLI option
-        seed: Annotated[EvalSeed, typer.Option("--seed", help="Seed to evaluate.")],
-        weeks: Annotated[
-            str | None,
-            typer.Option(
-                "--weeks", help="Weeks a-b, e.g. 1-10; every answer-key week if not given."
-            ),
-        ] = None,
-        repeats: Annotated[
-            int, typer.Option("--repeats", min=1, help="Repeats, each in its own fresh state.")
-        ] = 1,
-        allow_heldout: Annotated[
-            bool, typer.Option("--allow-heldout", help="Allow the held-out seed.")
-        ] = False,
-        yes: Annotated[
-            bool, typer.Option("--yes", help="Do not ask before an eval that calls the model.")
-        ] = False,
-        eval_root: Annotated[
-            Path | None, typer.Option("--eval-root", help="Root of the eval folders.")
-        ] = None,
-        code_only: Annotated[
-            bool,
-            typer.Option(
-                "--code-only",
-                help="Run without the agent steps: no model calls; analyst-only cases are "
-                "not assessed.",
-            ),
-        ] = False,
-        runs_dir: Annotated[
-            Path | None,
-            typer.Option(
-                "--runs-dir", help="Root of the run folders whose reported misses are counted."
-            ),
-        ] = None,
-        smoke: Annotated[
-            bool,
-            typer.Option(
-                "--smoke",
-                help="Run the smoke eval: one week, once, scored on catalogue evals 1, 4, 5 and 7.",
-            ),
-        ] = False,
-    ) -> None:
-        """Run a seed's weeks in fresh state and score the Signals against the answer key."""
-        configure(env)
-        request = EvalRequest(
-            seed=seed.value,
-            weeks=weeks,
-            repeats=repeats,
-            allow_heldout=allow_heldout,
-            assume_yes=yes,
-            code_only=code_only,
-            smoke=smoke,
-        )
-        options: dict[str, object] = {}
-        if runs_dir is not None:
-            options["runs_dir"] = runs_dir
-        code = evaluator(request=request, env=env, eval_root=eval_root, **options)
-        if code:
-            raise typer.Exit(code)
 
     return app
 

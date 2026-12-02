@@ -24,10 +24,14 @@ from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
-from delivery_copilot.bootstrap.eval_run import EvalFollowupAsker, EvalWeekRunner
+from delivery_copilot.bootstrap.eval_run import (
+    DEFAULT_EVAL_ROOT,
+    EvalFollowupAsker,
+    EvalWeekRunner,
+)
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.cli import main as cli_main
-from delivery_copilot.cli.main import WeekOperation, create_app
+from delivery_copilot.cli.main import WeekOperation, create_app, report_evals
 from delivery_copilot.domain.errors import (
     InvalidRequestError,
     ProgramConfigError,
@@ -44,6 +48,7 @@ from delivery_copilot.domain.history import PreviousWeek, RunHistory
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.ports.source import SourcePort
 from evals.command import EvalRequest
+from evals.report_command import DEFAULT_REPORT_PATH, ReportRequest
 from mcp_delivery_data.server import create_server
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -823,3 +828,78 @@ def test_eval_without_the_dms_state_counts_zero_and_creates_nothing(
     assert "Errors caught by people, missed by checks (SM-C3): 0\n" in out
     assert result["human_caught"] == {"total": 0, "by_type": []}
     assert not runs.exists()
+
+
+# --- copilot eval-report ---
+
+
+def _invoke_report(reporter: Callable[..., int], *args: str) -> tuple[int, str, str]:
+    app = create_app(
+        runner=_RunnerSpy(),
+        finaliser=_FinaliserSpy(),
+        env={},
+        configure=_LoggingSpy(),
+        eval_reporter=reporter,
+    )
+    result = CliRunner().invoke(app, ["eval-report", *args])
+    return result.exit_code, _plain(result.stdout), _plain(result.stderr)
+
+
+def test_eval_report_passes_its_options_to_the_reporter(tmp_path: Path) -> None:
+    spy = _EvaluatorSpy()
+
+    code, _, _ = _invoke_report(
+        spy, "--eval-root", str(tmp_path / "e"), "--output", str(tmp_path / "r.md")
+    )
+
+    assert code == 0
+    assert spy.calls == [{"eval_root": tmp_path / "e", "output": tmp_path / "r.md"}]
+
+
+def test_eval_report_defaults_leave_both_paths_to_the_reporter() -> None:
+    spy = _EvaluatorSpy()
+
+    _invoke_report(spy)
+
+    assert spy.calls == [{"eval_root": None, "output": None}]
+
+
+def test_eval_report_defaults_to_eval_runs_and_evals_report_md(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[ReportRequest] = []
+
+    def fake(request: ReportRequest, collaborators: object) -> int:
+        del collaborators
+        seen.append(request)
+        return 0
+
+    monkeypatch.setattr("delivery_copilot.cli.main.run_report_command", fake)
+
+    assert report_evals(eval_root=None, output=None) == 0
+    assert seen == [ReportRequest(eval_root=DEFAULT_EVAL_ROOT, output=DEFAULT_REPORT_PATH)]
+    assert DEFAULT_EVAL_ROOT.name == "eval_runs"
+    assert DEFAULT_REPORT_PATH.parts[-2:] == ("evals", "report.md")
+
+
+def test_eval_report_exits_with_the_reporters_code() -> None:
+    assert _invoke_report(_EvaluatorSpy(code=1))[0] == 1
+
+
+def test_default_eval_report_writes_the_report_from_a_code_only_eval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _code_only_eval(tmp_path, monkeypatch, tmp_path / "runs")
+    app = create_app(env={}, configure=_LoggingSpy())
+    output = tmp_path / "report.md"
+
+    result = CliRunner().invoke(
+        app, ["eval-report", "--eval-root", str(tmp_path / "evals"), "--output", str(output)]
+    )
+
+    assert result.exit_code == 0, _plain(result.stdout) + _plain(result.stderr)
+    assert f"Eval report: {output}" in _plain(result.stdout)
+    report = output.read_text(encoding="utf-8")
+    assert "## Headline metrics (dev | held-out)" in report
+    assert "The quoted dev eval is code-only" in report
+    assert str(tmp_path) not in report
