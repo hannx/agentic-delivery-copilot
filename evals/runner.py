@@ -25,6 +25,7 @@ from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.runs import RunRecord
 from evals.errors import EvalScopeExistsError, EvalUsageError, HeldoutRefusedError
+from evals.outputs import RunOutputs
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,9 @@ class EvalRun(ContractModel):
     """Agent cost from traces; 0 without agent calls; None when calls reported no cost."""
     agent_calls: int
     signals: tuple[Signal, ...]
+    outputs: RunOutputs | None = None
+    """What the run produced beyond its Signals, for the trap and detail cases; None in
+    results written before Story 4.2."""
 
 
 class PlannedRun(ContractModel):
@@ -186,7 +190,18 @@ class _Spend:
         return self.reached or self.spent_usd + self.largest_usd > self.cap_usd
 
 
-def _run_one(runner: WeekRunner, *, program_id: str, plan: PlannedRun, scope: Path) -> EvalRun:
+Capture = Callable[[StartedRun], RunOutputs]
+"""Records what a started run produced, for the trap and detail cases (Story 4.2)."""
+
+
+def _run_one(
+    runner: WeekRunner,
+    *,
+    program_id: str,
+    plan: PlannedRun,
+    scope: Path,
+    capture: Capture | None = None,
+) -> EvalRun:
     started = runner.run_week(program_id=program_id, week=plan.week, runs_dir=scope)
     runner.finalise(run_id=started.record.run_id, program_id=program_id, runs_dir=scope)
     cost, calls = _cost(started.record)
@@ -197,6 +212,7 @@ def _run_one(runner: WeekRunner, *, program_id: str, plan: PlannedRun, scope: Pa
         cost_usd=cost,
         agent_calls=calls,
         signals=started.signals,
+        outputs=None if capture is None else capture(started),
     )
 
 
@@ -209,8 +225,11 @@ def execute_eval(  # noqa: PLR0913  # every part of the eval plan is a keyword
     repeats: int,
     eval_dir: Path,
     cap_usd: Decimal,
+    capture: Capture | None = None,
 ) -> EvalExecution:
     """Run and finalise every week of every repeat, each repeat in its own fresh scope.
+
+    ``capture``, when given, records each run's structured output right after it ran.
 
     Raises:
         EvalScopeExistsError: If a scope folder already exists; nothing is run.
@@ -230,7 +249,7 @@ def execute_eval(  # noqa: PLR0913  # every part of the eval plan is a keyword
             break
         scope = scopes[planned.repeat - 1]
         scope.mkdir(parents=True, exist_ok=True)
-        run = _run_one(runner, program_id=program_id, plan=planned, scope=scope)
+        run = _run_one(runner, program_id=program_id, plan=planned, scope=scope, capture=capture)
         runs.append(run)
         spend.add(run.cost_usd)
         logger.info("Eval run %s of repeat %d made", run.run_id, planned.repeat)

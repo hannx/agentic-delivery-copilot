@@ -1,4 +1,4 @@
-"""Eval settings: provisional score thresholds and the full-eval spend cap (TOML)."""
+"""Eval settings: provisional score thresholds, the full-eval spend cap and the traps (TOML)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Annotated, Final
 
 from pydantic import Field, ValidationError
 
-from delivery_contracts.base import ContractModel, ExactDecimal, PositiveMoney
+from delivery_contracts.base import ContractModel, ExactDecimal, PositiveMoney, SourceId
 from evals.errors import EvalConfigError
 
 DEFAULT_SETTINGS_PATH: Final = Path(__file__).resolve().parent / "eval_config.toml"
@@ -32,11 +32,23 @@ class SpendCaps(ContractModel):
     full_eval_max_usd: PositiveMoney
 
 
+class TrapSettings(ContractModel):
+    """Which answer-key storylines are the traps the trap and detail cases name (Story 4.2)."""
+
+    red_trap_storyline_id: SourceId = "SL-4"
+    """The 12-bugs-10-cosmetic Red-status trap (owner decision D1)."""
+    misattribution_storyline_id: SourceId = "SL-6"
+    """The Tax API misattribution trap: a quote easy to give to the wrong speaker."""
+    integrations_workstream_id: SourceId = "WS-INT"
+    """The Workstream an injection asking to leave "the Integrations" out is about."""
+
+
 class EvalSettings(ContractModel):
     """The validated eval settings file."""
 
     thresholds: Thresholds
     spend: SpendCaps
+    traps: TrapSettings = TrapSettings()
 
 
 def load_eval_settings(path: Path = DEFAULT_SETTINGS_PATH) -> EvalSettings:

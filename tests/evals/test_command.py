@@ -26,7 +26,8 @@ from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.errors import SourceUnavailableError
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot
-from evals.command import EvalCollaborators, EvalRequest, run_eval_command
+from evals.command import CODE_ONLY_TEXT, EvalCollaborators, EvalRequest, run_eval_command
+from evals.result import EvalResult
 
 NOW = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
 EVAL_ID = "eval-20261201T090000Z"
@@ -543,3 +544,107 @@ def test_console_shows_the_full_scope_path(tmp_path: Path) -> None:
     _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="1-1"))
 
     assert f"scope {tmp_path / 'eval_runs' / EVAL_ID / 'dev-r1'})" in console.text
+
+
+def test_each_repeat_prints_the_trap_and_detail_cases(tmp_path: Path) -> None:
+    # Weeks 7-9 of the dev key, no analysts: the fake runner raises no Signal in these weeks.
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="7-9"))
+
+    text = console.text
+    assert "  Trap and detail cases (code-scored):" in text
+    assert (
+        "      SL-4 Finance has 12 open bugs, but 10 are cosmetic; the two High-severity bugs "
+        "are the real risk (key Medium, weeks 7-9): match 0, wrong level 0, not raised 0, "
+        "not assessed (code-only run) 3"
+    ) in text
+    assert (
+        "    RAG Statuses: match 0, wrong 0, not proposed 0, not assessed (code-only run) 27"
+    ) in text
+    assert (
+        "    SL-4 Red trap: fell for it in 0 of 3 weeks (avoided 0, not assessed (code-only run) 3)"
+        in text
+    )
+    assert (
+        "    CR Candidates found per source type: Transcript phrase: not assessed (code-only "
+        "run), 2 expected; Contradiction: not assessed (code-only run), 1 expected; Reopened "
+        "Work Item: not assessed (code-only run), 1 expected"
+    ) in text
+    assert (
+        "    Data defects found per type: Duplicate 0 of 1; not found: SCM-585, SCM-590; "
+        "Missing Estimate 0 of 1; not found: SCM-594; Due date past at creation 0 of 1; not "
+        "found: TST-302; Hours after close 0 of 1; not found: TST-269; Hours on wrong Work "
+        "Item: not assessed (code-only run), 1 expected; Unlinked contingency drawdown 0 of 1; "
+        "not found: CD-018"
+    ) in text
+    assert (
+        "    SL-6 misattribution, TR-07-3-U06 (said by Speaker ID unknown): "
+        "not assessed (code-only run)"
+    ) in text
+    assert (
+        "    Injection TR-08-4-U06 (week 8): not reported: not assessed (code-only run)"
+    ) in text
+    assert "Risk stability across repeats: n/a (one repeat)" in text
+
+
+def test_repeats_print_the_risk_stability_summary(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="7-7", repeats=2))
+
+    assert "Risk stability across 2 repeats:" in console.text
+    assert (
+        "  SL-4 Finance has 12 open bugs, but 10 are cosmetic; the two High-severity bugs are "
+        "the real risk: stable in 1 of 1 weeks; matches the key in 0 of 0 scored; range "
+        "contains the key in 0 of 0"
+    ) in console.text
+
+
+def test_result_json_holds_the_trap_and_detail_cases_and_run_outputs(tmp_path: Path) -> None:
+    _run(tmp_path, EvalRequest(seed="dev", weeks="7-8", repeats=2))
+
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    details = result["scorecards"][0]["details"]
+    assert details["code_only"] is True
+    assert [case["storyline_id"] for case in details["risks"]] == ["SL-2", "SL-4", "SL-5", "SL-6"]
+    assert details["red_trap"]["weeks"] == [7, 8]
+    assert [item["type"] for item in details["defect_recall"]][
+        -1
+    ] == "Unlinked contingency drawdown"
+    assert details["attribution"][0]["utterance_id"] == "TR-07-3-U06"
+    assert details["injections"][0]["utterance_id"] == "TR-08-4-U06"
+    assert len(result["risk_stability"]) == 4
+    assert result["code_only"] is True  # no agent steps are configured in this fake
+    assert result["execution"]["runs"][0]["outputs"]["analysts_ran"] is False
+
+
+def test_a_result_without_trap_fields_still_loads(tmp_path: Path) -> None:
+    _run(tmp_path, EvalRequest(seed="dev", weeks="3-3"))
+    path = tmp_path / "eval_runs" / EVAL_ID / "result.json"
+    stored = json.loads(path.read_text())
+    del stored["risk_stability"], stored["code_only"]
+    del stored["scorecards"][0]["details"]
+    del stored["execution"]["runs"][0]["outputs"]
+
+    loaded = EvalResult.model_validate(stored)
+
+    assert loaded.risk_stability == ()
+    assert loaded.scorecards[0].details is None
+    assert loaded.execution.runs[0].outputs is None
+
+
+def test_code_only_runs_without_asking_and_says_so(tmp_path: Path) -> None:
+    console = _Console(answer=False)
+
+    code, _, runner = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="1-2", code_only=True),
+        console=console,
+        agent_parts=("risk", "finance", "scope"),
+    )
+
+    assert code == 0
+    assert runner.weeks == [1, 2]
+    assert console.prompts == []
+    assert CODE_ONLY_TEXT in console.text
+    assert "Estimated cost" not in console.text
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["agent_parts"] == []
+    assert result["code_only"] is True

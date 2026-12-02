@@ -12,7 +12,7 @@ import logging
 import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
@@ -72,6 +72,10 @@ class EvalWeekRunner:
             agent_steps=self.agent_steps,
             llm_factory=self.llm_factory,
         )
+
+    def code_only(self) -> EvalWeekRunner:
+        """This runner without agent steps (``copilot eval --code-only``): no model call."""
+        return replace(self, agent_steps=())
 
     def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:
         """Finalise run ``run_id`` as recorded: no Overrides, no pack checks."""

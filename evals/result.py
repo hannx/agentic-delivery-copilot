@@ -14,8 +14,10 @@ from pydantic import ValidationError
 
 from delivery_contracts.base import ContractModel
 from evals.answer_key_store import AnswerKeyAddition
+from evals.risk_scoring import RiskStability
 from evals.runner import EvalExecution, EvalRun
 from evals.scoring import Scorecard
+from evals.trap_scoring import TrapScorecard
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,8 @@ class RepeatScore(ContractModel):
     scope: str
     """Scope folder name, relative to the eval folder."""
     scorecard: Scorecard
+    details: TrapScorecard | None = None
+    """The trap and detail cases (Story 4.2); None in results written before them."""
 
 
 class EvalResult(ContractModel):
@@ -51,6 +55,10 @@ class EvalResult(ContractModel):
     """The agent parts of the Weekly Run when the eval ran; empty means code only."""
     execution: EvalExecution
     scorecards: tuple[RepeatScore, ...]
+    risk_stability: tuple[RiskStability, ...] = ()
+    """Each Risk case across the repeats: stable weeks, matches and ranges (Story 4.2)."""
+    code_only: bool = False
+    """Whether no agent steps ran: left out by ``--code-only`` or none configured."""
 
 
 def write_result(result: EvalResult, eval_dir: Path) -> Path:

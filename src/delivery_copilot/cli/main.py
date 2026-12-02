@@ -8,7 +8,8 @@ itself. Known failures end with one message on stderr and exit code 1.
 ``--disable-source <operation>`` (repeatable) turns a week operation off for this run, so
 its data becomes a data gap; any other value is a usage error (exit code 2).
 ``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
-state scopes and scores them against the answer key. This module is the one declared place
+state scopes and scores them against the answer key; ``--code-only`` leaves the agent steps
+out, so no model is called. This module is the one declared place
 where product code imports ``evals`` (``evals.command``): it wires the composition root's
 week runner into the eval, so ``evals`` never imports adapters.
 """
@@ -78,8 +79,11 @@ def _confirm(prompt: str) -> bool:
 def evaluate(*, request: EvalRequest, env: Mapping[str, str] | None, eval_root: Path | None) -> int:
     """Run ``copilot eval`` with the composition root's week runner; return the exit code."""
     clock = system_clock()
+    week_runner = EvalWeekRunner(env=env, clock=clock)
+    if request.code_only:
+        week_runner = week_runner.code_only()
     collaborators = EvalCollaborators(
-        week_runner=EvalWeekRunner(env=env, clock=clock),
+        week_runner=week_runner,
         agent_parts=weekly_agent_parts,
         head_is_tagged=head_is_tagged,
         now=clock.now,
@@ -221,6 +225,14 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
         eval_root: Annotated[
             Path | None, typer.Option("--eval-root", help="Root of the eval folders.")
         ] = None,
+        code_only: Annotated[
+            bool,
+            typer.Option(
+                "--code-only",
+                help="Run without the agent steps: no model calls; analyst-only cases are "
+                "not assessed.",
+            ),
+        ] = False,
     ) -> None:
         """Run a seed's weeks in fresh state and score the Signals against the answer key."""
         configure(env)
@@ -230,6 +242,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             repeats=repeats,
             allow_heldout=allow_heldout,
             assume_yes=yes,
+            code_only=code_only,
         )
         code = evaluator(request=request, env=env, eval_root=eval_root)
         if code:

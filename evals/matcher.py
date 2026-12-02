@@ -4,8 +4,10 @@ It is the domain link function plus one condition: the produced Signal's week is
 than the run's week. Only category, anchors and week are compared (FR-69): the level is not,
 and neither is the answer-key detection week, so early detection counts.
 
-A seeded data defect is compared the same way: it is viewed as a category 7 (data quality)
-finding anchored to its Work Items or contingency drawdowns.
+Any other answer-key finding (an expected Risk, CR Candidate or injection) is compared as a
+Signal Category and anchors (``matches_finding``). A seeded data defect is compared the same
+way: it is viewed as a category 7 (data quality) finding anchored to its Work Items or
+contingency drawdowns.
 """
 
 from __future__ import annotations
@@ -28,8 +30,8 @@ _WEEK: TypeAdapter[int] = TypeAdapter(Week)
 
 
 @dataclass(frozen=True)
-class _DefectFinding:
-    """A data defect seen as a finding the link function can compare."""
+class _Finding:
+    """A finding given as a Signal Category and anchors, which the link function can compare."""
 
     category: SignalCategory
     anchors: SignalAnchors
@@ -65,8 +67,29 @@ def matches_data_defect(produced: Signal, defect: ExpectedDataDefect, *, run_wee
         ValueError: If ``run_week`` is not a Program week.
     """
     _check_run_week(run_week)
-    finding = _DefectFinding(
+    finding = _Finding(
         category=SignalCategory.DATA_QUALITY,
         anchors=SignalAnchors(work_item_ids=defect.work_item_ids, drawdown_ids=defect.drawdown_ids),
     )
     return produced.week <= run_week and signals_link(produced, finding)
+
+
+def matches_finding(
+    produced: Signal, category: SignalCategory, anchors: SignalAnchors, *, run_week: int
+) -> bool:
+    """Whether a produced Signal finds the finding ``category`` + ``anchors`` in ``run_week``.
+
+    Raises:
+        ValueError: If ``run_week`` is not a Program week.
+    """
+    _check_run_week(run_week)
+    finding = _Finding(category=category, anchors=anchors)
+    return produced.week <= run_week and signals_link(produced, finding)
+
+
+def findings_link(category: SignalCategory, anchors: SignalAnchors, other: ExpectedSignal) -> bool:
+    """Whether the finding ``category`` + ``anchors`` is the same finding as ``other``.
+
+    Used to tell that an answer-key Risk and an answer-key Signal are one case.
+    """
+    return signals_link(_Finding(category=category, anchors=anchors), other)

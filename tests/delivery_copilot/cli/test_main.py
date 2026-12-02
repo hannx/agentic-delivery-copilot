@@ -630,3 +630,49 @@ def test_eval_on_the_repository_config_shows_an_estimate_and_asks_before_any_run
     assert "Estimated cost:" in out
     assert "Run the eval (1 week runs)?" in out
     assert runs == []
+
+
+def test_eval_code_only_is_passed_to_the_evaluator() -> None:
+    spy = _EvaluatorSpy()
+
+    _invoke_eval(spy, "--seed", "dev", "--code-only")
+
+    assert spy.calls[0]["request"] == EvalRequest(seed="dev", code_only=True)
+
+
+def test_default_evaluator_code_only_runs_without_asking_or_agent_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runners: list[EvalWeekRunner] = []
+
+    def in_process_source(config: SourceConfig) -> SourcePort:
+        server = create_server()
+        return McpSource(lambda: Client(server), timeout_seconds=config.timeout_seconds)
+
+    def in_process_runner(**kwargs: Any) -> EvalWeekRunner:
+        made = EvalWeekRunner(
+            **kwargs,
+            source_factory=in_process_source,
+            tracer_factory=lambda run_id: build_tracer(run_id, env={}),
+        )
+        runners.append(made)
+        return made
+
+    monkeypatch.setattr(cli_main, "EvalWeekRunner", in_process_runner)
+    app = create_app(env={}, configure=_LoggingSpy())
+
+    result = CliRunner().invoke(
+        app,
+        ["eval", "--seed", "dev", "--weeks", "1-1", "--code-only", "--eval-root", str(tmp_path)],
+    )
+
+    out = _plain(result.stdout)
+    assert result.exit_code == 0, out + _plain(result.stderr)
+    assert "Code-only eval (--code-only)" in out
+    assert "Run the eval" not in out
+    assert "Trap and detail cases (code-scored):" in out
+    assert "Spend: $0.00" in out
+    assert runners[0].agent_steps is None  # the CLI makes the code-only copy itself
+    [result_file] = tmp_path.glob("*/result.json")
+    [run] = json.loads(result_file.read_text())["execution"]["runs"]
+    assert (run["agent_calls"], run["outputs"]["analysts_ran"]) == (0, False)

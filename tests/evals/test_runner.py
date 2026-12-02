@@ -17,6 +17,7 @@ from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot
 from evals.errors import EvalScopeExistsError, EvalUsageError, HeldoutRefusedError
+from evals.outputs import RunOutputs
 from evals.runner import (
     EvalExecution,
     EvalRun,
@@ -361,3 +362,45 @@ def test_the_eval_scores_the_runs_merged_signals_not_only_codes(tmp_path: Path) 
     execution = _execute(_MergingRunner(), tmp_path / "eval", weeks=range(1, 2))
     [run] = execution.runs
     assert [s.signal_id for s in run.signals] == ["SIG-001-001", "SIG-001-002"]
+
+
+def test_each_run_is_captured_right_after_it_ran(tmp_path: Path) -> None:
+    seen: list[int] = []
+
+    def capture(started: StartedRun) -> RunOutputs:
+        seen.append(started.snapshot.week)
+        return RunOutputs(analysts_ran=False, reported_injections=(f"TR-0{started.snapshot.week}",))
+
+    execution = execute_eval(
+        runner=_FakeWeekRunner(),
+        program_id="PRG-ERP",
+        seed="dev",
+        weeks=range(1, 3),
+        repeats=1,
+        eval_dir=tmp_path,
+        cap_usd=Decimal(10),
+        capture=capture,
+    )
+
+    assert seen == [1, 2]
+    assert [run.outputs for run in execution.runs] == [
+        RunOutputs(reported_injections=("TR-01",)),
+        RunOutputs(reported_injections=("TR-02",)),
+    ]
+
+
+def test_without_capture_a_run_has_no_outputs(tmp_path: Path) -> None:
+    execution = _execute(_FakeWeekRunner(), tmp_path, weeks=range(1, 2))
+    assert execution.runs[0].outputs is None
+
+
+def test_a_run_stored_before_outputs_existed_still_loads() -> None:
+    stored = {
+        "repeat": 1,
+        "week": 3,
+        "run_id": "03-20261201T090000Z",
+        "cost_usd": "0",
+        "agent_calls": 0,
+        "signals": [],
+    }
+    assert EvalRun.model_validate(stored).outputs is None

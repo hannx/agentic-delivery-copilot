@@ -185,3 +185,13 @@ def test_head_is_tagged_reads_the_tags_of_head(tmp_path: Path) -> None:
 
 def test_head_is_not_tagged_outside_a_repository(tmp_path: Path) -> None:
     assert head_is_tagged(tmp_path / "missing") is False
+
+
+def test_a_code_only_runner_keeps_its_options_but_runs_no_agent_step(tmp_path: Path) -> None:
+    runner = EvalWeekRunner(config_dir=tmp_path, env={}, llm_mode="replay")
+
+    code_only = runner.code_only()
+
+    assert code_only.agent_steps == ()
+    assert (code_only.config_dir, code_only.env, code_only.llm_mode) == (tmp_path, {}, "replay")
+    assert runner.agent_steps is None

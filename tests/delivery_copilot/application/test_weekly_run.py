@@ -872,3 +872,43 @@ def test_a_week_without_injections_writes_no_error_log_entry(config: ProgramConf
     harness = _Harness(config)
     harness.start()
     assert harness.state.errors == []
+
+
+def test_a_started_run_carries_its_agents_merged_signals_and_error_log(
+    config: ProgramConfig,
+) -> None:
+    capped = config.model_copy(update={"run_budget": RunBudget(max_budget_usd=Decimal("2.00"))})
+    harness = _Harness(capped, source=_InjectedSource())
+
+    async def run() -> StartedRun:
+        return await start_weekly_run(
+            config=capped,
+            week=3,
+            request=None,
+            source=harness.source,
+            run_store=harness.store,
+            state=harness.state,
+            clock=_FixedClock(),
+            tracer_factory=harness.tracer,
+            renderer=harness.renderer,
+            agent_steps=AGENT_STEPS,
+            llm_factory=_fake_llm_factory([]),
+        )
+
+    started = anyio.run(run)
+
+    assert started.agents is not None
+    assert [part.part for part in started.agents.parts] == ["risk", "finance", "scope"]
+    assert started.run_signals is not None
+    assert started.run_signals.signals == started.signals
+    assert [entry.error_type for entry in started.error_log] == [ErrorType.INJECTION_SUSPECTED]
+
+
+def test_a_code_only_started_run_has_no_agents_and_keeps_its_merged_signals(
+    config: ProgramConfig,
+) -> None:
+    started = _Harness(config).start()
+    assert started.agents is None
+    assert started.run_signals is not None
+    assert started.run_signals.signals == started.signals
+    assert started.error_log == ()
