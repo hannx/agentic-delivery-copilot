@@ -100,7 +100,7 @@ development_status:
   epic-7: backlog
   7-1-demo-mode-replays-uj-1-offline: backlog
   7-2-frozen-prompts-and-the-held-out-result: backlog
-  7-3-operating-model-note: in-progress
+  7-3-operating-model-note: review
   7-4-architecture-section-and-five-adrs: backlog
   7-5-traces-a-reviewer-can-open: backlog
   7-6-build-log-write-ups-of-caught-failures: backlog
