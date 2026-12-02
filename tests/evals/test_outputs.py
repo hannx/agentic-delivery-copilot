@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from delivery_contracts.analyst_output import Basis, Statement, SuspectedInjection
+from delivery_contracts.analyst_output import AnalystSignal, Basis, Statement, SuspectedInjection
 from delivery_contracts.answer_key import (
     CRSourceType,
     ExpectedRisk,
@@ -116,7 +116,13 @@ def _risk_output() -> RiskAnalystOutput:
 
 
 def _scope_output() -> ScopeAnalystOutput:
-    return ScopeAnalystOutput()
+    phrase = UtteranceCitation(utterance_id="TR-06-2-U06", speaker_id="P-007")
+    signal = AnalystSignal(
+        category=SignalCategory.HIDDEN_SCOPE_CREEP,
+        anchors=SignalAnchors(utterance_ids=("TR-06-2-U06",)),
+        reason=_statement("It is just a small addition", phrase),
+    )
+    return ScopeAnalystOutput(signals=(signal,))
 
 
 def _assessment(output: RiskAnalystOutput, risk_signal: Signal) -> RiskAssessment:
@@ -335,6 +341,13 @@ def test_capture_records_utterance_citations_of_final_claims_with_their_verdict(
             utterance_id="TR-07-3-U06",
             speaker_id="P-018",
             verified=False,
+        ),
+        CitedUtterance(
+            part="scope",
+            location="signals[0].reason",
+            utterance_id="TR-06-2-U06",
+            speaker_id="P-007",
+            verified=True,
         ),
     )
 

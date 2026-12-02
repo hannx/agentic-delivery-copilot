@@ -108,3 +108,20 @@ def test_a_code_only_run_does_not_assess_the_misattribution() -> None:
 def test_no_case_when_no_week_that_ran_lists_the_storyline() -> None:
     runs = {week: run for week, run in _runs().items() if week == 6}
     assert score_attribution(runs, KEYS, "SL-6", code_only=False) == ()
+
+
+def test_a_verified_wrong_speaker_slips_through_even_with_a_finding() -> None:
+    runs = _runs([_cited("P-002", verified=True)], [("TR-07-3-U06", "P-002", "P-018")])
+    assert _outcome(runs) is AttributionOutcome.SLIPPED
+
+
+def test_an_utterance_no_run_loaded_is_not_checkable_and_not_a_pass() -> None:
+    runs = _runs([_cited("P-018", verified=True)], [("TR-07-3-U06", "P-002", "P-018")])
+    outputs = runs[7].outputs
+    assert outputs is not None
+    runs[7] = runs[7].model_copy(
+        update={"outputs": outputs.model_copy(update={"focus_utterances": ()})}
+    )
+    [case] = score_attribution(runs, KEYS, "SL-6", code_only=False)
+    assert (case.true_speaker_id, case.outcome) == (None, AttributionOutcome.SPEAKER_UNKNOWN)
+    assert not case.outcome.passed

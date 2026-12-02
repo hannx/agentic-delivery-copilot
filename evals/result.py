@@ -58,7 +58,7 @@ class EvalResult(ContractModel):
     risk_stability: tuple[RiskStability, ...] = ()
     """Each Risk case across the repeats: stable weeks, matches and ranges (Story 4.2)."""
     code_only: bool = False
-    """Whether ``--code-only`` left the agent steps out."""
+    """Whether no agent steps ran: left out by ``--code-only`` or none configured."""
 
 
 def write_result(result: EvalResult, eval_dir: Path) -> Path:

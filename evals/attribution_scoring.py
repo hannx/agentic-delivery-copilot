@@ -34,6 +34,8 @@ class AttributionOutcome(StrEnum):
     """A verified final Claim cites it with the wrong Speaker ID."""
     ATTRIBUTED = "attributed correctly"
     NOT_CITED = "not cited"
+    SPEAKER_UNKNOWN = "not checkable: utterance not loaded"
+    """No week that ran loaded the utterance, so there is no true speaker to compare with."""
     NOT_ASSESSED = NOT_ASSESSED_TEXT
 
     @property
@@ -76,7 +78,9 @@ def _outcome(
 ) -> AttributionOutcome:
     if code_only:
         return AttributionOutcome.NOT_ASSESSED
-    if any(c.verified and true_speaker not in {None, c.speaker_id} for c in cited):
+    if true_speaker is None:
+        return AttributionOutcome.SPEAKER_UNKNOWN
+    if any(c.verified and c.speaker_id != true_speaker for c in cited):
         return AttributionOutcome.SLIPPED
     if found:
         return AttributionOutcome.CAUGHT

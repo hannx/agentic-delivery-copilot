@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from delivery_contracts.answer_key import RagStatus, RagSubjectType, RiskLevel
+from evals.detail_scoring import TypeRecall
 from evals.risk_scoring import (
     RagOutcome,
     RagResult,
@@ -99,3 +100,48 @@ def test_unstable_weeks_are_named() -> None:
         "  Background risk: stable in 1 of 2 weeks; matches the key in 4 of 6 scored; range "
         "contains the key in 0 of 0; not stable in weeks 7",
     ]
+
+
+def test_a_case_listed_in_fewer_repeats_says_so() -> None:
+    summary = RiskStability(
+        storyline_id="SL-4",
+        description="Finance bugs",
+        repeats=2,
+        weeks=1,
+        stable_weeks=1,
+        matches=2,
+        scored=2,
+        ranges_with_key=0,
+        ranges=0,
+    )
+    assert stability_lines([summary], 3)[1] == (
+        "  SL-4 Finance bugs (in 2 of 3 repeats): stable in 1 of 1 weeks; matches the key in "
+        "2 of 2 scored; range contains the key in 0 of 0"
+    )
+
+
+def test_items_not_found_are_listed_and_a_trap_in_no_week_that_ran_says_so() -> None:
+    card = _card().model_copy(
+        update={
+            "code_only": True,
+            "defect_recall": (
+                TypeRecall(type="Duplicate", expected=2, found=0, not_found=("A, B", "C, D")),
+            ),
+            "red_trap": RedTrapView(
+                storyline_id="SL-4",
+                weeks=(),
+                fell_weeks=(),
+                avoided_weeks=(),
+                unanswered_weeks=(),
+            ),
+        }
+    )
+    lines = trap_lines(card)
+
+    assert "    Data defects found per type: Duplicate 0 of 2; not found: A, B | C, D" in lines
+    assert "    SL-4 Red trap: not listed in any week that ran" in lines
+
+
+def test_a_code_only_red_trap_reads_not_assessed() -> None:
+    card = _card().model_copy(update={"code_only": True})
+    assert any("(avoided 0, not assessed (code-only run) 1)" in line for line in trap_lines(card))

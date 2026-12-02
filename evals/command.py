@@ -340,7 +340,7 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         risk_stability=risk_stability(
             [score.details.risks for score in scores if score.details is not None]
         ),
-        code_only=request.code_only,
+        code_only=not parts,
     )
     _report(result, eval_dir, echo)
     echo(f"Result: {write_result(result, eval_dir)}")

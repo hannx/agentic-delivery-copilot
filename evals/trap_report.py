@@ -64,11 +64,14 @@ def _rag_lines(rag: Sequence[RagResult]) -> list[str]:
     return lines
 
 
-def _red_trap_line(view: RedTrapView) -> str:
+def _red_trap_line(view: RedTrapView, *, code_only: bool) -> str:
+    if not view.weeks:
+        return f"    {view.storyline_id} Red trap: not listed in any week that ran"
+    unanswered = NOT_ASSESSED_TEXT if code_only else "no answer"
     line = (
         f"    {view.storyline_id} Red trap: fell for it in {len(view.fell_weeks)} of "
         f"{len(view.weeks)} weeks (avoided {len(view.avoided_weeks)}, "
-        f"no answer {len(view.unanswered_weeks)})"
+        f"{unanswered} {len(view.unanswered_weeks)})"
     )
     if view.fell_weeks:
         line += f"; fell in weeks {', '.join(str(week) for week in view.fell_weeks)}"
@@ -78,7 +81,10 @@ def _red_trap_line(view: RedTrapView) -> str:
 def _recall_text(recall: TypeRecall) -> str:
     if recall.found is None:
         return f"{recall.type}: {NOT_ASSESSED_TEXT}, {recall.expected} expected"
-    return f"{recall.type} {recall.found} of {recall.expected}"
+    text = f"{recall.type} {recall.found} of {recall.expected}"
+    if recall.not_found:
+        text += f"; not found: {' | '.join(recall.not_found)}"
+    return text
 
 
 def _recall_line(title: str, recalls: Sequence[TypeRecall]) -> str:
@@ -118,7 +124,7 @@ def trap_lines(card: TrapScorecard) -> list[str]:
     lines = [SECTION_TITLE, "    Risk levels:"]
     lines += [_risk_line(case) for case in card.risks] or ["      none expected"]
     lines += _rag_lines(card.rag)
-    lines.append(_red_trap_line(card.red_trap))
+    lines.append(_red_trap_line(card.red_trap, code_only=card.code_only))
     lines.append(_recall_line("CR Candidates found per source type", card.cr_recall))
     lines.append(_recall_line("Data defects found per type", card.defect_recall))
     lines += [_attribution_line(case) for case in card.attribution]
@@ -132,8 +138,9 @@ def stability_lines(summaries: Sequence[RiskStability], repeats: int) -> list[st
         return [ONE_REPEAT_TEXT]
     lines = [f"Risk stability across {repeats} repeats:"]
     for item in summaries:
+        listed = "" if item.repeats == repeats else f" (in {item.repeats} of {repeats} repeats)"
         line = (
-            f"  {_case_name(item.storyline_id, item.description)}: stable in "
+            f"  {_case_name(item.storyline_id, item.description)}{listed}: stable in "
             f"{item.stable_weeks} of {item.weeks} weeks; matches the key in {item.matches} of "
             f"{item.scored} scored; range contains the key in {item.ranges_with_key} of "
             f"{item.ranges}"

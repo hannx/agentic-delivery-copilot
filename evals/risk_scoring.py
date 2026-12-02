@@ -62,7 +62,8 @@ class RiskWeek(ContractModel):
     range_highest: RiskLevel | None = None
     outcome: RiskOutcome
     range_contains_key: bool | None = None
-    """Whether the linked analyst range holds the key level; None without a range."""
+    """Whether the linked analyst "DM to decide" range (two or more levels) holds the key
+    level; None without such a range."""
 
 
 class RiskCase(ContractModel):
@@ -116,10 +117,11 @@ class RiskStability(ContractModel):
     storyline_id: str | None
     description: str
     repeats: int
+    """Repeats that list the case; fewer than the eval's when a repeat was cut short."""
     weeks: int
-    """Weeks listed in every repeat."""
+    """Weeks listed in every repeat that lists the case."""
     stable_weeks: int | None
-    """Weeks whose produced level is the same in every repeat; None for one repeat."""
+    """Weeks whose produced level is the same in those repeats; None for one repeat."""
     unstable_weeks: tuple[int, ...] = ()
     matches: int
     scored: int
@@ -191,7 +193,7 @@ def _score_week(run: EvalRun, case: _CaseWeek, *, code_only: bool) -> RiskWeek:
         outcome = RiskOutcome.WRONG_LEVEL
     contains = (
         None
-        if low is None or high is None
+        if low is None or high is None or low is high
         else level_rank(low) <= level_rank(case.level) <= level_rank(high)
     )
     return RiskWeek(
@@ -317,13 +319,11 @@ def _summary(case_id: _CaseId, cases: Sequence[RiskCase]) -> RiskStability:
 
 
 def risk_stability(repeats: Sequence[Sequence[RiskCase]]) -> tuple[RiskStability, ...]:
-    """Summarise each Risk case listed in every repeat: stable weeks, matches and ranges."""
+    """Summarise each Risk case over the repeats that list it: stable weeks, matches, ranges."""
     if not repeats:
         return ()
     found: dict[_CaseId, list[RiskCase]] = {}
     for cases in repeats:
         for case in cases:
             found.setdefault((case.storyline_id, case.description), []).append(case)
-    return tuple(
-        _summary(case_id, cases) for case_id, cases in found.items() if len(cases) == len(repeats)
-    )
+    return tuple(_summary(case_id, cases) for case_id, cases in found.items())

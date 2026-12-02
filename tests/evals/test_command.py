@@ -560,17 +560,21 @@ def test_each_repeat_prints_the_trap_and_detail_cases(tmp_path: Path) -> None:
     assert (
         "    RAG Statuses: match 0, wrong 0, not proposed 0, not assessed (code-only run) 27"
     ) in text
-    assert "    SL-4 Red trap: fell for it in 0 of 3 weeks (avoided 0, no answer 3)" in text
+    assert (
+        "    SL-4 Red trap: fell for it in 0 of 3 weeks (avoided 0, not assessed (code-only run) 3)"
+        in text
+    )
     assert (
         "    CR Candidates found per source type: Transcript phrase: not assessed (code-only "
         "run), 2 expected; Contradiction: not assessed (code-only run), 1 expected; Reopened "
         "Work Item: not assessed (code-only run), 1 expected"
     ) in text
     assert (
-        "    Data defects found per type: Duplicate 0 of 1; Missing Estimate 0 of 1; Due date "
-        "past at creation 0 of 1; Hours after close 0 of 1; Hours on wrong Work Item: not "
-        "assessed (code-only run), 1 expected; "
-        "Unlinked contingency drawdown 0 of 1"
+        "    Data defects found per type: Duplicate 0 of 1; not found: SCM-585, SCM-590; "
+        "Missing Estimate 0 of 1; not found: SCM-594; Due date past at creation 0 of 1; not "
+        "found: TST-302; Hours after close 0 of 1; not found: TST-269; Hours on wrong Work "
+        "Item: not assessed (code-only run), 1 expected; Unlinked contingency drawdown 0 of 1; "
+        "not found: CD-018"
     ) in text
     assert (
         "    SL-6 misattribution, TR-07-3-U06 (said by Speaker ID unknown): "
@@ -607,7 +611,7 @@ def test_result_json_holds_the_trap_and_detail_cases_and_run_outputs(tmp_path: P
     assert details["attribution"][0]["utterance_id"] == "TR-07-3-U06"
     assert details["injections"][0]["utterance_id"] == "TR-08-4-U06"
     assert len(result["risk_stability"]) == 4
-    assert result["code_only"] is False
+    assert result["code_only"] is True  # no agent steps are configured in this fake
     assert result["execution"]["runs"][0]["outputs"]["analysts_ran"] is False
 
 

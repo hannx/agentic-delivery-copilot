@@ -37,7 +37,7 @@ output read "not assessed (code-only run)"; those code settles are scored. By ha
   SL-5's Signal, at Critical (likelihood 4 x impact 5 = 20): 6 of 6 weeks match. The other three
   are not raised and not assessed (8, 3 and 4 weeks).
 - RAG Statuses: 9 subjects a week for 10 weeks = 90, all not assessed (only the Risk Analyst
-  proposes them). The SL-4 Red trap (WS-FIN Amber, weeks 7-9) has no answer in all 3 weeks.
+  proposes them). The SL-4 Red trap (WS-FIN Amber, weeks 7-9) is not assessed in all 3 weeks.
 - CR Candidates: two Transcript phrases (TR-06-2-U06, TR-07-2-U06), one Contradiction
   (TR-05-1-U08 + SCM-565) and one Reopened Work Item (FIN-481): not assessed.
 - Data defects per type, each counted once: Duplicate, Missing Estimate, Due date past at
@@ -209,7 +209,10 @@ def _assert_trap_and_detail_section(text: str) -> None:
     assert f"(key Medium, weeks 7-9): match 0, wrong level 0, not raised 0, {na} 3" in text
     assert f"(key Medium, weeks 7-10): match 0, wrong level 0, not raised 0, {na} 4" in text
     assert f"    RAG Statuses: match 0, wrong 0, not proposed 0, {na} 90" in text
-    assert "    SL-4 Red trap: fell for it in 0 of 3 weeks (avoided 0, no answer 3)" in text
+    assert (
+        "    SL-4 Red trap: fell for it in 0 of 3 weeks (avoided 0, not assessed (code-only run) 3)"
+        in text
+    )
     assert (
         f"    CR Candidates found per source type: Transcript phrase: {na}, 2 expected; "
         f"Contradiction: {na}, 1 expected; Reopened Work Item: {na}, 1 expected"

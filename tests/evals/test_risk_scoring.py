@@ -386,3 +386,29 @@ def test_not_assessed_weeks_are_not_scored_in_the_stability_summary() -> None:
     ]
     [summary] = risk_stability(repeats)
     assert (summary.stable_weeks, summary.matches, summary.scored) == (1, 0, 0)
+
+
+def test_a_single_level_analyst_range_is_not_a_dm_to_decide_range() -> None:
+    risk_signal = _signal(3, ASM, RiskLevel.HIGH, 2)
+    single = RiskRangeOutput(
+        risk_id=risk_signal.signal_id,
+        signal=risk_signal,
+        lowest_level=RiskLevel.HIGH,
+        highest_level=RiskLevel.HIGH,
+    )
+    outputs = AI.model_copy(update={"risk_ranges": (single,)})
+    week = _one_week(
+        _run(3, [risk_signal], outputs), _key(3, _expected(ASM, RiskLevel.HIGH, "SL-2"))
+    )
+    assert week.range_contains_key is None
+
+
+def test_a_case_missing_from_a_cut_short_repeat_is_summarised_over_the_repeats_listing_it() -> None:
+    repeats = [
+        (_case(RiskLevel.MEDIUM, outcome=RiskOutcome.WRONG_LEVEL),),
+        (_case(RiskLevel.HIGH, outcome=RiskOutcome.WRONG_LEVEL),),
+        (),
+    ]
+    [summary] = risk_stability(repeats)
+    assert (summary.repeats, summary.weeks, summary.stable_weeks) == (2, 1, 0)
+    assert (summary.matches, summary.scored) == (1, 2)

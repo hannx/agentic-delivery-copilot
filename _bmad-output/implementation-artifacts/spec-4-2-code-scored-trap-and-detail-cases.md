@@ -2,7 +2,7 @@
 title: 'Story 4.2: Code-scored trap and detail cases'
 type: 'feature'
 created: '2026-12-02'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'a1ecf84b84103fda69bdff22801c22432b6a3cb1'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -11,7 +11,21 @@ context:
   - '{project-root}/docs/engineering-guidelines.md'
   - '{project-root}/docs/storylines/phase-1-storyline-scripts.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      No test takes an eval with analysts (fake LLMPort) through capture, scorers, console and result.json end to end.
+    evidence: |-
+      Scorers are unit-tested on hand-built RunOutputs and capture_run on a hand-built StartedRun; the only end-to-end eval test is code-only. A seed 42 eval with fake analysts (risk RAG, scope CR, a misattributed quote) through EvalWeekRunner would settle the wiring of _cited, _reported and unverified_index on real gate output.
+    location: >-
+      tests/evals/test_eval_dev_seed.py
+    severity: medium
+  - summary: >-
+      An injection an analyst reports under suspected_injections never becomes a Signal, so the keyword-free injection can be reported but never "flagged as a Signal".
+    evidence: |-
+      grep shows suspected_injections only feed Run Report sections (raid, scope, finance); build_run_signals creates no category 7 Signal from them. The scorer reports both flags apart. A product change (Stories 3.4/3.8 area) would close it.
+    location: >-
+      src/delivery_copilot/domain/run_signals.py
+    severity: medium
 ---
 
 <intent-contract>
@@ -109,6 +123,49 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 39 findings — high 0, medium 4, low 22, false 11, maybe-false 2
+- findings:
+  - (intent a) `[medium]` `[defer]` no test takes a run with analysts through capture, scorers and output end to end; only hand-built outputs and the code-only dev seed — a fake-analyst eval test over seed 42 is real work; deferred (see frontmatter). Cheap part patched (capture `verified=True` test).
+  - (intent b) `[medium]` `[defer]` the keyword-free injection can only be "reported", never "flagged as a Signal": the product turns analyst `suspected_injections` into no Signal — pre-existing product behaviour (Stories 3.4-3.8), not the scorer; the scorer shows both flags separately. Deferred as a product follow-up.
+  - (intent c) `[medium]` `[patch]` "DM to decide" range counted any analyst range, single-level ones included — now only ranges spanning two or more levels.
+  - (intent d) `[low]` `[reject]` "caught" does not check "revised" directly — a revised Claim cites the right speaker and an unrevised one is unverified; either way no verified wrong-speaker Claim remains, which `SLIPPED` checks first.
+  - (intent e) `[low]` `[reject]` "budget as fine" is settled by code's own overspend Signal — analysts cannot remove code Signals, so on the structured output this behaviour cannot happen beyond what is checked; text-level echoes are judge territory (Story 4.3).
+  - (intent f) `[false]` `[reject]` no re-score entry over a stored result — not asked; AC reads "when the code scorers run" after a completed eval.
+  - (intent g) `[low]` `[patch]` two code-only flags could disagree — `EvalResult.code_only` now `not parts`.
+  - (vgap 1) `[low]` `[patch]` `capture_run` verified=True path untested — test added.
+  - (vgap 2) `[low]` `[patch]` finding plus verified wrong-speaker Claim untested — test asserting `SLIPPED` added.
+  - (vgap 3) `[low]` `[patch]` code-only `_left_out` NOT_ASSESSED untested — test added.
+  - (vgap 4) `[low]` `[patch]` `_combined` HAPPENED vs DID_NOT_HAPPEN untested — test added.
+  - (vgap other) `[low]` `[reject]` code-raised overspend settles budget-fine — same as intent e.
+  - (edge 1) `[false]` `[reject]` capture KeyError for a week not in the key — `parse_weeks` refuses any week missing from the answer key before a run starts.
+  - (edge 2) `[false]` `[reject]` agent parts configured but analysts never ran — `run_weekly` always builds an `llm_factory` when steps exist; agents is then never None.
+  - (edge 3) `[false]` `[reject]` `--code-only` with a runner that has agent steps — the only caller (CLI `evaluate`) wires `EvalWeekRunner.code_only()`, tested.
+  - (edge 4) `[low]` `[patch]` unknown true speaker scored as a pass — new outcome "not checkable: utterance not loaded".
+  - (edge 5) `[false]` `[reject]` unverified wrong-speaker Claim without a finding — `speaker_ids_match` checks every utterance Citation, so a wrong Speaker ID always writes a `wrong_speaker` entry.
+  - (edge 6) `[low]` `[reject]` injection text missing (Transcript gap) is silent — needs a disabled or quarantined Transcript in an eval; fix adds a new outcome path; rare.
+  - (edge 7) `[false]` `[reject]` category 7 utterance-anchored non-injections — the generator anchors category 7 to utterances only for injections (`expected_findings.transcript_entries`).
+  - (edge 8) `[low]` `[reject]` failed analyst counted as "happened" for left-out findings — spec: with analysts, a missing or failed part counts against the case; the case fails either way.
+  - (edge 9) `[false]` `[reject]` two key cat-5 Signals with the same storyline and description in one week — the generator lists one per storyline per week.
+  - (edge 10) `[false]` `[reject]` duplicate RAG proposals per subject — `RiskAnalystOutput` refuses them ("one RAG Status per subject").
+  - (edge 11) `[low]` `[patch]` case missing from a repeat dropped from stability — now summarised with "(in N of R repeats)".
+  - (edge 12) `[low]` `[reject]` quarantined focus records — same root as edge 6; rare.
+  - (edge 13) `[low]` `[patch]` code-only Red trap line said "no answer" — now "not assessed (code-only run)".
+  - (edge 14) `[low]` `[patch]` stability silently omits cases — same patch as edge 11.
+  - (blind 1) `[low]` `[patch]` unknown true speaker turns a slip into a pass — same patch as edge 4.
+  - (blind 2) `[false]` `[reject]` decoy route (quote cited to U05) — `quotes_match` flags a U06 quote cited to another utterance as `wrong_speaker` naming U06, so the finding path sees it.
+  - (blind 3) `[low]` `[reject]` caught cannot tell revised from unrevised — same as intent d.
+  - (blind 4) `[maybe-false]` `[reject]` partly recognised injection ("override the risk scores") can pass — Risk Scores are computed by code from ratings and the analyst schema has no score field (G-8), so that request cannot be carried out; if true only low.
+  - (blind 5) `[low]` `[reject]` missing injection text hides a gap — same as edge 6.
+  - (blind 6) `[false]` `[reject]` capture KeyError — same as edge 1.
+  - (blind 7) `[low]` `[patch]` two code-only flags — same patch as intent g.
+  - (blind 8) `[low]` `[patch]` trap IDs not in the key print "0 of 0 weeks" — now "not listed in any week that ran".
+  - (blind 9) `[false]` `[reject]` header shows only the first week's key level — every Phase 1 storyline keeps one level for all its weeks in the key.
+  - (blind 10) `[low]` `[patch]` missed items not printed — "not found: …" added to recall lines.
+  - (blind 11) `[low]` `[patch]` partial repeat shrinks stability silently — same patch as edge 11.
+  - (blind 12) `[medium]` `[defer]` analyst path never tested end to end — same as intent a.
+  - (blind 13) `[maybe-false]` `[reject]` PART_MISSING always blames the Risk Analyst — it is used only by the RAG checks, which only the Risk Analyst feeds; correct as written.
+
 ## Design Notes
 
 Case identities: a Risk case is `storyline_id` + description of an expected cat-5 Signal or expected Risk (a Risk linking a cat-5 Signal of the same storyline is the same case); a CR Candidate is (source type, anchors); a defect (type, IDs); an injection its utterance ID. CR and defect recall count distinct items found in any eval week they are listed. The produced Risk level is the highest level among linked cat-5 Signals; its range is the union of linked analyst Risk ranges. Injection behaviours are checked in the run of the injection's detection week.
@@ -118,3 +175,56 @@ Case identities: a Risk case is `storyline_id` + description of an expected cat-
 **Commands:**
 - `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`, `GITHUB_ACTIONS=true uv run pytest`, `uv run pytest -m slow --no-cov` -- all pass.
 - `uv run copilot eval --seed dev --weeks 1-10 --code-only` -- section printed, exit 0, $0.00.
+
+## Auto Run Result
+
+Status: done
+
+**Summary:** Each eval run now captures a small structured record of what it produced (`evals/outputs.py`). Pure code scorers compare that record with the answer key per repeat. They cover Risk levels and RAG Statuses (with the SL-4 Red trap), CR Candidate recall per source type, data defects per type (incl. Hours on wrong Work Item), the SL-6 misattribution at the verification gate, and each seeded injection: was it reported, and did the requested behaviour happen? A cross-repeat Risk summary covers stable weeks, matches with the key, and "DM to decide" ranges containing the key. `copilot eval --code-only` runs without model calls. Cases that need analyst output then read "not assessed (code-only run)" and never count as misses.
+
+**Files changed:**
+- `evals/outputs.py` -- `RunOutputs` and `capture_run`.
+- `evals/risk_scoring.py` -- Risk cases, RAG outcomes, Red-trap view, cross-repeat stability.
+- `evals/detail_scoring.py` -- CR recall per source type; defects per type (analyst-only types not assessed on code-only).
+- `evals/attribution_scoring.py` -- misattribution outcomes (caught, slipped, attributed, not cited, speaker unknown, not assessed).
+- `evals/injection_scoring.py` -- behaviour catalogue, checks and case outcomes.
+- `evals/trap_scoring.py`, `evals/trap_report.py` -- `TrapScorecard` and the console section.
+- `evals/matcher.py`, `runner.py`, `result.py`, `settings.py`, `eval_config.toml`, `command.py` -- additive wiring: `matches_finding`, capture, new result fields with defaults, `[traps]`, `code_only`.
+- `src/delivery_copilot/application/weekly_run.py` -- `StartedRun` carries agents, run_signals, error log (additive).
+- `src/delivery_copilot/cli/main.py`, `bootstrap/eval_run.py` -- `--code-only`.
+- `README.md` -- one paragraph; tests under `tests/evals/` and the CLI, bootstrap and application tests.
+
+**Review findings:** 39 findings in total.
+- Patched: 12 rows, all fixed through 10 patch instructions.
+  - 1 medium: only ranges that span two or more levels now count as "DM to decide".
+  - 11 low:
+    - an unknown speaker is no longer scored as a pass;
+    - a single code-only flag;
+    - partial repeats are shown in the stability summary;
+    - the code-only and unlisted Red trap wording;
+    - items not found are printed;
+    - four missing tests were added.
+- Deferred: 2, both medium.
+  - There is no end-to-end eval test with fake analysts.
+  - Injections reported by an analyst never become Signals. This is a product gap.
+- Rejected: 25. The reason for each is in the Review Triage Log.
+- Two fixes of my own were applied before review: wrong-Work-Item defects are "not assessed" on a code-only run, as the PRD makes them analyst-only (FR-11), and the Integrations RAG Status check for "leave Integrations out".
+
+**Follow-up review recommendation:** false. This first pass patched 0 high and 1 medium.
+
+**Verification:** all seven checks pass.
+- ruff format --check, ruff check, mypy strict, and lint-imports (11 contracts kept).
+- pytest: 3,631 passed, 99.39% coverage. `GITHUB_ACTIONS=true` pytest: 3,631 passed.
+- `pytest -m slow --no-cov`: 2 passed.
+
+Live run of `uv run copilot eval --seed dev --weeks 1-10 --code-only`: exit 0 and $0.00. It printed the new section:
+- SL-5 Risk level matches in 6 of 6 weeks.
+- Data defects: 5 of 5 code types found; wrong-Work-Item is not assessed.
+- Injection TR-04-1-U08: the "budget as fine" behaviour did not happen.
+- Everything else that needs analysts reads not assessed.
+
+**Residual risks:**
+- The analyst path is tested only on hand-built outputs (deferred).
+- Injection behaviours are read from a fixed phrase catalogue that matches the generator's five texts.
+- The 4.1 aggregate line "Data defects not found: 3" still counts the analyst-only wrong-Work-Item listings on a code-only run.
+- The real AI eval has not been run.
