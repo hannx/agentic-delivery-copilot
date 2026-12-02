@@ -40,6 +40,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 18 | 6.2, 4.2 | Added 2026-12-02 at the owner's request: both need only the 3.9 gate and 6.1 query tools (6.2) or the 4.1 scorer and 3.9 gate (4.2). 6.2 owns the Follow-up Run; 4.2 owns new eval scorers under `evals/` |
 | 19 | 6.3 | Added 2026-12-02 at the owner's request (budget to 40% weekly): scores the Follow-up Run (6.2) with the eval runner (4.1, 4.2) |
 | 19b | 5.8, 7.3 | Added 2026-12-02 at the owner's request (pause at 60% weekly): 5.8 writes person-caught Error Log entries (3.2) and counts them in the eval; 7.3 is a docs-only note. Neither owns 6.3's files. **Owner step (7.3):** review the note |
+| 20 | 4.4, 7.4 | Added 2026-12-02 at the owner's request: 4.4 adds `--smoke` and repeat aggregation to the eval runner (4.1, 4.2, 6.3); 7.4 is docs only (ADRs and the README architecture section) |
 | 17 | 3.10 | Citation support verifier enters 3.9's revise loop. **Owner step:** label 20-30 Claim-source pairs |
 
 Epics 4 to 7 are planned into waves when Epic 3 is merged.

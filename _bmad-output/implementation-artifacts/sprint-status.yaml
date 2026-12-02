@@ -76,7 +76,7 @@ development_status:
   4-1-eval-runner-with-isolated-state-and-detection-lead-time: done
   4-2-code-scored-trap-and-detail-cases: done
   4-3-cross-family-judge-calibrated-against-the-author-s-labels: backlog
-  4-4-smoke-eval-and-the-one-run-versus-three-run-rule: backlog
+  4-4-smoke-eval-and-the-one-run-versus-three-run-rule: in-progress
   4-5-eval-report-generated-from-runs: backlog
   epic-4-retrospective: optional
 
@@ -101,7 +101,7 @@ development_status:
   7-1-demo-mode-replays-uj-1-offline: backlog
   7-2-frozen-prompts-and-the-held-out-result: backlog
   7-3-operating-model-note: review
-  7-4-architecture-section-and-five-adrs: backlog
+  7-4-architecture-section-and-five-adrs: in-progress
   7-5-traces-a-reviewer-can-open: backlog
   7-6-build-log-write-ups-of-caught-failures: backlog
   7-7-readme-first-screen: backlog
