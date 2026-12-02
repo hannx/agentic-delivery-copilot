@@ -27,3 +27,4 @@ _bmad/render/
 /runs/
 # Eval folders: throwaway state scopes and results of `copilot eval` (Story 4.1).
 /eval_runs/
+/out/
