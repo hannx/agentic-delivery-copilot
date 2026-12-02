@@ -2,7 +2,8 @@
 
 Every failed check writes one entry through StatePort, append-only (AD-7, AD-17, FR-45).
 Pattern counting (FR-36) groups entries by error type plus shared source refs. An entry
-holds only code-written text: never raw tool arguments, paths or source text.
+holds only code-written text: never raw tool arguments, paths or source text. The one
+exception is ``note``: the text the DM gave when she reported an error the checks missed.
 """
 
 from __future__ import annotations
@@ -58,6 +59,7 @@ class ErrorLogEntry(ContractModel):
         caught_by: A check or a person.
         detail: Code-written description; never raw arguments, paths or source text.
         recorded_at: When the entry was written.
+        note: The DM's own words on an error she reported; None for a check's entry.
     """
 
     program_id: SimpleName
@@ -68,3 +70,4 @@ class ErrorLogEntry(ContractModel):
     caught_by: CaughtBy
     detail: Text
     recorded_at: AwareDatetime
+    note: Text | None = None

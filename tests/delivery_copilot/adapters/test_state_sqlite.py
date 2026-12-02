@@ -608,3 +608,55 @@ def test_followups_and_their_facts_refuse_update_and_delete(tmp_path: Path, tabl
             connection.execute(f"DELETE FROM {table}")  # noqa: S608  # fixed names
     assert state.followups("PRG-ERP", record.run_id) == (_followup(record),)
     assert state.followup_facts("PRG-ERP", record.run_id) == (PARETO,)
+
+
+# --- Misses reported by the DM (Story 5.8) ---
+
+
+def _person_entry(
+    run_id: str = "03-20261127T090507Z",
+    error_type: ErrorType = ErrorType.WRONG_SPEAKER,
+    program: str = "PRG-ERP",
+) -> ErrorLogEntry:
+    return ErrorLogEntry(
+        program_id=program,
+        run_id=run_id,
+        error_type=error_type,
+        source_refs=("TR-03-1-U02",),
+        found_by="Delivery Manager",
+        caught_by=CaughtBy.PERSON,
+        detail="The Delivery Manager reported a wrong_speaker on TR-03-1-U02",
+        recorded_at=RECORDED,
+        note="The vendor said it",
+    )
+
+
+def test_person_caught_errors_are_every_run_s_person_entries_in_order(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    first = _person_entry()
+    second = _person_entry(run_id="02-20261120T090507Z", error_type=ErrorType.PERSON_NAMED)
+    state.record_error(_entry())
+    state.record_error(first)
+    state.record_error(_entry(run_id="02-20261120T090507Z"))
+    state.record_error(second)
+    state.record_error(_person_entry(program="PRG-OTHER"))
+    assert state.person_caught_errors("PRG-ERP") == (first, second)
+    assert state.error_log("PRG-ERP", first.run_id) == (_entry(), first)
+
+
+def test_person_caught_errors_of_a_program_without_state_are_none_and_create_nothing(
+    tmp_path: Path,
+) -> None:
+    assert _state(tmp_path).person_caught_errors("PRG-ERP") == ()
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_person_caught_entry_refuses_update_and_delete(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    state.record_error(_person_entry())
+    with closing(_connect(tmp_path)) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute("UPDATE error_log SET entry_json = '{}'")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute("DELETE FROM error_log")
+    assert state.person_caught_errors("PRG-ERP") == (_person_entry(),)

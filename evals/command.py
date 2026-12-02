@@ -5,7 +5,9 @@ wires in the week runner and the other collaborators from the composition root, 
 never imports adapters. Each repeat also prints its trap and detail cases (Story 4.2);
 after the week runs, the answer key's Follow-up question is asked once, on repeat 1's last
 run, and scored as the Follow-up case (Story 6.3). ``--code-only`` runs without the agent
-steps and asks no Follow-up. Every count, rate and lead time printed here is
+steps and asks no Follow-up. After the repeats it prints how many errors people caught that
+the checks missed (SM-C3), read from the DM's state through a collaborator (Story 5.8).
+Every count, rate and lead time printed here is
 computed by code; rates and money are rounded once, here, for display.
 """
 
@@ -20,6 +22,7 @@ from pathlib import Path
 from typing import Final, Protocol
 
 from delivery_contracts.answer_key import SignalAnchors
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.errors import CopilotError
 from delivery_copilot.domain.followup import FollowupRecord
@@ -35,6 +38,7 @@ from evals.followup_scoring import (
     followup_not_run,
     score_followup,
 )
+from evals.human_caught import count_human_caught, human_caught_lines
 from evals.outputs import RunOutputs, capture_run
 from evals.result import (
     EvalRequestRecord,
@@ -123,6 +127,12 @@ class FollowupAsker(Protocol):
         ...
 
 
+def _no_reported_misses(program_id: str) -> tuple[ErrorLogEntry, ...]:
+    """No DM state is wired in: no reported misses."""
+    del program_id
+    return ()
+
+
 @dataclass(frozen=True)
 class EvalCollaborators:
     """What the eval command needs from the outside, wired by the CLI."""
@@ -142,6 +152,11 @@ class EvalCollaborators:
     """Where the one ``Error:`` line of a failure goes; ``echo`` if None."""
     followup_asker: FollowupAsker | None = None
     """Asks the Follow-up case's question; None leaves the case not run."""
+    reported_misses: Callable[[str], Sequence[ErrorLogEntry]] = _no_reported_misses
+    """The Program's person-caught Error Log entries from the DM's state.
+
+    Read once, before any run; it never writes an entry and creates no state.
+    """
 
     def error(self, line: str) -> None:
         """Write an error line."""
@@ -398,6 +413,8 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
     if not _confirmed(request, collaborators, parts, len(weeks) * request.repeats, settings):
         echo(CANCELLED_TEXT)
         return EXIT_FAILED
+    # Read before any run: a state failure must not throw away a finished (paid) eval.
+    human_caught = count_human_caught(collaborators.reported_misses(program_id))
     echo(
         f"Eval {eval_id}: seed {request.seed} (Program {program_id}), weeks "
         f"{weeks.start}-{weeks[-1]}, {request.repeats} repeat(s), in {eval_dir}"
@@ -436,8 +453,11 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         ),
         code_only=not parts,
         followup=_followup_case(request, collaborators, execution, loaded, eval_dir),
+        human_caught=human_caught,
     )
     _report(result, eval_dir, echo)
+    for line in human_caught_lines(result.human_caught):
+        echo(line)
     echo(f"Result: {write_result(result, eval_dir)}")
     unknown = execution.spend_unknown or followup_cost_unknown(result.followup)
     return EXIT_FAILED if execution.shortfall or unknown else EXIT_OK

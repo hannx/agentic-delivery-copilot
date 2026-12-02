@@ -102,3 +102,15 @@ class RunReportRegenerationError(CopilotError):
 
 class SourceChangedError(CopilotError):
     """The reloaded week differs from the one a run recorded, so a Follow-up is refused."""
+
+
+class MissingNoteError(CopilotError):
+    """A reported miss was given no note, or a blank one; nothing is recorded (FR-45)."""
+
+
+class InvalidMissReportError(CopilotError):
+    """A reported miss is malformed, e.g. an error type a person does not report."""
+
+
+class UnknownMissItemError(CopilotError):
+    """The reported item is not a record, Signal, Review Item or fact of the run."""

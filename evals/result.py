@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from delivery_contracts.base import ContractModel
 from evals.answer_key_store import AnswerKeyAddition
 from evals.followup_scoring import FollowupCase
+from evals.human_caught import HumanCaughtCount
 from evals.risk_scoring import RiskStability
 from evals.runner import EvalExecution, EvalRun
 from evals.scoring import Scorecard
@@ -62,6 +63,8 @@ class EvalResult(ContractModel):
     """Whether no agent steps ran: left out by ``--code-only`` or none configured."""
     followup: FollowupCase | None = None
     """The Follow-up case (Story 6.3); None in results written before it."""
+    human_caught: HumanCaughtCount = HumanCaughtCount()
+    """Errors people caught that checks missed, from the DM's state (SM-C3, Story 5.8)."""
 
 
 def write_result(result: EvalResult, eval_dir: Path) -> Path:

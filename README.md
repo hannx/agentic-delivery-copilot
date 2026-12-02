@@ -92,6 +92,22 @@ uv run python scripts/demo_fake_run.py --week 5
 uv run python scripts/demo_fake_followup.py --run <run_id> "Which SKUs block most UAT scenarios?"
 ```
 
+## Report an error the checks missed
+
+```bash
+uv run copilot report-miss --run <run_id> --type wrong_speaker --item TR-05-2-U02 --note "The vendor lead said this, not the client" [--program PRG-ERP] [--runs-dir DIR]
+```
+
+When the DM finds an error the checks did not catch, on a run in review or a final one (errors are often found after SteerCo), she logs it in the Error Log. `--type` is one of the error types a person can see: `wrong_citation`, `wrong_speaker`, `unsupported_claim`, `internal_financial_leak`, `number_mismatch`, `injection_suspected`, `data_defect_missed`, `person_named`, `person_evaluated`. `--item` is the affected record, Signal, Review Item or fact, by its ID; the week is read again from the run's source to check the item is one the run knows (and refused if the source changed). Without `--note` the command asks for one, and an empty answer records nothing. The entry is appended to the Program's state with `caught_by = person` and `found_by = Delivery Manager` (her role, never her name); nothing in the run folder changes. Because report-miss reads the run's week again, it is refused if the source cannot be reached or no longer gives the week the run recorded. Any refusal prints one `Error:` line and records nothing.
+
+`copilot eval` then prints, after the repeats, `Errors caught by people, missed by checks (SM-C3): N` with the count per error type, and keeps it as `human_caught` in `result.json`. It reads the DM's state under `--runs-dir` (default `runs/`); it never writes an entry and creates no state. The count covers every miss reported for the Program, not only the weeks the eval ran. To see it with the demo week:
+
+```bash
+uv run python scripts/demo_fake_run.py --week 5
+uv run copilot report-miss --runs-dir runs/demo --run <run_id> --type wrong_speaker --item TR-05-2-U02 --note "..."
+uv run copilot eval --seed dev --weeks 5-5 --code-only --runs-dir runs/demo
+```
+
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
 ## Layout

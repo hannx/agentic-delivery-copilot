@@ -13,13 +13,17 @@ its data becomes a data gap; any other value is a usage error (exit code 2).
 ``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
 state scopes and scores them against the answer key, then asks the key's Follow-up question
 once (the Follow-up case); ``--code-only`` leaves the agent steps and the Follow-up out, so no
-model is called. This module is the one declared place
-where product code imports ``evals`` (``evals.command``): it wires the composition root's
-week runner into the eval, so ``evals`` never imports adapters.
+model is called; ``--runs-dir`` names where the DM's state is read (no entry
+written, no state created) to count the errors people caught that checks missed (SM-C3).
+``copilot report-miss`` logs such an error on a recorded run (``cli/report_miss.py``, Story
+5.8). This module is the one declared place where product code imports ``evals``
+(``evals.command``): it wires the composition root's week runner into the eval, so
+``evals`` never imports adapters.
 """
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Mapping
 from enum import StrEnum
 from pathlib import Path
@@ -40,13 +44,16 @@ from delivery_copilot.bootstrap.eval_run import (
     weekly_agent_parts,
 )
 from delivery_copilot.bootstrap.followup import ask_weekly
+from delivery_copilot.bootstrap.report_miss import report_miss_weekly, reported_misses
 from delivery_copilot.bootstrap.weekly_run import (
+    DEFAULT_RUNS_DIR,
     configure_logging,
     finalise_weekly,
     override_weekly,
     run_weekly,
 )
 from delivery_copilot.cli.override import Overrider, build_override_app
+from delivery_copilot.cli.report_miss import Reporter, add_report_miss
 from delivery_copilot.domain.errors import CopilotError
 from evals.command import EvalCollaborators, EvalRequest, run_eval_command
 
@@ -83,8 +90,17 @@ def _confirm(prompt: str) -> bool:
     return typer.confirm(prompt, default=False)
 
 
-def evaluate(*, request: EvalRequest, env: Mapping[str, str] | None, eval_root: Path | None) -> int:
-    """Run ``copilot eval`` with the composition root's week runner; return the exit code."""
+def evaluate(
+    *,
+    request: EvalRequest,
+    env: Mapping[str, str] | None,
+    eval_root: Path | None,
+    runs_dir: Path | None = None,
+) -> int:
+    """Run ``copilot eval`` with the composition root's week runner; return the exit code.
+
+    ``runs_dir`` is where the DM's state is read for reported misses; ``runs/`` if None.
+    """
     clock = system_clock()
     week_runner = EvalWeekRunner(env=env, clock=clock)
     if request.code_only:
@@ -99,6 +115,7 @@ def evaluate(*, request: EvalRequest, env: Mapping[str, str] | None, eval_root: 
         confirm=_confirm,
         echo_error=_echo_error,
         followup_asker=EvalFollowupAsker(env=env, clock=clock),
+        reported_misses=functools.partial(reported_misses, runs_dir=runs_dir or DEFAULT_RUNS_DIR),
     )
     return run_eval_command(request, collaborators)
 
@@ -173,6 +190,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     evaluator: Callable[..., int] = evaluate,
     overrider: Overrider = override_weekly,
     asker: Callable[..., AnsweredFollowup] = ask_weekly,
+    reporter: Reporter = report_miss_weekly,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
@@ -182,12 +200,14 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
         evaluator: Runs an eval and returns its exit code; replaced by a fake in tests.
         overrider: Records an Override on a run in review; replaced by a fake in tests.
         asker: Asks a Follow-up question on a recorded run; replaced by a fake in tests.
+        reporter: Records a miss the DM reports on a recorded run; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
     app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
     app.add_typer(build_override_app(overrider, env, configure), name="override")
     _add_ask(app, asker, env, configure)
+    add_report_miss(app, reporter, env, configure)
 
     @app.callback()
     def main() -> None:
@@ -299,6 +319,12 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
                 "not assessed.",
             ),
         ] = False,
+        runs_dir: Annotated[
+            Path | None,
+            typer.Option(
+                "--runs-dir", help="Root of the run folders whose reported misses are counted."
+            ),
+        ] = None,
     ) -> None:
         """Run a seed's weeks in fresh state and score the Signals against the answer key."""
         configure(env)
@@ -310,7 +336,10 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             assume_yes=yes,
             code_only=code_only,
         )
-        code = evaluator(request=request, env=env, eval_root=eval_root)
+        options: dict[str, object] = {}
+        if runs_dir is not None:
+            options["runs_dir"] = runs_dir
+        code = evaluator(request=request, env=env, eval_root=eval_root, **options)
         if code:
             raise typer.Exit(code)
 
