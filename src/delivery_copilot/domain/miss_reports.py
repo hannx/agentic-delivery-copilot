@@ -6,8 +6,9 @@ blank note is refused first with :class:`MissingNoteError`. Only the types a per
 in an output are reportable: the AD-17 types and the person checks; guard and runtime types
 (tools, paths, turns, budget, failed calls) are refused. The affected item must be known to
 the run: a record ID of its week, one of its Signal IDs, a Review Item target ID or one of
-its fact IDs. The entry written is caught by a person and found by the DM's role, never her
-name; its ``detail`` is written by code and her note is kept apart in ``note``.
+its fact IDs, those its Follow-up Runs added included. The entry written is caught by a
+person and found by the DM's role, never her name; its ``detail`` is written by code and
+her note is kept apart in ``note``.
 """
 
 from __future__ import annotations
@@ -116,16 +117,20 @@ def parse_report_miss_command(raw: Mapping[str, object]) -> ReportMissCommand:
 
 
 def known_items(
-    snapshot: WeekSnapshot, stored: StoredRun, review_items: Iterable[ReviewItem]
+    snapshot: WeekSnapshot,
+    stored: StoredRun,
+    review_items: Iterable[ReviewItem],
+    followup_fact_ids: Iterable[str] = (),
 ) -> frozenset[str]:
     """Return every ID a miss on the run can name.
 
     That is each record ID of the reloaded week, each Signal ID of the run, each Review Item
-    target ID and each fact ID of the run.
+    target ID, each fact ID of the run and each fact ID its Follow-up Runs added.
     """
     found = set(record_ids(snapshot, (tracked.signal for tracked in stored.signals)))
     found.update(item.target_id for item in review_items)
     found.update(fact.fact_id for fact in stored.facts)
+    found.update(followup_fact_ids)
     return frozenset(found)
 
 

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from demo_fake_run import in_process_source, run_demo_week
 from typer.testing import CliRunner
 
 from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
+from delivery_copilot.bootstrap.report_miss import report_miss_weekly, reported_misses
+from delivery_copilot.bootstrap.weekly_run import DEFAULT_CONFIG_DIR
 from delivery_copilot.cli.main import create_app
 from delivery_copilot.domain.errors import (
     SourceChangedError,
@@ -156,3 +160,50 @@ def test_refusals_exit_1_with_one_error_line(error: Exception) -> None:
     assert code == 1
     assert out == ""
     assert err == f"Error: {error}\n"
+
+
+class _FixedClock:
+    def now(self) -> datetime:
+        return NOW
+
+
+class _TickingClock:
+    def __init__(self) -> None:
+        self.current = NOW - timedelta(hours=2)
+
+    def now(self) -> datetime:
+        self.current += timedelta(seconds=1)
+        return self.current
+
+
+def test_the_cli_drives_the_real_composition_root_with_program_and_runs_dir(
+    tmp_path: Path,
+) -> None:
+    runs = tmp_path / "runs"
+    run_id = run_demo_week(
+        week=5, runs_dir=runs, config_dir=DEFAULT_CONFIG_DIR, clock=_TickingClock()
+    ).record.run_id
+    reporter = functools.partial(
+        report_miss_weekly, source_factory=in_process_source, clock=_FixedClock()
+    )
+
+    code, out, err = _invoke(
+        reporter,
+        "--run",
+        run_id,
+        "--type",
+        "wrong_speaker",
+        "--item",
+        "TR-05-2-U02",
+        "--note",
+        "The vendor said it",
+        "--program",
+        "PRG-ERP",
+        "--runs-dir",
+        str(runs),
+    )
+
+    assert (code, err) == (0, "")
+    assert out.startswith(f"Miss recorded on run {run_id}: wrong_speaker on TR-05-2-U02")
+    [entry] = reported_misses("PRG-ERP", runs)
+    assert (entry.run_id, entry.note, entry.recorded_at) == (run_id, "The vendor said it", NOW)

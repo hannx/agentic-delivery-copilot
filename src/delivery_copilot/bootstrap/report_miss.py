@@ -3,7 +3,8 @@
 ``copilot report-miss`` comes here: the run's Program is the one given, or the one whose
 state records the run; the handler reloads the run's week through the source and appends the
 entry to the Program's SQLite state. ``copilot eval`` reads the Program's person-caught
-entries here, read only: a Program without state has none and nothing is created.
+entries here: it never writes an entry and creates no state (a Program without state has
+none).
 """
 
 from __future__ import annotations
@@ -60,5 +61,9 @@ def report_miss_weekly(
 def reported_misses(
     program_id: str, runs_dir: Path = DEFAULT_RUNS_DIR
 ) -> tuple[ErrorLogEntry, ...]:
-    """Return the Program's person-caught Error Log entries, read only (SM-C3)."""
+    """Return the Program's person-caught Error Log entries (SM-C3).
+
+    It never writes an entry and creates no state; like every command, opening an existing
+    state switches on WAL and applies pending migrations.
+    """
     return SqliteState(runs_dir).person_caught_errors(program_id)

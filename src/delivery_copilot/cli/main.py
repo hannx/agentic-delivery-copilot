@@ -12,11 +12,12 @@ itself. Known failures end with one message on stderr and exit code 1.
 its data becomes a data gap; any other value is a usage error (exit code 2).
 ``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
 state scopes and scores them against the answer key; ``--code-only`` leaves the agent steps
-out, so no model is called; ``--runs-dir`` names where the DM's state is read, read only, to
-count the errors people caught that checks missed (SM-C3). ``copilot report-miss`` logs such
-an error on a recorded run (``cli/report_miss.py``, Story 5.8). This module is the one
-declared place where product code imports ``evals`` (``evals.command``): it wires the
-composition root's week runner into the eval, so ``evals`` never imports adapters.
+out, so no model is called; ``--runs-dir`` names where the DM's state is read (no entry
+written, no state created) to count the errors people caught that checks missed (SM-C3).
+``copilot report-miss`` logs such an error on a recorded run (``cli/report_miss.py``, Story
+5.8). This module is the one declared place where product code imports ``evals``
+(``evals.command``): it wires the composition root's week runner into the eval, so
+``evals`` never imports adapters.
 """
 
 from __future__ import annotations

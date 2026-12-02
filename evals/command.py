@@ -112,7 +112,10 @@ class EvalCollaborators:
     echo_error: Callable[[str], None] | None = None
     """Where the one ``Error:`` line of a failure goes; ``echo`` if None."""
     reported_misses: Callable[[str], Sequence[ErrorLogEntry]] = _no_reported_misses
-    """The Program's person-caught Error Log entries from the DM's state, read only."""
+    """The Program's person-caught Error Log entries from the DM's state.
+
+    Read once, before any run; it never writes an entry and creates no state.
+    """
 
     def error(self, line: str) -> None:
         """Write an error line."""
@@ -316,6 +319,8 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
     if not _confirmed(request, collaborators, parts, len(weeks) * request.repeats, settings):
         echo(CANCELLED_TEXT)
         return EXIT_FAILED
+    # Read before any run: a state failure must not throw away a finished (paid) eval.
+    human_caught = count_human_caught(collaborators.reported_misses(program_id))
     echo(
         f"Eval {eval_id}: seed {request.seed} (Program {program_id}), weeks "
         f"{weeks.start}-{weeks[-1]}, {request.repeats} repeat(s), in {eval_dir}"
@@ -353,7 +358,7 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
             [score.details.risks for score in scores if score.details is not None]
         ),
         code_only=not parts,
-        human_caught=count_human_caught(collaborators.reported_misses(program_id)),
+        human_caught=human_caught,
     )
     _report(result, eval_dir, echo)
     for line in human_caught_lines(result.human_caught):

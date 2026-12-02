@@ -180,6 +180,12 @@ def test_known_items_are_the_weeks_records_signals_review_items_and_facts() -> N
     assert "WI-NOPE" not in known
 
 
+def test_facts_added_by_the_runs_followups_are_known_items() -> None:
+    known = known_items(_snapshot(), _stored(), REVIEW, ("pareto_sku_count.program",))
+    assert "pareto_sku_count.program" in known
+    assert "pareto_sku_count.program" not in known_items(_snapshot(), _stored(), REVIEW)
+
+
 def test_an_unknown_item_is_refused_naming_the_run() -> None:
     with pytest.raises(UnknownMissItemError) as caught:
         require_known_item("WI-NOPE", RUN, frozenset({"WS-FIN"}))

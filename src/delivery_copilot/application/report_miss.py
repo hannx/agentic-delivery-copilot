@@ -3,7 +3,8 @@
 One handler, :func:`handle_report_miss`, takes the typed :class:`ReportMissCommand`, whatever
 channel built it (the CLI now, Slack later). It refuses a run that is not recorded, reloads
 the run's week from its recorded source and refuses a week that changed since, and refuses an
-item that is not a record, Signal, Review Item or fact of the run. It then appends one Error
+item that is not a record, Signal, Review Item or fact of the run (a fact one of its
+Follow-up Runs added counts). It then appends one Error
 Log entry caught by a person and found by the DM's role. A run in review and a final run are
 both accepted (errors are often found after SteerCo); nothing in the run folder is written.
 """
@@ -46,7 +47,8 @@ async def handle_report_miss(
     Args:
         command: The run, error type, affected item and note.
         program_id: The run's Program.
-        state: Gives the recorded run and its Review Items; appends the entry.
+        state: Gives the recorded run, its Review Items and its Follow-up facts; appends
+            the entry.
         source_factory: Builds the SourcePort from the run's effective source config.
         clock: Gives the time the miss was recorded.
 
@@ -64,7 +66,12 @@ async def handle_report_miss(
     record = stored.record
     snapshot = await source_factory(record.source).load_week(record.program_id, record.week)
     check_source_unchanged(record, snapshot)
-    known = known_items(snapshot, stored, state.review_items(program_id, command.run_id))
+    known = known_items(
+        snapshot,
+        stored,
+        state.review_items(program_id, command.run_id),
+        (fact.fact_id for fact in state.followup_facts(program_id, command.run_id)),
+    )
     require_known_item(command.item_id, command.run_id, known)
     entry = missed_error_entry(command, program_id, clock.now())
     state.record_error(entry)

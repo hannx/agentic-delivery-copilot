@@ -1,8 +1,8 @@
 """SM-C3: how many errors people caught that the checks missed, by error type (FR-45, AD-17).
 
 The eval's own runs use fresh state where no person reports anything (AD-4), so this count
-comes from the DM's real Error Log: the person-caught entries of the Program, read only
-through a collaborator the CLI wires in. Every count is computed here, by code.
+comes from the DM's real Error Log: the person-caught entries of the Program, read
+(never written) through a collaborator the CLI wires in. Every count is computed here, by code.
 """
 
 from __future__ import annotations

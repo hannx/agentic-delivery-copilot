@@ -595,11 +595,22 @@ def test_default_evaluator_runs_a_week_into_the_given_eval_root(
     app = create_app(env={}, configure=_LoggingSpy())
 
     result = CliRunner().invoke(
-        app, ["eval", "--seed", "dev", "--weeks", "1-1", "--eval-root", str(tmp_path)]
+        app,
+        [
+            "eval",
+            "--seed",
+            "dev",
+            "--weeks",
+            "1-1",
+            "--eval-root",
+            str(tmp_path / "evals"),
+            "--runs-dir",
+            str(tmp_path / "runs"),
+        ],
     )
 
     assert result.exit_code == 0, _plain(result.stdout) + _plain(result.stderr)
-    (eval_dir,) = tmp_path.iterdir()
+    (eval_dir,) = (tmp_path / "evals").iterdir()
     assert eval_dir.name.startswith("eval-")
     assert (eval_dir / "result.json").is_file()
     assert (eval_dir / "dev-r1").is_dir()

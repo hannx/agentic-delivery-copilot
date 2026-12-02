@@ -16,6 +16,7 @@ from pathlib import Path
 
 import anyio
 import pytest
+from demo_fake_followup import ask_demo
 from demo_fake_run import in_process_source, run_demo_week
 
 from delivery_contracts.error_log import CaughtBy, ErrorLogEntry, ErrorType
@@ -164,6 +165,23 @@ def test_an_unknown_run_records_nothing(week: _Stored) -> None:
     with pytest.raises(UnknownRunError, match="05-20990101T000000Z is not recorded"):
         _report(week, _command("05-20990101T000000Z"))
     assert _person_entries(week) == ()
+
+
+def test_a_fact_added_by_a_followup_of_the_run_can_be_named(week: _Stored) -> None:
+    answered = ask_demo(
+        run_id=week.run_id,
+        question="Which SKUs block most UAT scenarios?",
+        runs_dir=week.runs,
+        config_dir=DEFAULT_CONFIG_DIR,
+        clock=_Clock(REPORTED - timedelta(hours=1)),
+    )
+    assert "pareto_sku_count.program" in answered.followup.new_fact_ids
+
+    entry = _report(
+        week, _command(week.run_id, "pareto_sku_count.program", ErrorType.NUMBER_MISMATCH)
+    )
+
+    assert _person_entries(week) == (entry,)
 
 
 def test_a_changed_source_records_nothing(week: _Stored) -> None:

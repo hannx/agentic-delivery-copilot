@@ -25,7 +25,7 @@ from delivery_contracts.signals import Signal, WorkItemCitation
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.compute import ComputeResult
-from delivery_copilot.domain.errors import SourceUnavailableError
+from delivery_copilot.domain.errors import SourceUnavailableError, StateError
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot
 from evals.command import CODE_ONLY_TEXT, EvalCollaborators, EvalRequest, run_eval_command
 from evals.result import EvalResult
@@ -718,3 +718,19 @@ def test_without_reported_misses_the_count_is_zero(tmp_path: Path) -> None:
         (tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text()
     )
     assert result.human_caught.total == 0
+
+
+def test_a_failing_read_of_reported_misses_stops_the_eval_before_any_run(tmp_path: Path) -> None:
+    def reported_misses(program_id: str) -> tuple[ErrorLogEntry, ...]:
+        raise StateError(f"state of Program {program_id} failed: disk I/O error")
+
+    console = _Console()
+    runner = _FakeWeekRunner()
+    collaborators = replace(
+        _collaborators(tmp_path, runner, console), reported_misses=reported_misses
+    )
+    code = run_eval_command(EvalRequest(seed="dev", weeks="1-3"), collaborators)
+
+    assert code == 1
+    assert runner.weeks == []
+    assert console.lines[-1] == "Error: state of Program PRG-ERP failed: disk I/O error"

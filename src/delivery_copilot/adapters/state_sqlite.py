@@ -263,7 +263,11 @@ class SqliteState:
             return tuple(ErrorLogEntry.model_validate_json(payload) for (payload,) in rows)
 
     def person_caught_errors(self, program_id: str) -> tuple[ErrorLogEntry, ...]:
-        """Return the Program's person-caught entries in order; none if it has no state."""
+        """Return the Program's person-caught entries in order; none if it has no state.
+
+        It writes no entry and creates no state; opening an existing state switches on WAL and
+        applies pending migrations, as every other call does.
+        """
         with self._existing(program_id) as connection:
             if connection is None:
                 return ()
