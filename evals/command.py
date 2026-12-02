@@ -2,8 +2,9 @@
 
 The single module the CLI imports from ``evals`` (``delivery_copilot.cli.main``). The CLI
 wires in the week runner and the other collaborators from the composition root, so ``evals``
-never imports adapters. Every count, rate and lead time printed here is computed by code;
-rates and money are rounded once, here, for display.
+never imports adapters. Each repeat also prints its trap and detail cases (Story 4.2);
+``--code-only`` runs without the agent steps. Every count, rate and lead time printed here is
+computed by code; rates and money are rounded once, here, for display.
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ from pathlib import Path
 from typing import Final
 
 from delivery_contracts.answer_key import SignalAnchors
+from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.errors import CopilotError
 from evals.answer_key_store import DEFAULT_ANSWER_KEYS_DIR, LoadedAnswerKey, load_answer_key
 from evals.errors import EvalError, EvalScopeExistsError
+from evals.outputs import RunOutputs, capture_run
 from evals.result import (
     EvalRequestRecord,
     EvalResult,
@@ -26,6 +29,7 @@ from evals.result import (
     earlier_runs,
     write_result,
 )
+from evals.risk_scoring import risk_stability
 from evals.runner import (
     CostEstimate,
     EvalExecution,
@@ -37,6 +41,8 @@ from evals.runner import (
 )
 from evals.scoring import Scorecard, StorylineOutcome, StorylineStatus, score_eval
 from evals.settings import DEFAULT_SETTINGS_PATH, EvalSettings, load_eval_settings
+from evals.trap_report import stability_lines, trap_lines
+from evals.trap_scoring import score_details
 
 EXIT_OK: Final = 0
 EXIT_FAILED: Final = 1
@@ -45,6 +51,11 @@ EVAL_ID_FORMAT: Final = "eval-%Y%m%dT%H%M%SZ"
 NO_COST_TEXT: Final = (
     "This eval makes no model calls and costs nothing: the Weekly Run has no agent steps "
     "yet, so only code raises Signals and the scores cover only what code catches."
+)
+CODE_ONLY_TEXT: Final = (
+    "Code-only eval (--code-only): the Weekly Run's agent steps are left out, so no model is "
+    'called and it costs nothing; cases that need analyst output read "not assessed '
+    '(code-only run)".'
 )
 CANCELLED_TEXT: Final = "Eval cancelled; nothing was run."
 ANCHOR_FIELDS: Final = (
@@ -69,6 +80,8 @@ class EvalRequest:
     allow_heldout: bool = False
     assume_yes: bool = False
     """``--yes``: run without asking, even when the Weekly Run makes model calls."""
+    code_only: bool = False
+    """``--code-only``: run without the agent steps, so no model is called."""
 
 
 @dataclass(frozen=True)
@@ -198,6 +211,9 @@ def _confirmed(
     settings: EvalSettings,
 ) -> bool:
     echo = collaborators.echo
+    if request.code_only:
+        echo(CODE_ONLY_TEXT)
+        return True
     if not parts:
         echo(NO_COST_TEXT)
         return True
@@ -210,7 +226,7 @@ def _confirmed(
 
 
 def _scores(
-    execution: EvalExecution, loaded: LoadedAnswerKey, settings: EvalSettings
+    execution: EvalExecution, loaded: LoadedAnswerKey, settings: EvalSettings, *, code_only: bool
 ) -> tuple[RepeatScore, ...]:
     scores: list[RepeatScore] = []
     for repeat in sorted({run.repeat for run in execution.runs}):
@@ -218,9 +234,19 @@ def _scores(
         weeks = range(runs[0].week, runs[-1].week + 1)
         produced = {run.week: run.signals for run in runs}
         card = score_eval(produced, loaded.key, weeks, settings.thresholds)
+        details = score_details(runs, loaded.key, settings.traps, code_only=code_only)
         scope = execution.scopes[repeat - 1]
-        scores.append(RepeatScore(repeat=repeat, scope=scope, scorecard=card))
+        scores.append(RepeatScore(repeat=repeat, scope=scope, scorecard=card, details=details))
     return tuple(scores)
+
+
+def _capture(loaded: LoadedAnswerKey) -> Callable[[StartedRun], RunOutputs]:
+    keys = {weekly.week: weekly for weekly in loaded.key.weeks}
+
+    def capture(started: StartedRun) -> RunOutputs:
+        return capture_run(started, keys[started.snapshot.week])
+
+    return capture
 
 
 def _spend_lines(execution: EvalExecution) -> list[str]:
@@ -248,6 +274,12 @@ def _report(result: EvalResult, eval_dir: Path, echo: Callable[[str], None]) -> 
         )
         for line in _scorecard_lines(card):
             echo(line)
+        if score.details is not None:
+            for line in trap_lines(score.details):
+                echo(line)
+    if result.scorecards:
+        for line in stability_lines(result.risk_stability, len(result.scorecards)):
+            echo(line)
     for line in _spend_lines(result.execution):
         echo(line)
 
@@ -268,7 +300,7 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         msg = f"eval folder {eval_dir} already exists; an eval needs fresh state"
         raise EvalScopeExistsError(msg)
     program_id = loaded.key.program_id
-    parts = collaborators.agent_parts(program_id)
+    parts = () if request.code_only else collaborators.agent_parts(program_id)
     if not _confirmed(request, collaborators, parts, len(weeks) * request.repeats, settings):
         echo(CANCELLED_TEXT)
         return EXIT_FAILED
@@ -289,7 +321,9 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         repeats=request.repeats,
         eval_dir=eval_dir,
         cap_usd=settings.spend.full_eval_max_usd,
+        capture=_capture(loaded),
     )
+    scores = _scores(execution, loaded, settings, code_only=not parts)
     result = EvalResult(
         eval_id=eval_id,
         program_id=program_id,
@@ -302,7 +336,11 @@ def _run(request: EvalRequest, collaborators: EvalCollaborators) -> int:
         additions=loaded.additions,
         agent_parts=tuple(parts),
         execution=execution,
-        scorecards=_scores(execution, loaded, settings),
+        scorecards=scores,
+        risk_stability=risk_stability(
+            [score.details.risks for score in scores if score.details is not None]
+        ),
+        code_only=request.code_only,
     )
     _report(result, eval_dir, echo)
     echo(f"Result: {write_result(result, eval_dir)}")

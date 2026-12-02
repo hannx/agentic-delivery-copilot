@@ -30,6 +30,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC
 from pathlib import Path
 
+from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.signals import Signal
@@ -89,6 +90,12 @@ class StartedRun:
     """The previous final week it was compared with, if any, and its Signals with status."""
     signals: tuple[Signal, ...] = ()
     """Every Signal of the run (code and analysts, merged) with its final ID."""
+    agents: AgentRunSummary | None = None
+    """The agent steps after the verification gate; None for a run without agent steps."""
+    run_signals: RunSignals | None = None
+    """The merged Signals with the analysts' re-IDed work (Risks, CR Candidates, RAG)."""
+    error_log: tuple[ErrorLogEntry, ...] = ()
+    """The Error Log entries the run wrote (injections, gate findings, failed calls)."""
 
 
 def _record_injections(
@@ -363,4 +370,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         computed=computed,
         history=history,
         signals=run_signals.signals,
+        agents=agents,
+        run_signals=run_signals,
+        error_log=tuple(inputs.error_log),
     )

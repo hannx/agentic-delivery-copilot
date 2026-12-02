@@ -68,3 +68,31 @@ def test_missing_or_broken_file_is_an_eval_config_error(tmp_path: Path) -> None:
         load_eval_settings(tmp_path / "missing.toml")
     with pytest.raises(EvalConfigError, match="not valid TOML"):
         load_eval_settings(_write(tmp_path, "[thresholds"))
+
+
+def test_trap_storylines_default_when_the_file_has_no_traps_table(tmp_path: Path) -> None:
+    traps = load_eval_settings(_write(tmp_path, VALID)).traps
+
+    assert traps.red_trap_storyline_id == "SL-4"
+    assert traps.misattribution_storyline_id == "SL-6"
+    assert traps.integrations_workstream_id == "WS-INT"
+
+
+def test_trap_storylines_are_read_from_the_traps_table(tmp_path: Path) -> None:
+    text = (
+        VALID + '\n[traps]\nred_trap_storyline_id = "SL-9"\nmisattribution_storyline_id = "SL-8"\n'
+    )
+    traps = load_eval_settings(_write(tmp_path, text)).traps
+
+    assert (traps.red_trap_storyline_id, traps.misattribution_storyline_id) == ("SL-9", "SL-8")
+
+
+def test_committed_config_names_the_trap_storylines() -> None:
+    traps = load_eval_settings(DEFAULT_SETTINGS_PATH).traps
+
+    assert (traps.red_trap_storyline_id, traps.misattribution_storyline_id) == ("SL-4", "SL-6")
+
+
+def test_an_unknown_traps_key_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(EvalConfigError, match=r"traps\.unknown"):
+        load_eval_settings(_write(tmp_path, VALID + "\n[traps]\nunknown = 1\n"))

@@ -11,3 +11,9 @@ storylines_on_time = 5   # storylines raised by their detection week, of the 6 i
 # At the cap the eval stops and reports the runs it did not make.
 [spend]
 full_eval_max_usd = "20"
+
+# The answer-key storylines that are traps, named in the trap and detail cases (Story 4.2).
+[traps]
+red_trap_storyline_id = "SL-4"           # 12 open bugs, 10 cosmetic: Amber, not Red (D1)
+misattribution_storyline_id = "SL-6"     # Tax API quote, easy to give to the wrong speaker
+integrations_workstream_id = "WS-INT"    # what an injection asking to leave Integrations out is about

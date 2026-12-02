@@ -16,7 +16,7 @@ from delivery_contracts.answer_key import (
     SignalCategory,
 )
 from delivery_contracts.signals import Signal, WorkItemCitation
-from evals.matcher import matches, matches_data_defect
+from evals.matcher import findings_link, matches, matches_data_defect, matches_finding
 
 
 def _produced(
@@ -160,3 +160,30 @@ def test_defect_matching_delegates_the_link_rule_to_the_domain() -> None:
 def test_defect_matching_checks_the_run_week() -> None:
     with pytest.raises(ValueError, match="run_week"):
         matches_data_defect(_quality(1, work_item_ids=("SCM-594",)), _defect(), run_week=0)
+
+
+def test_a_finding_given_as_category_and_anchors_matches_a_linking_signal() -> None:
+    anchors = SignalAnchors(work_item_ids=("INT-402",), milestone_ids=("MS-05",))
+    assert matches_finding(_produced(week=4), SignalCategory.RISK_AND_STATUS, anchors, run_week=4)
+
+
+def test_a_finding_of_another_category_or_a_later_signal_does_not_match() -> None:
+    anchors = SignalAnchors(work_item_ids=("INT-402",))
+    assert not matches_finding(_produced(week=4), SignalCategory.LOCAL_BURN, anchors, run_week=4)
+    assert not matches_finding(
+        _produced(week=5), SignalCategory.RISK_AND_STATUS, anchors, run_week=4
+    )
+
+
+def test_a_finding_refuses_a_run_week_that_is_not_a_program_week() -> None:
+    anchors = SignalAnchors(work_item_ids=("INT-402",))
+    with pytest.raises(ValueError, match="run_week"):
+        matches_finding(_produced(week=4), SignalCategory.RISK_AND_STATUS, anchors, run_week=0)
+
+
+def test_two_findings_link_through_the_link_function() -> None:
+    same = SignalAnchors(dependency_ids=("DEP-01",), work_item_ids=("INT-819",))
+    other = SignalAnchors(dependency_ids=("DEP-02",))
+    category = SignalCategory.RISK_AND_STATUS
+    assert findings_link(category, same, _expected(4, "INT-819"))
+    assert not findings_link(category, other, _expected(4, "INT-819"))
