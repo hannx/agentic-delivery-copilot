@@ -1,6 +1,6 @@
 # SteerCo Pack: visual standard
 
-Status: **DRAFT, awaiting owner approval.** Story 5.2 does not start until the owner ticks the decision list at the end (or lists changes there).
+Status: **APPROVED by the owner on 2 Dec 2026, as drafted.** Story 5.2 builds the fictional template to this standard.
 
 This is the short visual standard that Story 5.2 needs before Claude Code builds the fictional .pptx template (PRD FR-18, Open Question 10). It sets colours, fonts and layout only. What the slides say is set by the SteerCo guideline Skill and the Pack writer (Story 5.3); the readiness checks are Story 5.7. The template sits behind ArtifactPort's pptx adapter (python-pptx 1.0.x), which renders a structured pack model and computes nothing.
 
@@ -99,14 +99,14 @@ Only the regular SteerCo variant is in the MVP.
 
 ## Owner decision
 
-Tick to approve, or write the change next to the item.
+Approved as drafted on 2 Dec 2026 (owner: "Approve as drafted").
 
-- [ ] Fictional brand name *Quillmere Partners*, wordmark only, no logo (or changes listed here)
-- [ ] Colour palette and roles, including Okabe–Ito RAG colours with the words RED / AMBER / GREEN on every chip (or changes listed here)
-- [ ] Arial with Helvetica / Liberation Sans fallback, and the type sizes (or changes listed here)
-- [ ] 16:9 at 13.333 × 7.5 in, margins and 12-column grid (or changes listed here)
-- [ ] Cover and content-slide layouts, section divider and Read-back layout (or changes listed here)
-- [ ] Action-title style: one sentence, ≤ 15 words, no full stop, number from a fact (or changes listed here)
-- [ ] Footer: source and as-of date left, page number right, `DD Mon YYYY` dates (or changes listed here)
-- [ ] Citations in the review version: bracket after the Claim, 9 pt grey; Lilac placeholders; `[Unverified]` marker (or changes listed here)
-- [ ] Slide order as in FR-18 (or changes listed here)
+- [x] Fictional brand name *Quillmere Partners*, wordmark only, no logo (or changes listed here)
+- [x] Colour palette and roles, including Okabe–Ito RAG colours with the words RED / AMBER / GREEN on every chip (or changes listed here)
+- [x] Arial with Helvetica / Liberation Sans fallback, and the type sizes (or changes listed here)
+- [x] 16:9 at 13.333 × 7.5 in, margins and 12-column grid (or changes listed here)
+- [x] Cover and content-slide layouts, section divider and Read-back layout (or changes listed here)
+- [x] Action-title style: one sentence, ≤ 15 words, no full stop, number from a fact (or changes listed here)
+- [x] Footer: source and as-of date left, page number right, `DD Mon YYYY` dates (or changes listed here)
+- [x] Citations in the review version: bracket after the Claim, 9 pt grey; Lilac placeholders; `[Unverified]` marker (or changes listed here)
+- [x] Slide order as in FR-18 (or changes listed here)
