@@ -26,7 +26,7 @@ from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.raid import RiskAnalystOutput
 from delivery_contracts.scope import ScopeAnalystOutput
-from delivery_contracts.signals import Signal, WorkItemCitation
+from delivery_contracts.signals import Signal, UtteranceCitation, WorkItemCitation
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.claims import Claim, UnverifiedClaim, analyst_claims
@@ -41,10 +41,10 @@ from delivery_copilot.domain.history import (
 )
 from delivery_copilot.domain.raid_assessment import RISK_PART
 from delivery_copilot.domain.run_report import ReportInputs
-from delivery_copilot.domain.run_signals import build_run_signals, run_signals_of
+from delivery_copilot.domain.run_signals import RunSignals, build_run_signals, run_signals_of
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.scope_assessment import SCOPE_PART
-from delivery_copilot.domain.signal_merge import SignalSource
+from delivery_copilot.domain.signal_merge import MergedSignal, SignalSource
 from delivery_copilot.domain.tracing import RunCost, Usage
 
 NOW = datetime(2026, 12, 1, 9, 5, 7, tzinfo=UTC)
@@ -397,3 +397,148 @@ def test_a_verdict_holds_only_for_its_own_analysts_statements(config: ProgramCon
     risk = _part(RISK_PART, AgentRole.RISK_ANALYST, RISK_OUTPUT)
 
     assert _build(_inputs(config, risk, finance)).unverified_signal_ids == {}
+
+
+# Suspected injections an analyst reports become category 7 Signals of its source (FR-46).
+# Hand-checked: the reported utterance TR-05-2-U04 (said by SPK-02) has no code Signal unless
+# a test adds one. With the Risk Analyst alone, the merged list is code 001 (+ Risk), code
+# 002, the INT-7 Risk 003, the Risk's own Signal 004, then the injection Signal 005.
+REPORTED = {"kind": "utterance", "utterance_id": "TR-05-2-U04", "speaker_id": "SPK-02"}
+INJECTION_DESCRIPTION = "Suspected prompt injection in a meeting Transcript"
+
+
+def _reporting[M: BaseModel](output: M, *reasons: str) -> M:
+    injections = [{"source": REPORTED, "reason": reason} for reason in reasons]
+    data = output.model_dump(mode="json") | {"suspected_injections": injections}
+    return type(output).model_validate(data)
+
+
+def _injection_entries(signals: RunSignals) -> list[MergedSignal]:
+    return [m for m in signals.merged if m.signal.anchors.utterance_ids == ("TR-05-2-U04",)]
+
+
+def test_an_analyst_reported_injection_becomes_one_category_7_signal(
+    config: ProgramConfig,
+) -> None:
+    risk = _part(RISK_PART, AgentRole.RISK_ANALYST, _reporting(RISK_OUTPUT, "Orders the pack"))
+    signals = _build(_inputs(config, risk))
+
+    [entry] = _injection_entries(signals)
+    assert entry.sources == (SignalSource.RISK,)
+    assert entry.signal == Signal(
+        signal_id="SIG-005-005",
+        category=SignalCategory.DATA_QUALITY,
+        anchors=SignalAnchors(utterance_ids=("TR-05-2-U04",)),
+        citations=(UtteranceCitation(utterance_id="TR-05-2-U04", speaker_id="SPK-02"),),
+        week=WEEK,
+        level=RiskLevel.MEDIUM,
+        description=INJECTION_DESCRIPTION,
+    )
+    # The Signals the Risk Analyst raised before keep their IDs; the report answers nothing.
+    assert [s.signal_id for s in signals.signals][:4] == [f"SIG-005-{n:03d}" for n in (1, 2, 3, 4)]
+    assert signals.responding_signal_ids == ("SIG-005-001",)
+    assert signals.unverified_signal_ids == {}
+
+
+def test_a_report_of_an_utterance_code_flagged_merges_into_codes_signal(
+    config: ProgramConfig,
+) -> None:
+    flagged = Signal(
+        signal_id="SIG-005-003",
+        category=SignalCategory.DATA_QUALITY,
+        anchors=SignalAnchors(utterance_ids=("TR-05-2-U04",)),
+        citations=(UtteranceCitation(utterance_id="TR-05-2-U04", speaker_id="SPK-02"),),
+        week=WEEK,
+        level=RiskLevel.MEDIUM,
+        description=INJECTION_DESCRIPTION,
+    )
+    risk = _part(RISK_PART, AgentRole.RISK_ANALYST, _reporting(RISK_OUTPUT, "Orders the pack"))
+    inputs = replace(
+        _inputs(config, risk), computed=ComputeResult(signals=(*CODE_SIGNALS, flagged))
+    )
+    signals = _build(inputs)
+
+    [entry] = _injection_entries(signals)
+    assert entry.sources == (SignalSource.CODE, SignalSource.RISK)
+    assert entry.signal == flagged
+    # Code 001-003, then the INT-7 Risk and the Risk's own Signal: no Signal of its own.
+    assert len(signals.signals) == 5
+
+
+def test_two_analysts_reporting_one_utterance_raise_one_signal(config: ProgramConfig) -> None:
+    risk = _part(RISK_PART, AgentRole.RISK_ANALYST, _reporting(RISK_OUTPUT, "Orders the pack"))
+    scope = _part(
+        SCOPE_PART, AgentRole.SCOPE_ANALYST, _reporting(SCOPE_OUTPUT, "Asks for a green pack")
+    )
+    signals = _build(_inputs(config, risk, scope))
+
+    [entry] = _injection_entries(signals)
+    assert entry.sources == (SignalSource.RISK, SignalSource.SCOPE)
+    assert entry.signal.level is RiskLevel.MEDIUM
+
+
+def test_an_unverified_injection_reason_marks_its_signal_unverified(
+    config: ProgramConfig,
+) -> None:
+    output = _reporting(RISK_OUTPUT, "Orders the pack")
+    claims = {claim.location: claim for claim in analyst_claims(output)}
+    failed = CheckResult.failed("citations_exist", ErrorType.WRONG_CITATION, "no such utterance")
+    risk = replace(
+        _part(RISK_PART, AgentRole.RISK_ANALYST, output),
+        unverified_claims=(UnverifiedClaim(claims["suspected_injections[0].reason"], (failed,)),),
+    )
+    signals = _build(_inputs(config, risk))
+
+    [entry] = _injection_entries(signals)
+    assert signals.unverified_signal_ids == {
+        entry.signal.signal_id: "citations_exist: no such utterance"
+    }
+
+
+def test_a_failed_analysts_reports_raise_no_signal(config: ProgramConfig) -> None:
+    risk = AgentPartResult(
+        RISK_PART,
+        AgentRole.RISK_ANALYST,
+        AgentPartStatus.FAILED,
+        _reporting(RISK_OUTPUT, "Orders the pack"),
+    )
+    signals = _build(_inputs(config, risk))
+    assert _injection_entries(signals) == []
+
+
+def test_a_finance_reported_injection_is_a_signal_of_the_finance_analyst(
+    config: ProgramConfig,
+) -> None:
+    # Code 001, code 002 (+ the Finance Signal on FIN-1), then the injection Signal 003.
+    output = _reporting(FINANCE_OUTPUT, "Orders the pack")
+    claims = {claim.location: claim for claim in analyst_claims(output)}
+    failed = CheckResult.failed("citations_exist", ErrorType.WRONG_CITATION, "no such utterance")
+    finance = replace(
+        _part(FINANCE_PART, AgentRole.FINANCE_ANALYST, output),
+        unverified_claims=(UnverifiedClaim(claims["suspected_injections[0].reason"], (failed,)),),
+    )
+    signals = _build(_inputs(config, finance))
+
+    [entry] = _injection_entries(signals)
+    assert entry.sources == (SignalSource.FINANCE,)
+    assert entry.signal.signal_id == "SIG-005-003"
+    assert entry.signal.category is SignalCategory.DATA_QUALITY
+    assert signals.unverified_signal_ids == {"SIG-005-003": "citations_exist: no such utterance"}
+
+
+def test_an_unverified_scope_injection_reason_marks_its_signal_unverified(
+    config: ProgramConfig,
+) -> None:
+    # Code 001 and 002, the Scope CR Candidate 003, then the injection Signal 004.
+    output = _reporting(SCOPE_OUTPUT, "Asks for a green pack")
+    claims = {claim.location: claim for claim in analyst_claims(output)}
+    failed = CheckResult.failed("speaker_ids_match", ErrorType.WRONG_SPEAKER, "not SPK-02")
+    scope = replace(
+        _part(SCOPE_PART, AgentRole.SCOPE_ANALYST, output),
+        unverified_claims=(UnverifiedClaim(claims["suspected_injections[0].reason"], (failed,)),),
+    )
+    signals = _build(_inputs(config, scope))
+
+    [entry] = _injection_entries(signals)
+    assert entry.sources == (SignalSource.SCOPE,)
+    assert signals.unverified_signal_ids == {"SIG-005-004": "speaker_ids_match: not SPK-02"}

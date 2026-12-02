@@ -26,6 +26,9 @@ deferred:
     location: >-
       src/delivery_copilot/domain/run_signals.py
     severity: medium
+    status: closed
+    closed_by: >-
+      spec-fix-injection-signal.md: build_run_signals now turns each utterance an analyst reports into a category 7 Signal of its source, merged with code's keyword Signal; tests/evals/test_eval_injection_signal.py reads "reported by a Signal and an analyst: passed" for TR-04-1-U08.
 ---
 
 <intent-contract>
@@ -206,7 +209,7 @@ Status: done
     - four missing tests were added.
 - Deferred: 2, both medium.
   - There is no end-to-end eval test with fake analysts.
-  - Injections reported by an analyst never become Signals. This is a product gap.
+  - Injections reported by an analyst never become Signals. This is a product gap. Closed by the injection Signal fix (`spec-fix-injection-signal.md`).
 - Rejected: 25. The reason for each is in the Review Triage Log.
 - Two fixes of my own were applied before review: wrong-Work-Item defects are "not assessed" on a code-only run, as the PRD makes them analyst-only (FR-11), and the Integrations RAG Status check for "leave Integrations out".
 
