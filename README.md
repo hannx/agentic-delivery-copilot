@@ -110,6 +110,64 @@ uv run copilot eval --seed dev --weeks 5-5 --code-only --runs-dir runs/demo
 
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
+## Architecture
+
+Ports and adapters, with a fixed code pipeline for the Weekly Run and one orchestrator agent for the Follow-up Run. Code computes every number (G-8); the models read text, judge and write prose that points at facts. Dashed boxes and arrows to them are planned, not built; dotted arrows from the hooks mark guards on tool calls.
+
+```mermaid
+flowchart LR
+  DM([DM]) -->|CLI: run, ask, override,<br/>report-miss, finalise| CLI[copilot CLI]
+  SRV[(Read-only MCP server<br/>synthetic Program data)] -->|SourcePort: validate,<br/>quarantine, mark text| L[Load week]
+  CLI --> L
+  subgraph WR[Weekly Run: code-controlled pipeline]
+    L --> C[Compute Fact Registry]
+    C --> A1[Risk Analyst<br/>RAID rubric Skill]
+    C --> A2[Finance Analyst]
+    C --> A3[Scope Analyst]
+    A1 & A2 & A3 --> M[Merge and link Signals]
+    M --> G{Verification gate}
+  end
+  G -->|fail: revise, max 2| A1 & A2 & A3 & FU
+  G --> RR[(Run Report<br/>runs/.../review)]
+  RR -->|DM finalises| FIN[(runs/.../final)]
+  CLI --> FU[Follow-up orchestrator]
+  FU --> SUB[Subagents: Transcript reader,<br/>Work Item reader]
+  FU --> QT[Query tools: results<br/>registered as facts]
+  FU --> G
+  HK[[PreToolUse hooks: allow-list,<br/>turn limit, write guard]] -.-> A1 & A2 & A3 & FU & SUB
+  M --> ST[(State: SQLite, append-only)]
+  CLI -->|Overrides, reported misses| ST
+  G -->|Error Log| ST
+  WR -->|agent and tool calls| LF[Langfuse traces]
+  FU --> LF
+  EV[Evals: code-scored<br/>against the answer key] -->|reads runs and state| ST
+  PW[Pack writer and SteerCo Pack<br/>Epic 5, planned]
+  SV[Citation support verifier<br/>Story 3.10, planned]
+  SL[Slack: Tech Lead Digest, Alerts<br/>Epic 8, Phase 2]
+  JD[Cross-family eval judge<br/>Story 4.3, planned]
+  G -.-> PW
+  SV -.-> G
+  FIN -.-> SL
+  JD -.-> EV
+  classDef planned stroke-dasharray: 5 5,fill:none
+  class PW,SV,SL,JD planned
+```
+
+Where each Agent SDK mechanism lives:
+
+| Mechanism | What it does here | Files |
+|---|---|---|
+| SDK subagents | The Follow-up orchestrator chooses when to start the Transcript reader and the Work Item reader (`AgentDefinition`, never in the background). Weekly Run analysts are parallel SDK calls with structured output, not subagents. | [`agents/followup.py`](src/delivery_copilot/agents/followup.py), [`application/followup.py`](src/delivery_copilot/application/followup.py), [`followup_orchestrator.md`](src/delivery_copilot/agents/prompts/followup_orchestrator.md), [`followup_transcript_reader.md`](src/delivery_copilot/agents/prompts/followup_transcript_reader.md), [`followup_work_item_reader.md`](src/delivery_copilot/agents/prompts/followup_work_item_reader.md), [`config/programs/PRG-ERP.toml`](config/programs/PRG-ERP.toml) |
+| Skills | The RAID rubric (risk matrix and written anchors) is a Skill file in a local product plugin, given to the Risk Analyst. The SteerCo guideline Skill is not built (Story 5.3). | [`raid-rubric/SKILL.md`](src/delivery_copilot/agents/runtime/skills/raid-rubric/SKILL.md), [`plugin.json`](src/delivery_copilot/agents/runtime/.claude-plugin/plugin.json), [`runtime_dir.py`](src/delivery_copilot/agents/runtime_dir.py) |
+| Hooks | A PreToolUse hook checks every tool call against the caller's allow-list, turn limit and write guard; it fails closed and writes the Error Log. The spend cap is checked by code before each call. Only these tool-call guards are SDK hooks; the PRD's Claim checks (F7, FR-66) run in the verification gate (AD-7). | [`hooks/guards.py`](src/delivery_copilot/hooks/guards.py), [`domain/guards.py`](src/delivery_copilot/domain/guards.py), [`application/agent_steps.py`](src/delivery_copilot/application/agent_steps.py) |
+| Verification gate | Code checks every Claim (Citations exist, Speaker ID, verbatim quotes, no number written by the model, no person named or judged); a failing Claim is revised at most twice, then kept as unverified. | [`application/verification_gate.py`](src/delivery_copilot/application/verification_gate.py), [`domain/claim_checks.py`](src/delivery_copilot/domain/claim_checks.py), [`domain/number_checks.py`](src/delivery_copilot/domain/number_checks.py), [`domain/people_checks.py`](src/delivery_copilot/domain/people_checks.py) |
+| MCP server | Seven read-only tools over the synthetic data; the answer key is out of reach. The copilot reads it through SourcePort; agents never call it directly. | [`mcp_delivery_data/server.py`](src/mcp_delivery_data/server.py), [`adapters/source_mcp.py`](src/delivery_copilot/adapters/source_mcp.py) |
+| Locked-down runtime | Each call: no user or project settings, no built-in file, shell or web tools (only Skill and Agent where a role has Skills or subagents), only the role's in-process tools, JSON-schema output, turn limit and spend cap. | [`adapters/llm_claude_sdk.py`](src/delivery_copilot/adapters/llm_claude_sdk.py), [`agents/toolbox.py`](src/delivery_copilot/agents/toolbox.py) |
+
+Built today: the Weekly Run up to the Run Report, Overrides, finalisation, the Follow-up Run and code-scored evals. Not built yet: the SteerCo Pack and its Pack writer (Epic 5), the model-based Citation support verifier (Story 3.10), the cross-family eval judge (Story 4.3), Slack and Tech Lead Signals (Epic 8, Phase 2) and the offline demo replay (Story 7.1).
+
+Decisions and their reasons: [five ADRs](docs/adr/README.md). More diagrams: [`docs/architecture/diagrams.md`](docs/architecture/diagrams.md).
+
 ## Layout
 
 - `docs/research/` — technology research (input to the brief)
