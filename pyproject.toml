@@ -223,8 +223,12 @@ type = "forbidden"
 source_modules = ["delivery_copilot"]
 forbidden_modules = ["evals", "mcp_delivery_data"]
 # The CLI is an entry point like the composition root: it wires bootstrap into the eval
-# command (Story 4.1). This is the one declared edge; nothing else in the product imports evals.
-ignore_imports = ["delivery_copilot.cli.main -> evals.command"]
+# command (Story 4.1) and calls the eval report command (Story 4.5). These are the declared
+# edges; nothing else in the product imports evals.
+ignore_imports = [
+    "delivery_copilot.cli.main -> evals.command",
+    "delivery_copilot.cli.main -> evals.report_command",
+]
 
 [[tool.importlinter.contracts]]
 name = "Source server depends only on delivery_contracts"
