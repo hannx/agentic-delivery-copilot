@@ -672,6 +672,26 @@ def test_eval_code_only_is_passed_to_the_evaluator() -> None:
     assert spy.calls[0]["request"] == EvalRequest(seed="dev", code_only=True)
 
 
+def test_eval_smoke_is_passed_to_the_evaluator() -> None:
+    spy = _EvaluatorSpy()
+
+    _invoke_eval(spy, "--seed", "dev", "--smoke", "--code-only")
+
+    assert spy.calls[0]["request"] == EvalRequest(seed="dev", smoke=True, code_only=True)
+
+
+def test_default_evaluator_refuses_smoke_with_weeks_with_exit_2(tmp_path: Path) -> None:
+    app = create_app(env={}, configure=_LoggingSpy())
+
+    result = CliRunner().invoke(
+        app, ["eval", "--seed", "dev", "--smoke", "--weeks", "8-8", "--eval-root", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2
+    assert "--smoke runs one week, once" in _plain(result.stderr)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_default_evaluator_code_only_runs_without_asking_or_agent_steps(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

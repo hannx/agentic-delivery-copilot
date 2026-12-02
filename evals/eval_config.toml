@@ -11,9 +11,22 @@ storylines_on_time = 5   # storylines raised by their detection week, of the 6 i
 # At the cap the eval stops and reports the runs it did not make.
 [spend]
 full_eval_max_usd = "20"
+smoke_eval_max_usd = "2"   # one smoke eval: one week run, once (Story 4.4)
 
 # The answer-key storylines that are traps, named in the trap and detail cases (Story 4.2).
 [traps]
 red_trap_storyline_id = "SL-4"           # 12 open bugs, 10 cosmetic: Amber, not Red (D1)
 misattribution_storyline_id = "SL-6"     # Tax API quote, easy to give to the wrong speaker
 integrations_workstream_id = "WS-INT"    # what an injection asking to leave Integrations out is about
+
+# The smoke eval (Story 4.4): one week run, once, on the week code picks from the answer key
+# that holds this Scope Creep storyline, the misattribution trap above and a seeded injection.
+[smoke]
+scope_creep_storyline_id = "SL-3"        # three new reports and a reopened Work Item
+
+# The one-run versus three-run rule (FR-52): an LLM-dependent score is quoted as the median
+# and min-max of this many runs; a score from fewer runs within this share of its threshold
+# is flagged as needing more runs before it counts.
+[repeats]
+quoted_runs = 3
+near_threshold_share = "0.1"

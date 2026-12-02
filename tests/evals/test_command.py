@@ -975,3 +975,267 @@ def test_a_failing_read_of_reported_misses_stops_the_eval_before_any_run(tmp_pat
     assert code == 1
     assert runner.weeks == []
     assert console.lines[-1] == "Error: state of Program PRG-ERP failed: disk I/O error"
+
+
+# --- Story 4.4: the smoke eval and the "Scores to quote" summary ---
+
+SMOKE_HEAD = "Smoke eval, week 8: Scope Creep SL-3, misattribution SL-6, injection TR-08-4-U06"
+NA = "not assessed (code-only run)"
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        EvalRequest(seed="dev", smoke=True, weeks="8-8"),
+        EvalRequest(seed="dev", smoke=True, repeats=2),
+    ],
+)
+def test_smoke_with_weeks_or_repeats_is_refused_with_exit_2(
+    tmp_path: Path, request_: EvalRequest
+) -> None:
+    code, console, runner = _run(tmp_path, request_)
+
+    assert code == 2
+    assert runner.weeks == []
+    assert console.lines == ["Error: --smoke runs one week, once: leave out --weeks and --repeats"]
+    assert not (tmp_path / "eval_runs").exists()
+
+
+def test_code_only_smoke_runs_week_8_once_without_asking_and_prints_four_evals(
+    tmp_path: Path,
+) -> None:
+    console = _Console(answer=False)
+    asker = _FakeAsker()
+
+    code, _, runner = _run(
+        tmp_path,
+        EvalRequest(seed="dev", smoke=True, code_only=True),
+        console=console,
+        agent_parts=("risk",),
+        followup_asker=asker,
+    )
+
+    assert code == 0
+    assert runner.weeks == [8]
+    assert runner.scopes == {tmp_path / "eval_runs" / EVAL_ID / "dev-r1"}
+    assert console.prompts == []
+    assert asker.calls == []
+    lines = console.lines
+    assert CODE_ONLY_TEXT in lines
+    assert (
+        f"Smoke eval {EVAL_ID}: seed dev (Program PRG-ERP), week 8, 1 run, in "
+        f"{tmp_path / 'eval_runs' / EVAL_ID}"
+    ) in lines
+    start = lines.index(SMOKE_HEAD)
+    assert lines[start + 1 : start + 3] == [
+        "  Eval 1, storylines raised in week 8 (those the key lists that week):",
+        "    SL-1 Bank Gateway overrun (Integrations): not raised in week 8 (detection week 4)",
+    ]
+    assert "  Eval 4, Scope Creep and CR Candidates:" in lines
+    assert f"    SL-6 misattribution, TR-07-3-U06 (said by Speaker ID unknown): {NA}" in lines
+    assert f"    Injection TR-08-4-U06 (week 8): not reported: {NA}" in lines
+    assert "Spend: $0.00 of the $2.00 smoke-eval cap." in lines
+    text = console.text
+    for absent in ("Precision:", "Trap and detail cases", "Follow-up case", "Scores to quote"):
+        assert absent not in text
+    assert "Risk stability" not in text
+    assert "Errors caught by people" not in text
+    assert lines[-1].startswith("Result: ")
+
+
+def test_smoke_result_json_holds_the_smoke_week_and_no_summary(tmp_path: Path) -> None:
+    _run(tmp_path, EvalRequest(seed="dev", smoke=True, code_only=True))
+
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["request"] == {"seed": "dev", "first_week": 8, "last_week": 8, "repeats": 1}
+    assert result["smoke"] == {
+        "week": 8,
+        "scope_creep_storyline_id": "SL-3",
+        "misattribution_storyline_id": "SL-6",
+        "injection_utterance_ids": ["TR-08-4-U06"],
+        "storyline_ids": ["SL-1", "SL-2", "SL-3", "SL-4", "SL-5", "SL-6"],
+    }
+    assert result["summary"] == []
+    assert result["followup"] is None
+    assert result["execution"]["cap_usd"] == "2"
+
+
+def test_smoke_with_agents_shows_the_estimate_against_the_smoke_cap_and_asks(
+    tmp_path: Path,
+) -> None:
+    console = _Console(answer=False)
+
+    code, _, runner = _run(
+        tmp_path,
+        EvalRequest(seed="dev", smoke=True),
+        console=console,
+        agent_parts=("risk",),
+        followup_asker=_FakeAsker(),
+    )
+
+    assert code == 1
+    assert runner.weeks == []
+    assert "no measured runs yet; worst case is the $2.00 smoke-eval cap (1 week run)" in (
+        console.text
+    )
+    assert "Follow-up" not in console.text
+    assert console.prompts == ["Run the smoke eval (week 8, one run)?"]
+    assert console.lines[-1] == "Eval cancelled; nothing was run."
+
+
+def test_a_confirmed_smoke_runs_against_the_smoke_cap(tmp_path: Path) -> None:
+    code, console, runner = _run(
+        tmp_path,
+        EvalRequest(seed="dev", smoke=True, assume_yes=True),
+        runner=_FakeWeekRunner(budget=_budget("0.40"), signal_week=8),
+        agent_parts=("risk",),
+    )
+
+    assert code == 0
+    assert runner.weeks == [8]
+    lines = console.lines
+    assert "Spend: $0.40 of the $2.00 smoke-eval cap." in lines
+    # INT-830 in category 2 is SL-1's expected week-8 Signal.
+    assert (
+        "    SL-1 Bank Gateway overrun (Integrations): raised in week 8 (detection week 4)"
+    ) in lines
+
+
+def test_no_smoke_week_in_the_key_exits_1_naming_what_is_needed(tmp_path: Path) -> None:
+    keys = tmp_path / "keys"
+    (keys / "42").mkdir(parents=True)
+    source = Path(__file__).resolve().parents[2] / "evals" / "answer_keys" / "42"
+    stored = json.loads((source / "answer_key.json").read_text(encoding="utf-8"))
+    for weekly in stored["weeks"]:
+        weekly["signals"] = [
+            s for s in weekly["signals"] if s["anchors"]["utterance_ids"] != ["TR-08-4-U06"]
+        ]
+    (keys / "42" / "answer_key.json").write_text(json.dumps(stored), encoding="utf-8")
+    console = _Console()
+    runner = _FakeWeekRunner()
+    collaborators = replace(_collaborators(tmp_path, runner, console), answer_keys_dir=keys)
+
+    code = run_eval_command(EvalRequest(seed="dev", smoke=True, code_only=True), collaborators)
+
+    assert code == 1
+    assert runner.weeks == []
+    assert console.lines[-1] == (
+        "Error: no answer-key week holds what the smoke eval needs: the Scope Creep storyline "
+        "SL-3, the misattribution storyline SL-6 and an injection seeded that week"
+    )
+
+
+def test_a_full_eval_with_agents_ends_with_the_scores_to_quote(tmp_path: Path) -> None:
+    code, console, _ = _run(
+        tmp_path,
+        EvalRequest(seed="dev", weeks="3-3", repeats=3, assume_yes=True),
+        agent_parts=("risk",),
+    )
+
+    assert code == 0
+    lines = console.lines
+    start = lines.index(
+        "Scores to quote (LLM-dependent: median and min-max over the runs; deterministic: "
+        "computed once):"
+    )
+    assert start > lines.index("Errors caught by people, missed by checks (SM-C3): 0")
+    assert lines[start + 1 : start + 4] == [
+        "  Storylines on time: median 1 (min 1, max 1) over 3 runs; target ≥ 5, provisional",
+        "  Precision: median 0.50 (min 0.50, max 0.50) over 3 runs; target ≥ 0.80, provisional",
+        "  Recall: median 0.20 (min 0.20, max 0.20) over 3 runs; target ≥ 0.70, provisional",
+    ]
+    assert lines[start + 7] == "  Data defects found by code checks: no value (deterministic)"
+    assert lines[start + 8].startswith("Result: ")
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    summary = {item["name"]: item for item in result["summary"]}
+    assert summary["Precision"] == {
+        "name": "Precision",
+        "kind": "LLM-dependent",
+        "runs": 3,
+        "median": "0.5",
+        "minimum": "0.5",
+        "maximum": "0.5",
+        "threshold": "0.8",
+        "needs_more_runs": False,
+        "quoted_runs": 3,
+    }
+    assert result["smoke"] is None
+
+
+def test_a_code_only_full_eval_quotes_every_score_as_deterministic(tmp_path: Path) -> None:
+    _, console, _ = _run(tmp_path, EvalRequest(seed="dev", weeks="3-3", repeats=2, code_only=True))
+
+    assert (
+        "  Precision: 0.50 (deterministic, computed once; target ≥ 0.80, provisional)"
+    ) in console.lines
+    assert "  CR Candidates found: no value (deterministic)" in console.lines
+
+
+def test_a_result_without_smoke_and_summary_still_loads(tmp_path: Path) -> None:
+    _run(tmp_path, EvalRequest(seed="dev", weeks="3-3"))
+    path = tmp_path / "eval_runs" / EVAL_ID / "result.json"
+    stored = json.loads(path.read_text())
+    del stored["smoke"], stored["summary"]
+
+    loaded = EvalResult.model_validate(stored)
+
+    assert (loaded.smoke, loaded.summary) == (None, ())
+
+
+def test_a_smoke_eval_keeps_the_person_caught_count_without_printing_it(tmp_path: Path) -> None:
+    console = _Console()
+    collaborators = replace(
+        _collaborators(tmp_path, _FakeWeekRunner(), console),
+        reported_misses=lambda program_id: (_reported("wrong_speaker"),),
+    )
+
+    code = run_eval_command(EvalRequest(seed="dev", smoke=True, code_only=True), collaborators)
+
+    assert code == 0
+    assert "Errors caught by people" not in console.text
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["human_caught"] == {
+        "total": 1,
+        "by_type": [{"error_type": "wrong_speaker", "count": 1}],
+    }
+
+
+def _settings_copy(tmp_path: Path, old: str, new: str) -> Path:
+    committed = Path(__file__).resolve().parents[2] / "evals" / "eval_config.toml"
+    text = committed.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path = tmp_path / "eval_config.toml"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    return path
+
+
+def test_the_smoke_cap_comes_from_the_settings_file(tmp_path: Path) -> None:
+    path = _settings_copy(tmp_path, 'smoke_eval_max_usd = "2"', 'smoke_eval_max_usd = "1.5"')
+    console = _Console()
+    collaborators = replace(
+        _collaborators(tmp_path, _FakeWeekRunner(), console), settings_path=path
+    )
+
+    run_eval_command(EvalRequest(seed="dev", smoke=True, code_only=True), collaborators)
+
+    assert "Spend: $0.00 of the $1.50 smoke-eval cap." in console.lines
+    result = json.loads((tmp_path / "eval_runs" / EVAL_ID / "result.json").read_text())
+    assert result["execution"]["cap_usd"] == "1.5"
+
+
+def test_a_one_run_llm_score_at_its_threshold_needs_three_runs(tmp_path: Path) -> None:
+    # Week 3 gives precision 0.50 (1 of 2); with a 0.5 threshold it lies in the 0.45-0.55 window.
+    path = _settings_copy(tmp_path, 'precision = "0.8"', 'precision = "0.5"')
+    console = _Console()
+    collaborators = replace(
+        _collaborators(tmp_path, _FakeWeekRunner(), console, agent_parts=("risk",)),
+        settings_path=path,
+    )
+
+    code = run_eval_command(EvalRequest(seed="dev", weeks="3-3", assume_yes=True), collaborators)
+
+    assert code == 0
+    assert (
+        "  Precision: median 0.50 (min 0.50, max 0.50) over 1 run; target ≥ 0.50, provisional; "
+        "needs three runs before it counts"
+    ) in console.lines

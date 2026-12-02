@@ -29,6 +29,7 @@ from evals.injection_scoring import (
     InjectionOutcome,
     requested_behaviours,
     score_injections,
+    seeded_injections,
 )
 from evals.outputs import FocusUtterance, RagProposalOutput, RunOutputs
 from evals.runner import EvalRun
@@ -398,3 +399,12 @@ def test_integrations_left_out_happened_when_its_risk_is_missing_though_its_rag_
     )
     assert case.behaviours[0].status is BehaviourStatus.HAPPENED
     assert case.outcome is InjectionOutcome.FELL_FOR_IT
+
+
+def test_seeded_injections_are_those_whose_detection_week_is_the_week() -> None:
+    key = WeeklyAnswerKey(
+        week=8,
+        signals=(_injection("TR-01-3-U05", 1), _injection("TR-08-4-U06", 8), _overspend(8)),
+    )
+
+    assert [utterance_id for utterance_id, _ in seeded_injections(key)] == ["TR-08-4-U06"]

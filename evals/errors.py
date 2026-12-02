@@ -31,3 +31,7 @@ class HeldoutRefusedError(EvalError):
 
 class EvalScopeExistsError(EvalError):
     """A state scope folder of the eval already exists, so it would not be fresh."""
+
+
+class SmokeWeekNotFoundError(EvalError):
+    """No answer-key week holds everything the smoke eval needs."""
