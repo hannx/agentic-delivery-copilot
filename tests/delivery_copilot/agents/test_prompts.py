@@ -83,3 +83,16 @@ def test_the_pack_writer_prompt_states_the_client_safe_rule() -> None:
     prompt = load_prompt("pack_writer")
     assert "never mention margin, the rate card" in prompt
     assert "(CV, CPI, EAC, ETC, VAC, TCPI)" in prompt
+
+
+def test_the_pack_editor_prompt_names_its_inputs_outputs_and_rules() -> None:
+    prompt = load_prompt("pack_editor")
+    assert prompt == (PROMPTS_DIR / "pack_editor.md").read_text(encoding="utf-8")
+    assert "is marked as untrusted data (see the rule at the end of this prompt)" in prompt
+    assert "`<dm-request>`" in prompt
+    assert "`[[fact:<fact_id>]]`" in prompt
+    for name in ("`changes`", "`summary`", "`blocks`", "`facts`", "`location`", "`new_text`"):
+        assert name in prompt
+    assert "`notes.decision_detail[i][n]`" in prompt
+    for term in (*INTERNAL_TERMS, *INTERNAL_ACRONYMS):
+        assert term in prompt or term in {"utilization", "contingencies"}, term
