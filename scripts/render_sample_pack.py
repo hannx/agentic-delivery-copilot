@@ -4,6 +4,10 @@ Run ``uv run python scripts/render_sample_pack.py``. It builds the pack view fro
 in ``sample_pack.py`` (invented Program, facts and RAG Statuses; no model call) and writes
 the review deck, with Citations next to Claims, and the final deck, without them. Open both
 in PowerPoint and Keynote to check they open without a repair prompt.
+
+``--style config/pack-styles/<client>.toml`` draws the decks in a client's brand, fonts and
+colours (copy ``default.toml`` and change what the client's style guide says); without it the
+approved consulting style is used.
 """
 
 from __future__ import annotations
@@ -16,7 +20,10 @@ from typing import Final
 
 from sample_pack import sample_pack, sample_registry, sample_review
 
+from delivery_contracts.pack_style import PackStyle
+from delivery_copilot.adapters.config_toml import load_pack_style
 from delivery_copilot.adapters.pack_pptx import PptxPackRenderer
+from delivery_copilot.domain.errors import PackStyleError
 from delivery_copilot.domain.overrides import effective_state
 from delivery_copilot.domain.pack import PackVariant
 from delivery_copilot.domain.pack_view import build_pack_view
@@ -25,12 +32,15 @@ DEFAULT_OUT: Final = Path("runs/demo/sample-pack.pptx")
 BOTH: Final = "both"
 
 
-def _write(path: Path, variant: PackVariant) -> None:
+USAGE_ERROR: Final = 2
+
+
+def _write(path: Path, variant: PackVariant, style: PackStyle) -> None:
     view = build_pack_view(
         sample_pack(), sample_registry(), effective_state(sample_review()), variant
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(PptxPackRenderer().render_pack(view))
+    path.write_bytes(PptxPackRenderer(style).render_pack(view))
     sys.stdout.write(f"{variant.value} pack: {path}\n")
 
 
@@ -44,13 +54,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=BOTH,
         help="which deck to write (default: both)",
     )
+    parser.add_argument(
+        "--style", type=Path, help="style file (brand, fonts, colours); default: approved style"
+    )
     args = parser.parse_args(argv)
+    try:
+        style = load_pack_style(args.style) if args.style else PackStyle()
+    except PackStyleError as error:
+        sys.stderr.write(f"{error}\n")
+        return USAGE_ERROR
     out: Path = args.out
     if args.variant == BOTH:
-        _write(out, PackVariant.REVIEW)
-        _write(out.with_name(f"{out.stem}-final{out.suffix}"), PackVariant.FINAL)
+        _write(out, PackVariant.REVIEW, style)
+        _write(out.with_name(f"{out.stem}-final{out.suffix}"), PackVariant.FINAL, style)
     else:
-        _write(out, PackVariant(args.variant))
+        _write(out, PackVariant(args.variant), style)
     return 0
 
 

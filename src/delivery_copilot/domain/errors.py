@@ -130,3 +130,7 @@ class InvalidPackRagError(CopilotError):
 
 class PackTextTooLongError(CopilotError):
     """A SteerCo Pack text that cannot continue on another slide is too long to fit its box."""
+
+
+class PackStyleError(CopilotError):
+    """A SteerCo Pack style file is missing, unreadable or invalid; the message names the fields."""

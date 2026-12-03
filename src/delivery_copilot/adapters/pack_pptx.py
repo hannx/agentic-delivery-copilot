@@ -1,9 +1,11 @@
 """The SteerCo Pack pptx renderer (python-pptx 1.0.x behind PackArtifactPort, Story 5.2).
 
-It draws a :class:`PackView` on the fictional template of :mod:`pptx_theme` and decides
+It draws a :class:`PackView` in a :class:`PackStyle` (brand, fonts, colours; the approved
+consulting standard by default) on the fixed geometry of :mod:`pptx_theme`, and decides
 nothing: order, values, RAG Statuses, page numbers, footers and Citations all come from the
-view. Text is set as plain runs, never interpreted. Shapes carry fixed names (``Title``,
-``Footer``, ``Page number``, ``RAG <n>``) so tests and later stories can find them.
+view. Every shape is drawn flat: no theme style, shadow or gradient. Text is set as plain runs,
+never interpreted. Shapes carry fixed names (``Title``, ``Footer``, ``Page number``,
+``RAG <n>``) so tests and later stories can find them.
 """
 
 from __future__ import annotations
@@ -17,12 +19,14 @@ from pptx.dml.color import RGBColor
 from pptx.dml.fill import FillFormat
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.shapes.autoshape import Shape
 from pptx.shapes.shapetree import SlideShapes
 from pptx.slide import Slide
 from pptx.text.text import TextFrame, _Paragraph
 from pptx.util import Emu, Length
 
+from delivery_contracts.pack_style import PackStyle
 from delivery_copilot.adapters import pptx_theme as t
 from delivery_copilot.domain.pack_layouts import (
     CellView,
@@ -31,6 +35,7 @@ from delivery_copilot.domain.pack_layouts import (
     ListLayout,
     OptionsLayout,
     PackView,
+    RagMark,
     SlideView,
     StatusLayout,
     TableLayout,
@@ -41,7 +46,6 @@ _BLANK_LAYOUT = 6
 """The default template's blank slide layout."""
 _DOT = "\N{BLACK CIRCLE} "
 _RECOMMENDED = "Draft recommendation"
-
 
 _FROM_HEX: Callable[[str], RGBColor] = RGBColor.from_string
 """python-pptx leaves some methods unannotated; typed handles keep mypy --strict meaningful."""
@@ -56,13 +60,77 @@ def _new_paragraph(frame: TextFrame) -> _Paragraph:
     return add()
 
 
-def _solid(fill: FillFormat) -> None:
+def _solid(fill: FillFormat, colour: str) -> None:
     solid: Callable[[], None] = fill.solid
     solid()
+    fill.fore_color.rgb = _rgb(colour)
 
 
 Box = tuple[int, int, int, int]
 """Left, top, width, height in EMU."""
+
+
+@dataclass(frozen=True)
+class _Run:
+    """How a run of text looks."""
+
+    size: Length
+    colour: str
+    font: str
+    bold: bool = False
+
+
+@dataclass(frozen=True)
+class _Palette:
+    """The run looks of one :class:`PackStyle`."""
+
+    style: PackStyle
+
+    def run(
+        self,
+        size: Length = t.BODY_SIZE,
+        colour: str = "",
+        *,
+        title: bool = False,
+        bold: bool = False,
+    ) -> _Run:
+        fonts = self.style.fonts
+        return _Run(
+            size, colour or self.style.colours.text, fonts.title if title else fonts.body, bold
+        )
+
+    @property
+    def body(self) -> _Run:
+        return self.run()
+
+    @property
+    def table(self) -> _Run:
+        return self.run(t.TABLE_SIZE)
+
+    @property
+    def small(self) -> _Run:
+        return self.run(t.SMALL_SIZE, self.style.colours.muted)
+
+    @property
+    def label(self) -> _Run:
+        return self.run(t.SECTION_SIZE, self.style.colours.muted, bold=True)
+
+    @property
+    def strong(self) -> _Run:
+        return self.run(colour=self.style.colours.primary, bold=True)
+
+    @property
+    def bullet(self) -> _Run:
+        return self.run(colour=self.style.colours.accent)
+
+    def rag(self, mark: RagMark) -> str:
+        rag = self.style.rag
+        return {
+            RagMark.GREEN: rag.green,
+            RagMark.AMBER: rag.amber,
+            RagMark.RED: rag.red,
+            RagMark.CANNOT_ASSESS: rag.cannot_assess,
+        }[mark]
 
 
 def _box(shapes: SlideShapes, name: str, box: Box) -> TextFrame:
@@ -76,38 +144,20 @@ def _box(shapes: SlideShapes, name: str, box: Box) -> TextFrame:
     return frame
 
 
-@dataclass(frozen=True)
-class _Style:
-    """How a run of text looks."""
-
-    size: Length = t.BODY_SIZE
-    colour: str = t.BODY
-    font: str = t.BODY_FONT
-    bold: bool = False
-
-
-_BODY = _Style()
-_TABLE = _Style(size=t.TABLE_SIZE)
-_SMALL_MUTED = _Style(size=t.SMALL_SIZE, colour=t.MUTED)
-_LABEL = _Style(size=t.SECTION_SIZE, colour=t.MUTED, bold=True)
-_NAVY_BOLD = _Style(colour=t.NAVY, bold=True)
-_BULLET = _Style(colour=t.ACCENT)
-
-
-def _run(paragraph: _Paragraph, text: str, style: _Style = _BODY) -> None:
+def _put(paragraph: _Paragraph, text: str, look: _Run) -> None:
     run = paragraph.add_run()
     run.text = text
-    run.font.name = style.font
-    run.font.size = style.size
-    run.font.bold = style.bold
-    run.font.color.rgb = _rgb(style.colour)
+    run.font.name = look.font
+    run.font.size = look.size
+    run.font.bold = look.bold
+    run.font.color.rgb = _rgb(look.colour)
 
 
-def _text(paragraph: _Paragraph, view: TextView, style: _Style = _BODY) -> None:
+def _text(paragraph: _Paragraph, view: TextView, look: _Run, p: _Palette) -> None:
     """Write resolved text, then its Citations small and grey (review variant only)."""
-    _run(paragraph, view.text, style)
+    _put(paragraph, view.text, look)
     if view.citations:
-        _run(paragraph, f"  [{view.citations}]", _SMALL_MUTED)
+        _put(paragraph, f"  [{view.citations}]", p.small)
 
 
 def _first(frame: TextFrame) -> _Paragraph:
@@ -120,62 +170,78 @@ def _paragraph(frame: TextFrame) -> _Paragraph:
     return first if not first.runs and len(frame.paragraphs) == 1 else _new_paragraph(frame)
 
 
+def _flat(shape: Shape, colour: str) -> None:
+    """Fill ``shape`` with ``colour``, no outline, and drop its theme style.
+
+    python-pptx gives every auto shape a ``p:style`` that points at the theme's effects;
+    PowerPoint and LibreOffice draw those as a shadow and a gradient. Removing it keeps the
+    shape exactly as set here.
+    """
+    _solid(shape.fill, colour)
+    shape.line.fill.background()
+    element = shape._element
+    theme_style = element.find(qn("p:style"))
+    if theme_style is not None:
+        element.remove(theme_style)
+
+
 def _bar(shapes: SlideShapes, name: str, box: Box, colour: str) -> Shape:
     left, top, width, height = box
     shape = shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(left), Emu(top), Emu(width), Emu(height))
     shape.name = name
-    _solid(shape.fill)
-    shape.fill.fore_color.rgb = _rgb(colour)
-    shape.line.fill.background()
-    shape.shadow.inherit = False
+    _flat(shape, colour)
     return shape
 
 
-def _rag_dot(shapes: SlideShapes, name: str, left: Length, top: Length, rag: str) -> None:
+def _rag_dot(shapes: SlideShapes, name: str, top_left: tuple[int, int], colour: str) -> None:
+    left, top = top_left
     size = t.DOT_SIZE
-    dot = shapes.add_shape(MSO_SHAPE.OVAL, left, Emu(top + size // 2), size, size)
+    dot = shapes.add_shape(MSO_SHAPE.OVAL, Emu(left), Emu(top + size // 2), size, size)
     dot.name = name
-    _solid(dot.fill)
-    dot.fill.fore_color.rgb = _rgb(t.RAG_COLOURS[rag])
-    dot.line.fill.background()
-    dot.shadow.inherit = False
+    _flat(dot, colour)
 
 
-def _cover(slide: Slide, layout: CoverLayout) -> None:
-    shapes = slide.shapes
-    _bar(shapes, "Background", (Emu(0), Emu(0), t.SLIDE_WIDTH, t.SLIDE_HEIGHT), t.NAVY)
-    brand = _box(shapes, "Brand", (t.MARGIN, t.SECTION_TOP + t.GAP, t.CONTENT_WIDTH, t.LINE_HEIGHT))
-    _run(_first(brand), t.BRAND.upper(), _Style(t.SECTION_SIZE, t.LIGHT_ACCENT, bold=True))
+def _cover(slide: Slide, layout: CoverLayout, p: _Palette) -> None:
+    shapes, colours = slide.shapes, p.style.colours
+    _bar(shapes, "Background", (0, 0, t.SLIDE_WIDTH, t.SLIDE_HEIGHT), colours.primary)
+    if p.style.brand:
+        box = (t.MARGIN, t.SECTION_TOP + t.GAP, t.CONTENT_WIDTH, t.LINE_HEIGHT)
+        brand = _box(shapes, "Brand", box)
+        _put(
+            _first(brand),
+            p.style.brand.upper(),
+            p.run(t.SECTION_SIZE, colours.accent_light, bold=True),
+        )
     top = t.COVER_TITLE_TOP
     title = _box(shapes, "Title", (t.MARGIN, top, t.CONTENT_WIDTH, t.TITLE_HEIGHT))
-    _run(_first(title), layout.title, _Style(t.COVER_TITLE_SIZE, t.WHITE, t.TITLE_FONT))
+    _put(_first(title), layout.title, p.run(t.COVER_TITLE_SIZE, colours.cover_text, title=True))
     sub_top = Emu(top + t.TITLE_HEIGHT + t.GAP)
     subtitle = _box(shapes, "Subtitle", (t.MARGIN, sub_top, t.CONTENT_WIDTH, t.LINE_HEIGHT * 2))
-    _run(_first(subtitle), layout.subtitle, _Style(t.TITLE_SIZE, t.LIGHT_ACCENT))
-    _run(_new_paragraph(subtitle), layout.date_line, _Style(colour=t.WHITE))
+    _put(_first(subtitle), layout.subtitle, p.run(t.TITLE_SIZE, colours.accent_light))
+    _put(_new_paragraph(subtitle), layout.date_line, p.run(colour=colours.cover_text))
 
 
-def _heading(slide: Slide, view: SlideView) -> None:
-    shapes = slide.shapes
+def _heading(slide: Slide, view: SlideView, p: _Palette) -> None:
+    shapes, colours = slide.shapes, p.style.colours
     section = _box(shapes, "Section", (t.MARGIN, t.SECTION_TOP, t.CONTENT_WIDTH, t.LINE_HEIGHT))
-    _run(_first(section), view.section.upper(), _Style(t.SECTION_SIZE, t.ACCENT, bold=True))
+    _put(_first(section), view.section.upper(), p.run(t.SECTION_SIZE, colours.accent, bold=True))
     title = _box(shapes, "Title", (t.MARGIN, t.TITLE_TOP, t.CONTENT_WIDTH, t.TITLE_HEIGHT))
     title.vertical_anchor = MSO_ANCHOR.BOTTOM
-    _text(_first(title), view.title, _Style(t.TITLE_SIZE, t.NAVY, t.TITLE_FONT))
-    _bar(shapes, "Rule", (t.MARGIN, t.RULE_TOP, t.CONTENT_WIDTH, t.RULE_HAIRLINE), t.NAVY)
+    _text(_first(title), view.title, p.run(t.TITLE_SIZE, colours.primary, title=True), p)
+    rule = (t.MARGIN, t.RULE_TOP, t.CONTENT_WIDTH, t.RULE_HAIRLINE)
+    _bar(shapes, "Rule", rule, colours.primary)
 
 
-def _footer(slide: Slide, view: SlideView) -> None:
+def _footer(slide: Slide, view: SlideView, p: _Palette) -> None:
     if view.footer is None:
         return
     width = Emu(t.CONTENT_WIDTH - t.ROW_HEIGHT * 2)
     footer = _box(slide.shapes, "Footer", (t.MARGIN, t.FOOTER_TOP, width, t.LINE_HEIGHT))
-    _run(_first(footer), view.footer, _SMALL_MUTED)
-    left = Emu(t.MARGIN + width)
-    box = (left, t.FOOTER_TOP, Emu(t.ROW_HEIGHT * 2), t.LINE_HEIGHT)
+    _put(_first(footer), view.footer, p.small)
+    box = (t.MARGIN + width, t.FOOTER_TOP, t.ROW_HEIGHT * 2, t.LINE_HEIGHT)
     page = _box(slide.shapes, "Page number", box)
     _first(page).alignment = PP_ALIGN.RIGHT
-    _run(_first(page), str(view.page), _SMALL_MUTED)
+    _put(_first(page), str(view.page), p.small)
 
 
 def _columns(count: int) -> tuple[Length, list[Length]]:
@@ -184,58 +250,60 @@ def _columns(count: int) -> tuple[Length, list[Length]]:
     return width, [Emu(t.MARGIN + i * (width + t.GAP)) for i in range(count)]
 
 
-def _list(slide: Slide, layout: ListLayout) -> None:
+def _list(slide: Slide, layout: ListLayout, p: _Palette) -> None:
     width, lefts = _columns(len(layout.columns))
     height = Emu(t.BODY_BOTTOM - t.BODY_TOP)
     for number, (column, left) in enumerate(zip(layout.columns, lefts, strict=True)):
         frame = _box(slide.shapes, f"List {number}", (left, t.BODY_TOP, width, height))
         if column.heading:
-            _run(_paragraph(frame), column.heading.upper(), _LABEL)
+            _put(_paragraph(frame), column.heading.upper(), p.label)
         for item in column.items:
             paragraph = _paragraph(frame)
             paragraph.space_before = t.SMALL_SIZE
-            _run(paragraph, "\N{BULLET} ", _BULLET)
-            _text(paragraph, item)
+            _put(paragraph, "\N{BULLET} ", p.bullet)
+            _text(paragraph, item, p.body, p)
 
 
-def _status(slide: Slide, layout: StatusLayout) -> None:
-    shapes = slide.shapes
+def _status(slide: Slide, layout: StatusLayout, p: _Palette) -> None:
+    shapes, colours = slide.shapes, p.style.colours
     width, lefts = _columns(max(len(layout.cards), 1))
     for number, (card, left) in enumerate(zip(layout.cards, lefts, strict=False)):
-        _bar(shapes, f"Card rule {number}", (left, t.BODY_TOP, width, t.RULE_THIN), t.RULE)
+        _bar(shapes, f"Card rule {number}", (left, t.BODY_TOP, width, t.RULE_THIN), colours.rule)
         top = Emu(t.BODY_TOP + t.GAP // 2)
         label = _box(shapes, f"Card {number}", (left, top, width, t.LINE_HEIGHT))
-        _run(_first(label), card.label, _NAVY_BOLD)
+        _put(_first(label), card.label, p.strong)
         status_top = Emu(top + t.LINE_HEIGHT)
-        _rag_dot(shapes, f"RAG {number}", left, status_top, card.rag.value)
+        _rag_dot(shapes, f"RAG {number}", (left, status_top), p.rag(card.rag))
         dot_room = t.LINE_HEIGHT
-        status_box = (Emu(left + dot_room), status_top, Emu(width - dot_room), t.LINE_HEIGHT)
+        status_box = (left + dot_room, status_top, width - dot_room, t.LINE_HEIGHT)
         status = _box(shapes, f"Card status {number}", status_box)
-        _run(_first(status), card.rag.value, _Style(bold=True))
+        _put(_first(status), card.rag.value, p.run(bold=True))
         reason_top = Emu(status_top + t.LINE_HEIGHT)
         reason = _box(shapes, f"Card reason {number}", (left, reason_top, width, t.ROW_HEIGHT * 2))
-        _text(_first(reason), card.reason, _Style(t.TABLE_SIZE, t.MUTED))
+        _text(_first(reason), card.reason, p.run(t.TABLE_SIZE, colours.muted), p)
     messages_top = Emu(t.BODY_TOP + t.CARDS_HEIGHT)
     height = Emu(t.BODY_BOTTOM - messages_top)
     frame = _box(shapes, "Key messages", (t.MARGIN, messages_top, t.CONTENT_WIDTH, height))
     for number, message in enumerate(layout.messages, start=1):
         paragraph = _paragraph(frame)
         paragraph.space_before = t.SMALL_SIZE
-        _run(paragraph, f"{number}   ", _Style(colour=t.ACCENT, font=t.TITLE_FONT, bold=True))
-        _text(paragraph, message)
+        _put(paragraph, f"{number}   ", p.run(colour=colours.accent, title=True, bold=True))
+        _text(paragraph, message, p.body, p)
 
 
-def _cell(cell_frame: TextFrame, view: CellView, *, header: bool = False) -> None:
+def _cell(cell_frame: TextFrame, view: CellView, p: _Palette, *, header: bool = False) -> None:
     paragraph = cell_frame.paragraphs[0]
     if header:
-        _run(paragraph, view.text.text.upper(), _Style(t.SMALL_SIZE, t.MUTED, bold=True))
+        _put(
+            paragraph, view.text.text.upper(), p.run(t.SMALL_SIZE, p.style.colours.muted, bold=True)
+        )
         return
     if view.rag is not None:
-        _run(paragraph, _DOT, _Style(t.TABLE_SIZE, t.RAG_COLOURS[view.rag.value]))
-    _text(paragraph, view.text, _TABLE)
+        _put(paragraph, _DOT, p.run(t.TABLE_SIZE, p.rag(view.rag)))
+    _text(paragraph, view.text, p.table, p)
 
 
-def _table(slide: Slide, layout: TableLayout) -> None:
+def _table(slide: Slide, layout: TableLayout, p: _Palette) -> None:
     rows = len(layout.rows) + 1
     heights = [t.ROW_HEIGHT, *(t.row_height(count) for count in layout.row_lines)]
     height = Emu(sum(heights))
@@ -250,45 +318,49 @@ def _table(slide: Slide, layout: TableLayout) -> None:
     total = sum(layout.widths)
     for index, weight in enumerate(layout.widths):
         table.columns[index].width = Emu(t.CONTENT_WIDTH * weight // total)
+    colours = p.style.colours
     header = tuple(CellView(TextView(text)) for text in layout.headers)
     for row_index, row in enumerate((header, *layout.rows)):
         for column, view in enumerate(row):
             cell = table.cell(row_index, column)
-            _solid(cell.fill)
-            cell.fill.fore_color.rgb = _rgb(t.HEADER_FILL if row_index == 0 else t.WHITE)
-            _cell(cell.text_frame, view, header=row_index == 0)
+            _solid(cell.fill, colours.table_header if row_index == 0 else colours.background)
+            _cell(cell.text_frame, view, p, header=row_index == 0)
     if layout.list_items:
         top = Emu(t.BODY_TOP + height + t.GAP)
-        box = (t.MARGIN, top, t.CONTENT_WIDTH, Emu(t.BODY_BOTTOM - top))
-        _list_under(slide, layout.list_heading, layout.list_items, box)
+        box = (t.MARGIN, top, t.CONTENT_WIDTH, t.BODY_BOTTOM - top)
+        _list_under(slide, (layout.list_heading, layout.list_items), box, p)
 
 
-def _list_under(slide: Slide, heading: str, items: Sequence[TextView], box: Box) -> None:
+def _list_under(
+    slide: Slide, listing: tuple[str, Sequence[TextView]], box: Box, p: _Palette
+) -> None:
+    heading, items = listing
     frame = _box(slide.shapes, "List under table", box)
-    _run(_paragraph(frame), heading.upper(), _LABEL)
+    _put(_paragraph(frame), heading.upper(), p.label)
     for item in items:
         paragraph = _paragraph(frame)
-        _run(paragraph, "\N{BULLET} ", _BULLET)
-        _text(paragraph, item, _TABLE)
+        _put(paragraph, "\N{BULLET} ", p.bullet)
+        _text(paragraph, item, p.table, p)
 
 
-def _options(slide: Slide, layout: OptionsLayout) -> None:
-    shapes = slide.shapes
-    question_box = (t.MARGIN, t.BODY_TOP, t.CONTENT_WIDTH, t.LINE_HEIGHT * 2)
-    question = _box(shapes, "Question", question_box)
-    _text(_first(question), layout.question, _NAVY_BOLD)
+def _options(slide: Slide, layout: OptionsLayout, p: _Palette) -> None:
+    shapes, colours = slide.shapes, p.style.colours
+    question = _box(shapes, "Question", (t.MARGIN, t.BODY_TOP, t.CONTENT_WIDTH, t.LINE_HEIGHT * 2))
+    _text(_first(question), layout.question, p.strong, p)
     width, lefts = _columns(len(layout.options))
     top = Emu(t.BODY_TOP + t.ROW_HEIGHT * 2)
     for number, (option, left) in enumerate(zip(layout.options, lefts, strict=True)):
-        colour, weight = (t.ACCENT, t.RULE_THICK) if option.recommended else (t.RULE, t.RULE_THIN)
+        rec = option.recommended
+        colour, weight = (colours.accent, t.RULE_THICK) if rec else (colours.rule, t.RULE_THIN)
         _bar(shapes, f"Option rule {number}", (left, top, width, weight), colour)
-        if option.recommended:
-            tag_box = (left, Emu(top + t.GAP // 2), width, t.LINE_HEIGHT)
-            tag = _box(shapes, f"Option tag {number}", tag_box)
-            _run(_first(tag), _RECOMMENDED, _Style(t.SECTION_SIZE, t.ACCENT, bold=True))
+        if rec:
+            tag = _box(
+                shapes, f"Option tag {number}", (left, top + t.GAP // 2, width, t.LINE_HEIGHT)
+            )
+            _put(_first(tag), _RECOMMENDED, p.run(t.SECTION_SIZE, colours.accent, bold=True))
         body_top = Emu(top + t.LINE_HEIGHT + t.GAP // 2)
         frame = _box(shapes, f"Option {number}", (left, body_top, width, t.OPTION_HEIGHT))
-        _run(_first(frame), option.name, _NAVY_BOLD)
+        _put(_first(frame), option.name, p.strong)
         for label, text in (
             ("Cost", option.cost),
             ("Timeline", option.timeline),
@@ -296,37 +368,43 @@ def _options(slide: Slide, layout: OptionsLayout) -> None:
         ):
             paragraph = _new_paragraph(frame)
             paragraph.space_before = t.SMALL_SIZE
-            _run(paragraph, f"{label}: ", _Style(t.TABLE_SIZE, t.MUTED, bold=True))
-            _text(paragraph, text, _TABLE)
+            _put(paragraph, f"{label}: ", p.run(t.TABLE_SIZE, colours.muted, bold=True))
+            _text(paragraph, text, p.table, p)
     ask_top = Emu(t.BODY_BOTTOM - t.ROW_HEIGHT * 2)
-    _bar(shapes, "Ask rule", (t.MARGIN, ask_top, t.RULE_THICK, t.ROW_HEIGHT * 2), t.ACCENT)
-    ask_box = (Emu(t.MARGIN + t.GAP), ask_top, Emu(t.CONTENT_WIDTH - t.GAP), t.ROW_HEIGHT * 2)
-    ask = _box(shapes, "Ask", ask_box)
-    _run(_first(ask), f"{layout.deadline}. ", _Style(t.TABLE_SIZE, t.NAVY, bold=True))
-    _text(_first(ask), layout.cost_of_delay, _TABLE)
-    _text(_new_paragraph(ask), layout.approval, _NAVY_BOLD)
+    _bar(shapes, "Ask rule", (t.MARGIN, ask_top, t.RULE_THICK, t.ROW_HEIGHT * 2), colours.accent)
+    ask = _box(
+        shapes, "Ask", (t.MARGIN + t.GAP, ask_top, t.CONTENT_WIDTH - t.GAP, t.ROW_HEIGHT * 2)
+    )
+    _put(_first(ask), f"{layout.deadline}. ", p.run(t.TABLE_SIZE, colours.primary, bold=True))
+    _text(_first(ask), layout.cost_of_delay, p.table, p)
+    _text(_new_paragraph(ask), layout.approval, p.strong, p)
 
 
-def _body(slide: Slide, view: SlideView) -> None:
+def _body(slide: Slide, view: SlideView, p: _Palette) -> None:
     layout = view.layout
     if isinstance(layout, CoverLayout):
-        _cover(slide, layout)
+        _cover(slide, layout, p)
         return
-    _heading(slide, view)
+    _solid(slide.background.fill, p.style.colours.background)
+    _heading(slide, view, p)
     if isinstance(layout, ListLayout):
-        _list(slide, layout)
+        _list(slide, layout, p)
     elif isinstance(layout, StatusLayout):
-        _status(slide, layout)
+        _status(slide, layout, p)
     elif isinstance(layout, TableLayout):
-        _table(slide, layout)
+        _table(slide, layout, p)
     elif isinstance(layout, OptionsLayout):
-        _options(slide, layout)
+        _options(slide, layout, p)
     else:
         assert isinstance(layout, EmptyLayout)  # noqa: S101 - exhaustive over Layout
 
 
 class PptxPackRenderer:
-    """Draws the SteerCo Pack as a .pptx file (PackArtifactPort)."""
+    """Draws the SteerCo Pack as a .pptx file in a style (PackArtifactPort)."""
+
+    def __init__(self, style: PackStyle | None = None) -> None:
+        """Use ``style``, or the approved default style when none is given."""
+        self._palette = _Palette(style or PackStyle())
 
     def render_pack(self, view: PackView) -> bytes:
         """Return the .pptx file of ``view``, one slide per view slide, in order."""
@@ -336,8 +414,8 @@ class PptxPackRenderer:
         blank = deck.slide_layouts[_BLANK_LAYOUT]
         for slide_view in view.slides:
             slide = deck.slides.add_slide(blank)
-            _body(slide, slide_view)
-            _footer(slide, slide_view)
+            _body(slide, slide_view, self._palette)
+            _footer(slide, slide_view, self._palette)
         out = io.BytesIO()
         deck.save(out)
         return out.getvalue()

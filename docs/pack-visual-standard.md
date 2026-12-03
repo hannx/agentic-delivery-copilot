@@ -1,6 +1,6 @@
 # SteerCo Pack visual standard
 
-Approved by the owner on 2026-12-03 for Story 5.2 (classic consulting style). The values live in `src/delivery_copilot/adapters/pptx_theme.py`; change them there and nowhere else.
+Approved by the owner on 2026-12-03 for Story 5.2 (classic consulting style). This is the **default style**. Brand, fonts and colours can be replaced per client with a style file (see *Client style files* below); sizes and positions are fixed in `src/delivery_copilot/adapters/pptx_theme.py`, because the slide builder's text-fit checks depend on them.
 
 ## Brand
 
@@ -32,7 +32,17 @@ Approved by the owner on 2026-12-03 for Story 5.2 (classic consulting style). Th
 4. Body: tables with a grey uppercase header row and plain rows; lists with accent bullets; option columns with the Draft recommendation marked by a thicker accent rule and its label.
 5. Footer: "Source: ... | As of ..." bottom left, page number bottom right, both grey 9 pt.
 
-The cover is navy with the brand, Program name, meeting and date. Status cards on the Executive summary (at most five) all carry the same thin grey top rule; the recommended option of a decision carries a thicker accent rule and the label "Draft recommendation". RAG is always a coloured dot plus its word.
+The cover is navy with the brand, Program name, meeting and date. Status cards on the Executive summary (at most five) all carry the same thin grey top rule; the recommended option of a decision carries a thicker accent rule and the label "Draft recommendation". RAG is always a coloured dot plus its word. Every shape is flat: no shadow, gradient or theme effect.
+
+## Client style files
+
+Before generating a deck, copy `config/pack-styles/default.toml` to `config/pack-styles/<client>.toml` and enter what the client's style guide says: `brand` (cover name, empty for none), `[fonts]` title and body, `[colours]` primary, accent, accent_light, text, muted, rule, table_header, background, cover_text, and `[rag]` green, amber, red, cannot_assess, as hex codes. Anything left out keeps its default. Then pass it with `--style`:
+
+```bash
+uv run python scripts/render_sample_pack.py --style config/pack-styles/example-client.toml
+```
+
+The file is checked before any slide is drawn. An unknown key, a malformed hex code, or a colour pair too low in contrast to read (WCAG: 4.5:1 for body text and cover text, 3:1 for titles, labels, accents and light accent on the cover) stops the run with a message naming the field, e.g. `colours.text #EEEEEE on background #FFFFFF has contrast 1.16:1, below 4.5:1`. Fonts must be installed on the machine that opens the deck; otherwise PowerPoint substitutes them.
 
 ## Fitting text
 

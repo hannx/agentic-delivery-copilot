@@ -1,0 +1,14 @@
+# Example client style (fictional): what a DM fills in from a client's style guide.
+# Only what differs from config/pack-styles/default.toml needs to be here.
+
+brand = "Harbor & Finch Consulting"
+
+[fonts]
+title = "Cambria"
+body = "Calibri"
+
+[colours]
+primary = "123B3A"
+accent = "00777A"
+accent_light = "9FD3C7"
+table_header = "EEF5F4"

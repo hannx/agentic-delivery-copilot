@@ -98,7 +98,10 @@ The SteerCo Pack is rendered as a .pptx on a fictional template in classic consu
 
 ```bash
 uv run python scripts/render_sample_pack.py   # writes runs/demo/sample-pack.pptx and sample-pack-final.pptx
+uv run python scripts/render_sample_pack.py --style config/pack-styles/example-client.toml   # in a client's brand, fonts and colours
 ```
+
+A client's style guide goes into a style file (`config/pack-styles/`, copy `default.toml`); it is validated, including colour contrast, before any slide is drawn. Shapes are drawn flat, with no shadows.
 
 ## Report an error the checks missed
 

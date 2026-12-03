@@ -16,6 +16,7 @@ from pptx.slide import Slide
 from pptx.util import Emu
 from sample_pack import sample_pack, sample_registry, sample_review
 
+from delivery_contracts.pack_style import PackStyle
 from delivery_copilot.adapters import pptx_theme as theme
 from delivery_copilot.adapters.pack_pptx import PptxPackRenderer
 from delivery_copilot.domain.overrides import effective_state
@@ -23,6 +24,8 @@ from delivery_copilot.domain.pack import PackText, PackVariant, RiskRow, SlideKi
 from delivery_copilot.domain.pack_layouts import PackView, TableLayout
 from delivery_copilot.domain.pack_view import build_pack_view
 from delivery_copilot.ports.artifact import PackArtifactPort
+
+DEFAULT = PackStyle()
 
 
 def _view(variant: PackVariant = PackVariant.REVIEW) -> PackView:
@@ -112,7 +115,7 @@ def test_rag_dots_use_the_status_colours() -> None:
     summary = _slide_of(deck, SlideKind.EXECUTIVE_SUMMARY)
     dots = [shape for shape in summary.shapes if shape.name.startswith("RAG ")]
     colours = [str(dot.fill.fore_color.rgb) for dot in dots if isinstance(dot, Shape)]
-    assert colours == [theme.RAG_COLOURS[rag] for rag in ("Green", "Amber", "Red")]
+    assert colours == [DEFAULT.rag.green, DEFAULT.rag.amber, DEFAULT.rag.red]
 
 
 def test_titles_use_the_title_font_and_body_text_the_body_font() -> None:
@@ -122,8 +125,8 @@ def test_titles_use_the_title_font_and_body_text_the_body_font() -> None:
     assert isinstance(footer, Shape)
     title_run = title.text_frame.paragraphs[0].runs[0]
     footer_run = footer.text_frame.paragraphs[0].runs[0]
-    assert title_run.font.name == theme.TITLE_FONT
-    assert footer_run.font.name == theme.BODY_FONT
+    assert title_run.font.name == DEFAULT.fonts.title
+    assert footer_run.font.name == DEFAULT.fonts.body
 
 
 def test_recommended_option_is_marked_on_the_decision_detail() -> None:
@@ -160,7 +163,7 @@ def test_rag_is_shown_as_dot_and_word_in_tables_and_cards() -> None:
         "\N{BLACK CIRCLE} Cannot assess",
     ]
     dots = [str(cell.text_frame.paragraphs[0].runs[0].font.color.rgb) for cell in cells]
-    assert dots == [theme.RAG_COLOURS[rag] for rag in ("Green", "Amber", "Cannot assess")]
+    assert dots == [DEFAULT.rag.green, DEFAULT.rag.amber, DEFAULT.rag.cannot_assess]
 
 
 def test_continuation_slides_render_with_title_footer_and_page_number() -> None:
@@ -212,3 +215,56 @@ def test_the_recommended_option_has_the_thicker_accent_rule() -> None:
     detail = _slide_of(_deck(), SlideKind.DECISION_DETAIL)
     rules = [_named(detail, f"Option rule {n}") for n in range(3)]
     assert [rule.height for rule in rules] == [theme.RULE_THIN, theme.RULE_THICK, theme.RULE_THIN]
+
+
+@pytest.mark.parametrize("variant", list(PackVariant))
+def test_no_shape_has_a_shadow_or_a_theme_effect(variant: PackVariant) -> None:
+    for slide in _deck(variant).slides:
+        xml = bytes(slide.part.blob).decode()
+        assert "<p:style" not in xml
+        assert "effectRef" not in xml
+        assert "Shdw" not in xml
+
+
+def _styled_deck(style: PackStyle) -> PresentationType:
+    return Presentation(io.BytesIO(PptxPackRenderer(style).render_pack(_view())))
+
+
+def test_a_style_sets_fonts_colours_brand_and_rag_colours() -> None:
+    style = PackStyle.model_validate(
+        {
+            "brand": "Harbor & Finch Consulting",
+            "fonts": {"title": "Cambria", "body": "Calibri"},
+            "colours": {"primary": "123B3A", "accent": "00777A", "accent_light": "9FD3C7"},
+            "rag": {"green": "1B7F3A"},
+        }
+    )
+    deck = _styled_deck(style)
+    cover = deck.slides[0]
+    background = _named(cover, "Background")
+    assert isinstance(background, Shape)
+    assert str(background.fill.fore_color.rgb) == "123B3A"
+    assert _frame_text(cover, "Brand") == "HARBOR & FINCH CONSULTING"
+    summary = _slide_of(deck, SlideKind.EXECUTIVE_SUMMARY)
+    title = _named(summary, "Title")
+    footer = _named(summary, "Footer")
+    assert isinstance(title, Shape)
+    assert isinstance(footer, Shape)
+    title_run = title.text_frame.paragraphs[0].runs[0]
+    assert (title_run.font.name, str(title_run.font.color.rgb)) == ("Cambria", "123B3A")
+    assert footer.text_frame.paragraphs[0].runs[0].font.name == "Calibri"
+    dot = _named(summary, "RAG 0")
+    assert isinstance(dot, Shape)
+    assert str(dot.fill.fore_color.rgb) == "1B7F3A"
+
+
+def test_content_slides_use_the_style_background() -> None:
+    style = PackStyle.model_validate({"colours": {"background": "FAF8F2"}})
+    slide = _slide_of(_styled_deck(style), SlideKind.AGENDA)
+    assert str(slide.background.fill.fore_color.rgb) == "FAF8F2"
+
+
+def test_the_default_renderer_uses_the_default_style() -> None:
+    plain = PptxPackRenderer().render_pack(_view())
+    styled = PptxPackRenderer(PackStyle()).render_pack(_view())
+    assert len(plain) == len(styled)

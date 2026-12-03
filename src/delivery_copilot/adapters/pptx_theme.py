@@ -1,8 +1,8 @@
-"""The fictional SteerCo Pack template: the owner-approved visual standard as constants.
+"""The SteerCo Pack's fixed geometry and text sizes (docs/pack-visual-standard.md).
 
-Classic consulting style (decided 2026-12-03, docs/pack-visual-standard.md): white content
-slides, navy cover, one blue accent, Georgia titles and Arial body text, which every Windows
-and Mac machine has, so the deck looks the same everywhere. No real branding.
+Brand, fonts and colours are a :class:`delivery_contracts.pack_style.PackStyle`, set per client
+in a style file. Sizes and positions stay here: they are the fit budget of
+:mod:`delivery_copilot.domain.pack_fit`, which the slide builder relies on.
 """
 
 from __future__ import annotations
@@ -13,31 +13,9 @@ from pptx.util import Emu, Inches, Length, Pt
 
 from delivery_copilot.domain import pack_fit as fit
 
-BRAND: Final = "Northwind Advisory"
-"""The fictional firm on the cover; no logo."""
-
 SLIDE_WIDTH: Final = Emu(12192000)
 SLIDE_HEIGHT: Final = Emu(6858000)
 """16:9, 13.33 x 7.5 inches."""
-
-NAVY: Final = "0B2545"
-ACCENT: Final = "1F5AA6"
-LIGHT_ACCENT: Final = "8DA9C4"
-BODY: Final = "262626"
-MUTED: Final = "7F7F7F"
-RULE: Final = "D9D9D9"
-HEADER_FILL: Final = "F2F2F2"
-WHITE: Final = "FFFFFF"
-RAG_COLOURS: Final = {
-    "Green": "2E7D4F",
-    "Amber": "E0A100",
-    "Red": "C0392B",
-    "Cannot assess": "A6A6A6",
-}
-"""RAG dot colours; the word is always shown too, never colour alone."""
-
-TITLE_FONT: Final = "Georgia"
-BODY_FONT: Final = "Arial"
 
 COVER_TITLE_SIZE: Final = Pt(40)
 TITLE_SIZE: Final = Pt(24)

@@ -90,6 +90,8 @@ context:
 
 ## Spec Change Log
 
+- 2026-12-03, owner request after first look: remove shadows; let a client style guide (brand, fonts, colour scheme) be entered before generating. Added `PackStyle` contract with contrast validation, `load_pack_style` (TOML), `config/pack-styles/default.toml` and `example-client.toml`, `PptxPackRenderer(style)`, `--style` on the sample script. Shapes drop python-pptx's theme style (`p:style`), which LibreOffice and PowerPoint drew as a shadow. `pptx_theme.py` now holds geometry and sizes only. Tests first; 4040 pass, coverage 99.41%.
+
 ## Review Triage Log
 
 ### 2026-12-03 — Review pass (blind, edge case, verification gap)

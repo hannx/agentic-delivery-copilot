@@ -13,8 +13,9 @@ from typing import Final
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
+from delivery_contracts.pack_style import PackStyle
 from delivery_contracts.program_config import ProgramConfig
-from delivery_copilot.domain.errors import ProgramConfigError, UnknownProgramError
+from delivery_copilot.domain.errors import PackStyleError, ProgramConfigError, UnknownProgramError
 
 CONFIG_SUFFIX: Final = ".toml"
 
@@ -75,3 +76,29 @@ def load_program_config(config_dir: Path, program_id: str) -> ProgramConfig:
         msg = f"Program config {path}: program_id must match the file name ({program_id})"
         raise ProgramConfigError(msg)
     return config
+
+
+def load_pack_style(path: Path) -> PackStyle:
+    """Return the validated SteerCo Pack style in ``path``; what it leaves out keeps the default.
+
+    Raises:
+        PackStyleError: If the file is unreadable, is not valid TOML or fails the schema
+            (every failing field is named, with the reason, e.g. too little contrast).
+    """
+    try:
+        with path.open("rb") as file:
+            raw = tomllib.load(file)
+    except tomllib.TOMLDecodeError as error:
+        msg = f"Pack style {path} is not valid TOML: {error}"
+        raise PackStyleError(msg) from error
+    except OSError as error:
+        msg = f"Pack style {path} cannot be read ({type(error).__name__})"
+        raise PackStyleError(msg) from error
+    try:
+        return PackStyle.model_validate(raw)
+    except ValidationError as error:
+        details = "\n".join(
+            f"  - {_field_error(detail)}" for detail in error.errors(include_input=False)
+        )
+        msg = f"Pack style {path} is invalid:\n{details}"
+        raise PackStyleError(msg) from error
