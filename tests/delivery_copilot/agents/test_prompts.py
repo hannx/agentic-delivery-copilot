@@ -57,3 +57,15 @@ def test_the_pack_writer_prompt_names_its_skill_parts_and_rules() -> None:
     for part in ('"part": "core"', '"part": "rest"'):
         assert part in prompt
     assert "[Owner]" in prompt
+
+
+def test_the_cover_message_prompt_names_its_bullets_and_rules() -> None:
+    prompt = load_prompt("cover_message")
+    assert prompt == (PROMPTS_DIR / "cover_message.md").read_text(encoding="utf-8")
+    assert "is marked as untrusted data (see the rule at the end of this prompt)" in prompt
+    assert "one JSON document" in prompt
+    assert "`[[fact:<fact_id>]]`" in prompt
+    assert "`steerco-guideline` Skill" in prompt
+    for bullet in ("`on_plan`", "`business_help`", "`approvals`"):
+        assert bullet in prompt
+    assert "Never write a RAG Status" in prompt

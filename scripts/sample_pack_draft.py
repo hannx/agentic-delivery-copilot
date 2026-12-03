@@ -6,8 +6,10 @@ Registry, effective state after two Overrides), with the model replaced by canne
 rest outputs as Opus would return them. Code then adds what the model never writes (the
 previous actions from the last final pack and the Benefits and KPIs placeholder), lists the
 open items and checks every fact token. It prints the open items and the presenting notes
-per slide. ``--core-only`` skips the second call, so Budget, Actions and Appendix become
-placeholders; ``--out`` writes elsewhere.
+per slide. A third call (Story 5.4), with canned bullets, drafts the cover message; code adds
+the statuses, writes it as plain text and checks it against the Executive summary slide, and
+the output ends with it. ``--core-only`` skips the second call, so Budget, Actions and
+Appendix become placeholders; ``--out`` writes elsewhere.
 """
 
 from __future__ import annotations
@@ -31,13 +33,16 @@ from sample_steerco_pack import (
 )
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
+from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_writer import CoreNotes, PackCoreOutput, PackRestOutput, RestNotes
 from delivery_contracts.signals import Signal
 from delivery_contracts.steerco_pack import BudgetSection, PreviousAction, RiskSection
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
+from delivery_copilot.application.cover_message_writer import write_cover_message
 from delivery_copilot.application.pack_writer import write_steerco_pack
+from delivery_copilot.domain.cover_message import CoverMessage
 from delivery_copilot.domain.pack_draft import PackDraft
 from delivery_copilot.domain.pack_writer_inputs import PackWriterInputs
 from delivery_copilot.domain.steerco_deck import build_deck
@@ -157,6 +162,41 @@ def sample_draft(*, core_only: bool = False) -> PackDraft:
     return anyio.run(write)
 
 
+def sample_cover_message_output() -> CoverMessageOutput:
+    """The cover message's three bullets as the Pack writer's third call returns them."""
+    return CoverMessageOutput(
+        on_plan=(
+            "The second data migration rehearsal slipped by "
+            "[[fact:schedule_variance_time.ms_03]], but go-live still holds."
+        ),
+        business_help="We ask the sponsor to escalate the late API delivery with the vendor.",
+        approvals=(
+            "A third data migration rehearsal before cutover, and a priced Change Request "
+            "for the extra export format."
+        ),
+    )
+
+
+def sample_cover_message(draft: PackDraft) -> CoverMessage:
+    """The cover message the Pack writer drafts for ``draft`` from the canned bullets."""
+    llm = FakeLLM({AgentRole.PACK_WRITER: [sample_cover_message_output()]})
+
+    async def write() -> CoverMessage:
+        return await write_cover_message(llm, sample_inputs(), draft)
+
+    return anyio.run(write)
+
+
+def _cover_report(message: CoverMessage) -> list[str]:
+    lines = ["", "Cover message:"]
+    if message.open_items:
+        lines += ["", "Cover message open items:"]
+        lines += [f"- {item.location}: {item.text}" for item in message.open_items]
+    lines += ["", message.text.rstrip("\n"), ""]
+    status = "passed" if message.check.passed else f"failed: {message.check.detail}"
+    return [*lines, f"Cover message check {status}"]
+
+
 def _report(draft: PackDraft, out: Path) -> str:
     lines = [f"SteerCo Pack draft written to {out}", "", "Open items for the DM:"]
     lines += [f"- {item.location}: {item.text}" for item in draft.open_items]
@@ -167,6 +207,7 @@ def _report(draft: PackDraft, out: Path) -> str:
         lines.append(f"- {label}: {' '.join(notes.sentences)}")
     if draft.cut_slides:
         lines += ["", f"Cut (placeholders): {', '.join(s.value for s in draft.cut_slides)}"]
+    lines += _cover_report(sample_cover_message(draft))
     return "\n".join(lines) + "\n"
 
 
