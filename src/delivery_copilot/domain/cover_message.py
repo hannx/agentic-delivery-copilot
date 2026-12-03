@@ -32,9 +32,15 @@ from delivery_contracts.facts import FactAudience, FactRegistry
 from delivery_contracts.steerco_pack import ExecutiveSummary
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.facts import resolve_fact
-from delivery_copilot.domain.number_checks import FACT_TOKEN, FactRef, split_fact_tokens
+from delivery_copilot.domain.number_checks import (
+    FACT_TOKEN,
+    FactRef,
+    ProseText,
+    split_fact_tokens,
+)
 from delivery_copilot.domain.override_commands import OverrideKind
 from delivery_copilot.domain.overrides import EffectiveState
+from delivery_copilot.domain.pack_checks import TextFailure, check_client_text, unverified_item
 from delivery_copilot.domain.pack_draft import OpenItem
 from delivery_copilot.domain.pack_writer_inputs import PackWriterInputs
 from delivery_copilot.domain.steerco_deck_values import (
@@ -92,8 +98,12 @@ class CoverMessage:
         bullets: The Pack writer's three bullets, with their fact tokens.
         statuses: The slide's RAG subjects with their effective statuses, in slide order.
         text: The whole note as plain text, each fact token replaced by its value.
-        open_items: What the DM must still fill in, in note order.
+        open_items: What the DM must still fill in, in note order, then one ``unverified``
+            item per failed client-text check.
         check: Whether the note's figures and statuses are the slide's.
+        client_checks: The client-safe, number and fact-ID checks the bullets failed
+            (Story 5.5, FR-42); empty when they all pass. Nothing revises the cover
+            message, so each failure stays in the note as an unverified open item.
     """
 
     bullets: CoverMessageOutput
@@ -101,6 +111,7 @@ class CoverMessage:
     text: str
     open_items: tuple[OpenItem, ...]
     check: CheckResult
+    client_checks: tuple[TextFailure, ...] = ()
 
 
 def subject_statuses(summary: ExecutiveSummary, state: EffectiveState) -> tuple[SubjectStatus, ...]:
@@ -140,6 +151,23 @@ def _bullets(bullets: CoverMessageOutput) -> Iterator[tuple[str, str]]:
     """Each bullet's location and text, in bullet order."""
     for name in BULLET_LABELS:
         yield f"{LOCATION}.{name}", getattr(bullets, name)
+
+
+CLIENT_CHECK_REASON: Final = "the cover message is not revised"
+"""Why a failed client-text check of the cover message stays in the note."""
+
+
+def check_cover_message_client_text(
+    bullets: CoverMessageOutput, registry: FactRegistry
+) -> tuple[TextFailure, ...]:
+    """Run the pack's client-text checks (Story 5.5, FR-42) on each bullet, as written.
+
+    The statuses and intro line are written by code from effective values and config, so
+    only the Pack writer's bullets are checked, with their fact tokens.
+    """
+    return check_client_text(
+        (ProseText(location, text) for location, text in _bullets(bullets)), registry
+    )
 
 
 def _resolved(text: str, registry: FactRegistry) -> str:
@@ -281,6 +309,11 @@ def assemble_cover_message(
         summary: The drafted pack's Executive summary slide.
     """
     statuses = subject_statuses(summary, inputs.state)
+    client_checks = check_cover_message_client_text(bullets, inputs.registry)
+    open_items = (
+        *cover_message_open_items(bullets, statuses, inputs.registry),
+        *(unverified_item(failure, CLIENT_CHECK_REASON) for failure in client_checks),
+    )
     return CoverMessage(
         bullets=bullets,
         statuses=statuses,
@@ -291,8 +324,9 @@ def assemble_cover_message(
             meeting_date=inputs.meeting_date,
             registry=inputs.registry,
         ),
-        open_items=cover_message_open_items(bullets, statuses, inputs.registry),
+        open_items=open_items,
         check=check_cover_message_matches_summary(
             bullets, statuses, summary, inputs.state, inputs.registry
         ),
+        client_checks=client_checks,
     )

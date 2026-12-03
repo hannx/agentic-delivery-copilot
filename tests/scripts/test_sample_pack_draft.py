@@ -36,6 +36,7 @@ def test_main_writes_the_deck_and_prints_open_items_and_notes(
         "priced Change Request for the extra export format.\n"
         "\n"
         "Cover message check passed\n"
+        "Cover message client-safe and number checks passed\n"
     )
 
 
@@ -44,7 +45,9 @@ def test_core_only_lists_the_cut_slides(tmp_path: Path, capsys: pytest.CaptureFi
     printed = capsys.readouterr().out
     assert "Cut (placeholders): budget, actions, appendix\n" in printed
     assert "- notes.budget[0]: [Presenting notes]\n" in printed
-    assert printed.endswith("Cover message check passed\n")
+    assert printed.endswith(
+        "Cover message check passed\nCover message client-safe and number checks passed\n"
+    )
 
 
 def test_the_default_output_is_in_the_ignored_out_folder() -> None:

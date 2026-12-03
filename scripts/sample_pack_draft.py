@@ -194,7 +194,12 @@ def _cover_report(message: CoverMessage) -> list[str]:
         lines += [f"- {item.location}: {item.text}" for item in message.open_items]
     lines += ["", message.text.rstrip("\n"), ""]
     status = "passed" if message.check.passed else f"failed: {message.check.detail}"
-    return [*lines, f"Cover message check {status}"]
+    client = "passed" if not message.client_checks else f"failed {len(message.client_checks)}"
+    return [
+        *lines,
+        f"Cover message check {status}",
+        f"Cover message client-safe and number checks {client}",
+    ]
 
 
 def _report(draft: PackDraft, out: Path) -> str:

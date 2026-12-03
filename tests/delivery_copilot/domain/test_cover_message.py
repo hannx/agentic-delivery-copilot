@@ -20,6 +20,7 @@ from delivery_contracts.facts import (
     SourceReference,
 )
 from delivery_contracts.steerco_pack import ExecutiveSummary, PackClaim
+from delivery_copilot.domain.client_safe import CLIENT_SAFE
 from delivery_copilot.domain.cover_message import (
     BULLET_LABELS,
     COVER_MESSAGE_MATCHES_SUMMARY,
@@ -31,6 +32,7 @@ from delivery_copilot.domain.cover_message import (
     slide_fact_ids,
     subject_statuses,
 )
+from delivery_copilot.domain.pack_checks import UNVERIFIED
 from delivery_copilot.domain.pack_draft import OpenItem
 
 SUMMARY = sample_pack().executive_summary
@@ -259,3 +261,27 @@ def test_a_line_break_in_a_bullet_fails(brk: str) -> None:
 def test_a_half_formed_token_fails_as_malformed() -> None:
     detail = _check(_bullets(business_help="Exposure is [[fact:eac.total]"))
     assert "malformed fact tokens in: cover_message.business_help" in detail
+
+
+# --- client-text checks (Story 5.5, FR-42) on the cover message ---
+
+
+def test_a_clean_note_passes_the_client_text_checks() -> None:
+    assert _message().client_checks == ()
+
+
+def test_an_internal_term_in_a_bullet_is_a_leak_kept_as_an_unverified_open_item() -> None:
+    message = _message(_bullets(business_help="Our margin is under pressure this month"))
+    (failure,) = message.client_checks
+    assert failure.location == "cover_message.business_help"
+    assert failure.result.check == CLIENT_SAFE
+    assert failure.result.error_type is ErrorType.INTERNAL_FINANCIAL_LEAK
+    (item,) = message.open_items
+    assert item.location == "cover_message.business_help"
+    assert item.text.startswith(f"{UNVERIFIED}: failed {CLIENT_SAFE}")
+
+
+def test_an_internal_fact_token_in_a_bullet_fails_the_client_safe_check() -> None:
+    message = _message(_bullets(approvals="Approve the plan at [[fact:margin_vs_plan.total]]"))
+    checks = {(f.location, f.result.check) for f in message.client_checks}
+    assert ("cover_message.approvals", CLIENT_SAFE) in checks
