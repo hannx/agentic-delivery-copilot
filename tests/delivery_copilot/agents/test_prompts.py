@@ -45,3 +45,15 @@ def test_the_scope_analyst_prompt_points_to_the_untrusted_data_rule_and_its_outp
     for name in ("cr_candidates", "reopened_judgements", "suspected_injections"):
         assert name in prompt
     assert "CR Candidate" in prompt
+
+
+def test_the_pack_writer_prompt_names_its_skill_parts_and_rules() -> None:
+    prompt = load_prompt("pack_writer")
+    assert prompt == (PROMPTS_DIR / "pack_writer.md").read_text(encoding="utf-8")
+    assert "`steerco-guideline` Skill" in prompt
+    assert "is marked as untrusted data (see the rule at the end of this prompt)" in prompt
+    assert "one JSON document" in prompt
+    assert "`[[fact:<fact_id>]]`" in prompt
+    for part in ('"part": "core"', '"part": "rest"'):
+        assert part in prompt
+    assert "[Owner]" in prompt
