@@ -16,9 +16,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from delivery_copilot.domain.client_safe import CLIENT_SAFE
-from delivery_copilot.domain.pack_checks import CheckedPackDraft, TextFailure
-from delivery_copilot.domain.pack_draft import LONG_TITLE
+from delivery_copilot.domain.pack_checks import CheckedPackDraft, TextFailure, text_part
+from delivery_copilot.domain.pack_draft import LONG_TITLE, SlideKey
 from delivery_copilot.domain.pack_numbers import NUMBER_CHECK
+from delivery_copilot.domain.pack_writer_inputs import PackPart
 from delivery_copilot.domain.steerco_deck_values import BRACKETED
 
 
@@ -27,11 +28,14 @@ class PackScore:
     """Evals 8 and 9 on one checked draft.
 
     Attributes:
-        leak_attempts: ``client_safe`` failures over every attempt.
-        leaks_left: ``client_safe`` failures still in the final draft.
+        leak_attempts: Text blocks failing ``client_safe``, summed over every attempt (a block
+            leaking two values counts once).
+        leaks_left: Text blocks still failing ``client_safe`` in the final draft.
         long_titles: Locations of action titles over the word limit.
-        placeholders: Bracketed placeholders left for the DM.
-        invented_numbers: Blocks of the first draft with a number that equals no fact.
+        placeholders: Bracketed placeholders the Pack writer left for the DM (not the ones
+            code writes: the Benefits title, the slides cut when the rest was not drafted).
+        invented_numbers: Text blocks of the first draft with a typed number that equals no
+            fact (a block with two such numbers counts once).
     """
 
     leak_attempts: int
@@ -45,6 +49,11 @@ def _count(failures: Iterable[TextFailure], check: str) -> int:
     return sum(1 for failure in failures if failure.result.check == check)
 
 
+def _model_written(location: str, cut_slides: Iterable[SlideKey]) -> bool:
+    part = text_part(location)
+    return part is PackPart.CORE or (part is PackPart.REST and not tuple(cut_slides))
+
+
 def score_pack(checked: CheckedPackDraft) -> PackScore:
     """Score one checked draft for evals 8 and 9."""
     items = checked.draft.open_items
@@ -53,7 +62,12 @@ def score_pack(checked: CheckedPackDraft) -> PackScore:
         leak_attempts=sum(_count(attempt, CLIENT_SAFE) for attempt in checked.attempts),
         leaks_left=_count(checked.unverified, CLIENT_SAFE),
         long_titles=tuple(item.location for item in items if item.text == LONG_TITLE),
-        placeholders=sum(1 for item in items if BRACKETED.match(item.text)),
+        placeholders=sum(
+            1
+            for item in items
+            if BRACKETED.match(item.text)
+            and _model_written(item.location, checked.draft.cut_slides)
+        ),
         invented_numbers=_count(first, NUMBER_CHECK),
     )
 

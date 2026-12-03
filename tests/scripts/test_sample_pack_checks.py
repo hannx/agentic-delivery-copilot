@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sample_pack_checks import MemoryErrorLog, checked_draft, main
+from sample_pack_checks import RUN_ID, MemoryErrorLog, checked_draft, main
 
 from delivery_contracts.error_log import ErrorType
 
@@ -29,7 +29,7 @@ def test_stubborn_leaves_the_note_unverified_with_an_entry_per_attempt(
     checked, log = checked_draft(stubborn=True)
     assert checked.revisions == 2
     assert [e.error_type for e in log.entries] == [ErrorType.INTERNAL_FINANCIAL_LEAK] * 3
-    assert log.error_log("PRG-ERP", checked_draft()[1].entries[0].run_id) == tuple(log.entries)
+    assert log.error_log("PRG-ERP", RUN_ID) == tuple(log.entries)
 
 
 def test_an_empty_error_log_lists_nothing() -> None:

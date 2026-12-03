@@ -88,3 +88,24 @@ def test_every_mismatch_is_listed_in_order() -> None:
     result = check_numbers(texts, _registry())
     assert result.detail.startswith("a: pack value 2; ")
     assert "; a: pack value EUR 5; nearest source value EUR 120,000.00" in result.detail
+
+
+def test_a_cited_fact_of_the_same_kind_is_the_source_value() -> None:
+    text = ProseText(
+        "budget.rows[2].figure.text",
+        "EUR 2,350,000",
+        cited_fact_ids=(
+            "schedule_variance_time.ms_03",
+            "margin_vs_plan.total",
+            "penalty_exposure.total",
+        ),
+    )
+    (mismatch,) = number_mismatches((text,), _registry())
+    # Nearest would be the contract value; the block cites the penalty exposure.
+    assert (mismatch.fact_id, mismatch.source_value) == ("penalty_exposure.total", "EUR 120,000.00")
+
+
+def test_an_unregistered_or_other_kind_citation_falls_back_to_the_nearest() -> None:
+    text = ProseText("t", "EUR 2,350,000", cited_fact_ids=("contract_value.other",))
+    (mismatch,) = number_mismatches((text,), _registry())
+    assert mismatch.fact_id == "contract_value.total"

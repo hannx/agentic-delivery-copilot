@@ -18,12 +18,13 @@ from typing import Final
 from pydantic import BaseModel
 
 from delivery_contracts.facts import FactRegistry
+from delivery_contracts.pack_writer import PackCoreOutput, PackRestOutput
 from delivery_contracts.signals import FactCitation
 from delivery_contracts.steerco_pack import PackClaim
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.client_safe import check_client_safe
 from delivery_copilot.domain.number_checks import ProseText, fact_ids_known
-from delivery_copilot.domain.pack_draft import OpenItem, PackDraft, SlideKey
+from delivery_copilot.domain.pack_draft import CUT_SLIDES, OpenItem, PackDraft, SlideKey
 from delivery_copilot.domain.pack_numbers import check_numbers
 from delivery_copilot.domain.pack_writer_inputs import PackPart
 
@@ -32,31 +33,13 @@ UNVERIFIED: Final = "unverified"
 NOTES: Final = "notes"
 _ID_SUFFIXES: Final = ("_id", "_ids")
 _NOT_TEXT: Final = frozenset({"kind"})
-_CORE_FIELDS: Final = frozenset(
-    {
-        "executive_summary",
-        "decisions_title",
-        "decisions",
-        "milestones",
-        "risks",
-        "change_requests_title",
-        "change_requests",
-    }
-)
-_REST_FIELDS: Final = frozenset({"budget", "actions_title", "next_period", "appendix"})
-_CORE_NOTES: Final = frozenset(
-    {
-        SlideKey.COVER,
-        SlideKey.AGENDA,
-        SlideKey.EXECUTIVE_SUMMARY,
-        SlideKey.DECISIONS,
-        SlideKey.DECISION_DETAIL,
-        SlideKey.MILESTONES,
-        SlideKey.RISKS,
-        SlideKey.CHANGE_REQUESTS,
-    }
-)
-_REST_NOTES: Final = frozenset({SlideKey.BUDGET, SlideKey.ACTIONS, SlideKey.APPENDIX})
+_CORE_FIELDS: Final = frozenset(PackCoreOutput.model_fields) - {NOTES}
+"""Pack fields the core call writes, from its output model, so a new field is never missed."""
+_REST_FIELDS: Final = frozenset(PackRestOutput.model_fields) - {NOTES}
+_REST_NOTES: Final = frozenset(CUT_SLIDES)
+"""The rest call writes the notes of exactly the slides cut when it is not drafted."""
+_CORE_NOTES: Final = frozenset(SlideKey) - _REST_NOTES - {SlideKey.BENEFITS}
+"""Every other slide's notes but the Benefits note, which code writes."""
 
 
 @dataclass(frozen=True)
@@ -156,8 +139,15 @@ def text_part(location: str) -> PackPart | None:
 
 
 def unverified_item(failure: TextFailure, reason: str) -> OpenItem:
-    """Return the open item of a block still failing a check, naming the check and why."""
-    return OpenItem(failure.location, f"{UNVERIFIED}: failed {failure.result.check} ({reason})")
+    """Return the open item of a block still failing a check: the check, why, and its detail.
+
+    The detail is code-written: for a number mismatch it holds the pack value next to the
+    source value, so the DM sees both.
+    """
+    result = failure.result
+    return OpenItem(
+        failure.location, f"{UNVERIFIED}: failed {result.check} ({reason}): {result.detail}"
+    )
 
 
 @dataclass(frozen=True)

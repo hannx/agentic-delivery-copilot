@@ -184,7 +184,17 @@ def test_an_unverified_item_names_the_check_and_why() -> None:
     failure = check_client_text((ProseText("notes.risks[0]", "CPI"),), sample_registry())[0]
     item = unverified_item(failure, "still failing after 2 revisions")
     assert item.location == "notes.risks[0]"
-    assert item.text == f"{UNVERIFIED}: failed {CLIENT_SAFE} (still failing after 2 revisions)"
+    assert item.text == (
+        f"{UNVERIFIED}: failed {CLIENT_SAFE} (still failing after 2 revisions):"
+        f" {failure.result.detail}"
+    )
+
+
+def test_an_unverified_number_item_shows_the_pack_and_source_values() -> None:
+    texts = (ProseText("notes.budget[0]", "It is 2.6 million"),)
+    (failure,) = check_client_text(texts, sample_registry())
+    item = unverified_item(failure, "still failing after 2 revisions")
+    assert "pack value 2.6 million; nearest source value EUR 2,400,000.00" in item.text
 
 
 def test_a_checked_draft_is_passed_when_its_last_attempt_has_no_failure() -> None:

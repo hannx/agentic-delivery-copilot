@@ -9,7 +9,7 @@ from sample_steerco_pack import sample_registry
 
 from delivery_copilot.domain.number_checks import ProseText
 from delivery_copilot.domain.pack_checks import CheckedPackDraft, check_client_text
-from delivery_copilot.domain.pack_draft import LONG_TITLE, OpenItem
+from delivery_copilot.domain.pack_draft import LONG_TITLE, OpenItem, SlideKey
 from evals.pack_scoring import PackScore, PacksScore, score_pack, score_packs
 
 
@@ -31,8 +31,9 @@ def test_a_stubborn_leak_counts_every_attempt_and_the_leak_left() -> None:
 
 def test_placeholders_are_counted_apart_from_invented_numbers() -> None:
     checked, _ = checked_draft()
-    # The sample draft leaves [Owner] and [€__] for the DM: placeholders, not invented numbers.
-    assert score_pack(checked).placeholders == 4
+    # The Pack writer leaves [Owner] and [€__] for the DM: placeholders, not invented numbers.
+    # The Benefits title and a previous action's [Owner] come from code and are not counted.
+    assert score_pack(checked).placeholders == 2
     invented = check_client_text(
         (ProseText("notes.budget[0]", "It is 2.6 million"),), sample_registry()
     )
@@ -59,9 +60,25 @@ def test_the_summary_over_drafts() -> None:
         leak_attempts=4,
         leaks_left=1,
         long_titles=0,
-        placeholders=12,
+        placeholders=6,
         invented_numbers=0,
     )
     assert summary.leak_attempt_rate == 2 / 3
     assert score_packs(()).leak_attempt_rate == 0.0
     assert isinstance(score_pack(clean), PackScore)
+
+
+def test_placeholders_of_cut_slides_and_code_are_not_counted() -> None:
+    checked, _ = checked_draft()
+    draft = checked.draft
+    items = (
+        OpenItem("budget.title", "[Budget and forecast title]"),
+        OpenItem("benefits.title", "[Benefits and KPIs: no source data yet]"),
+    )
+    cut = replace(
+        checked,
+        draft=replace(draft, open_items=items, cut_slides=(SlideKey.BUDGET,)),
+    )
+    assert score_pack(cut).placeholders == 0
+    drafted = replace(checked, draft=replace(draft, open_items=items))
+    assert score_pack(drafted).placeholders == 1

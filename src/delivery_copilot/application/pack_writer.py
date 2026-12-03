@@ -229,22 +229,44 @@ async def _revise(  # noqa: PLR0913  # the round: model, inputs, parts, failures
     *,
     attempt: int,
     cap: Decimal | None,
-) -> _Parts:
-    """One revision round: the failing core first, then the failing rest given that core."""
-    core, rest = parts.core, parts.rest
-    if PackPart.CORE in failing:
-        request = build_pack_core_request(inputs, max_budget_usd=cap)
-        revision = build_pack_revision_request(
-            request, core, failing[PackPart.CORE], attempt=attempt
+) -> _Round:
+    """One revision round: the failing core first, then the failing rest given that core.
+
+    A call failing with ``LLMCallError`` ends the round; a part revised before it is kept.
+    """
+    core, rest, revised = parts.core, parts.rest, False
+    try:
+        if PackPart.CORE in failing:
+            request = build_pack_core_request(inputs, max_budget_usd=cap)
+            core = await llm.call(
+                build_pack_revision_request(request, core, failing[PackPart.CORE], attempt=attempt)
+            )
+            revised = True
+        if PackPart.REST in failing and rest is not None:
+            request_rest = build_pack_rest_request(inputs, core, max_budget_usd=cap)
+            rest = await llm.call(
+                build_pack_revision_request(
+                    request_rest, rest, failing[PackPart.REST], attempt=attempt
+                )
+            )
+            revised = True
+    except LLMCallError as error:
+        logger.warning(
+            "Pack writer revision call failed (%s); failing text stays unverified",
+            type(error).__name__,
+            extra={"program_id": inputs.program_id, "error": type(error).__name__},
         )
-        core = await llm.call(revision)
-    if PackPart.REST in failing and rest is not None:
-        request_rest = build_pack_rest_request(inputs, core, max_budget_usd=cap)
-        revision_rest = build_pack_revision_request(
-            request_rest, rest, failing[PackPart.REST], attempt=attempt
-        )
-        rest = await llm.call(revision_rest)
-    return _Parts(core, rest)
+        return _Round(_Parts(core, rest), revised, CALL_NOTE.format(error=type(error).__name__))
+    return _Round(_Parts(core, rest), revised)
+
+
+@dataclass(frozen=True)
+class _Round:
+    """What a revision round left: the parts, whether any was revised, why it stopped."""
+
+    parts: _Parts
+    revised: bool
+    note: str | None = None
 
 
 def _checked(
@@ -290,8 +312,9 @@ async def write_checked_steerco_pack(  # noqa: PLR0913  # the inputs and every p
 
     Raises:
         LLMError: As :func:`write_steerco_pack`; and a revision call failing with anything
-            but an ``LLMCallError``. A revision call failing with ``LLMCallError`` is logged,
-            ends the loop and leaves the failing text unverified.
+            but an ``LLMCallError``. A revision call failing with ``LLMCallError`` is logged
+            and ends the loop: a part revised earlier in that round is kept and checked, and
+            what still fails stays unverified.
     """
     cap = None if max_budget_usd is None else max_budget_usd / CHECKED_CALLS
     recorder = _Recorder(error_log, clock, inputs.program_id, run_id)
@@ -300,21 +323,21 @@ async def write_checked_steerco_pack(  # noqa: PLR0913  # the inputs and every p
     attempts: tuple[tuple[TextFailure, ...], ...] = (check_pack_draft(draft, inputs.registry),)
     recorder.record(attempts[-1], attempt=1)
     revisions, note = 0, None
-    while revisions < MAX_REVISIONS and (failing := _by_part(attempts[-1], parts)):
-        try:
-            parts = await _revise(llm, inputs, parts, failing, attempt=revisions + 2, cap=cap)
-        except LLMCallError as error:
-            logger.warning(
-                "Pack writer revision call failed (%s); failing text stays unverified",
-                type(error).__name__,
-                extra={"program_id": inputs.program_id, "error": type(error).__name__},
-            )
-            note = CALL_NOTE.format(error=type(error).__name__)
-            break
-        revisions += 1
-        draft = _assemble(inputs, parts)
-        attempts = (*attempts, check_pack_draft(draft, inputs.registry))
-        recorder.record(attempts[-1], attempt=revisions + 1)
+    while note is None and revisions < MAX_REVISIONS and (failing := _by_part(attempts[-1], parts)):
+        done = await _revise(llm, inputs, parts, failing, attempt=revisions + 2, cap=cap)
+        note = done.note
+        if done.revised:
+            revisions, parts = revisions + 1, done.parts
+            draft = _assemble(inputs, parts)
+            attempts = (*attempts, check_pack_draft(draft, inputs.registry))
+            recorder.record(attempts[-1], attempt=revisions + 1)
+    if attempts[-1]:
+        logger.warning(
+            "Pack writer draft keeps %d unverified text blocks after %d revisions",
+            len(attempts[-1]),
+            revisions,
+            extra={"program_id": inputs.program_id, "unverified": len(attempts[-1])},
+        )
     return _checked(draft, parts, attempts, revisions, note)
 
 

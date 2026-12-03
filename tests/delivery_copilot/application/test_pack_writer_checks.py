@@ -137,7 +137,9 @@ def test_a_stubborn_margin_leak_is_revised_twice_then_kept_unverified_with_entri
     assert any(LEAK_NOTE in notes.sentences for notes in checked.draft.notes)
     item = checked.draft.open_items[-1]
     assert item.location == LEAK_LOCATION
-    assert item.text == f"{UNVERIFIED}: failed {CLIENT_SAFE} (still failing after 2 revisions)"
+    assert item.text.startswith(
+        f"{UNVERIFIED}: failed {CLIENT_SAFE} (still failing after 2 revisions): {LEAK_LOCATION}: "
+    )
 
     assert [entry.error_type for entry in log.entries] == [ErrorType.INTERNAL_FINANCIAL_LEAK] * 3
     assert [entry.detail.split(":", 1)[0] for entry in log.entries] == [
@@ -204,7 +206,7 @@ def test_a_failing_revision_call_stops_the_loop_and_keeps_the_text_unverified(
         checked = _write(llm, log)
     assert checked.revisions == 0
     assert checked.note == "not revised further: the revision call failed (LLMCallError)"
-    assert checked.draft.open_items[-1].text.endswith(f"({checked.note})")
+    assert f"({checked.note}): " in checked.draft.open_items[-1].text
     assert len(log.entries) == 1
     assert any("revision" in record.getMessage() for record in caplog.records)
 
@@ -228,7 +230,8 @@ def test_code_written_text_is_never_sent_to_the_model_but_kept_unverified() -> N
     assert checked.revisions == 0
     item = checked.draft.open_items[-1]
     assert item.location == "previous_actions[0].description"
-    assert item.text == f"{UNVERIFIED}: failed {CLIENT_SAFE} ({CODE_NOTE})"
+    assert item.text.startswith(f"{UNVERIFIED}: failed {CLIENT_SAFE} ({CODE_NOTE}): ")
+    assert "internal term 'contingency'" in item.text
     assert [entry.error_type for entry in log.entries] == [ErrorType.INTERNAL_FINANCIAL_LEAK]
 
 
@@ -259,3 +262,48 @@ def test_the_revision_request_is_the_parts_request_plus_the_rule_and_the_block()
     assert revision.system_prompt.startswith(request.system_prompt.rstrip())
     assert revision.user_prompt.startswith(request.user_prompt.rstrip())
     assert revision.user_prompt.endswith("</pack-revision>")
+
+
+def test_when_both_parts_fail_the_rest_revision_gets_the_revised_core() -> None:
+    llm = _llm(leaky_core_output(), _leaky_rest(), sample_core_output(), sample_rest_output())
+    checked = _write(llm)
+    assert checked.passed
+    assert [r.output_schema for r in llm.requests] == [
+        PackCoreOutput,
+        PackRestOutput,
+        PackCoreOutput,
+        PackRestOutput,
+    ]
+    document = json.loads(llm.requests[3].user_prompt.split(f"\n\n{PACK_REVISION_OPEN}", 1)[0])
+    assert document["core"] == sample_core_output().model_dump(mode="json")
+
+
+def test_a_failing_rest_revision_keeps_the_revised_core_and_checks_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    llm, log = (
+        _llm(leaky_core_output(), _leaky_rest(), sample_core_output(), LLMCallError("down")),
+        MemoryErrorLog(),
+    )
+    with caplog.at_level(logging.WARNING):
+        checked = _write(llm, log)
+    assert len(llm.requests) == 4
+    assert checked.revisions == 1
+    assert checked.note == "not revised further: the revision call failed (LLMCallError)"
+    assert all(LEAK_NOTE not in notes.sentences for notes in checked.draft.notes)
+    assert [f.location for f in checked.unverified] == ["notes.budget[0]"]
+    assert [e.detail.split(":", 1)[0] for e in log.entries] == [
+        "Pack writer attempt 1",
+        "Pack writer attempt 1",
+        "Pack writer attempt 2",
+    ]
+    unverified_logs = [r for r in caplog.records if "unverified text blocks" in r.getMessage()]
+    assert len(unverified_logs) == 1
+    assert unverified_logs[0].program_id == "PRG-ERP"  # type: ignore[attr-defined]  # set by extra
+    assert "1 unverified text blocks after 1 revisions" in unverified_logs[0].getMessage()
+
+
+def test_a_passing_draft_logs_no_unverified_warning(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        _write(_llm(sample_core_output(), sample_rest_output()))
+    assert not any("unverified" in record.getMessage() for record in caplog.records)

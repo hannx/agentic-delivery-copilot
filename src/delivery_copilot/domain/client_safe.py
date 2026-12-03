@@ -46,18 +46,20 @@ INTERNAL_TERMS: Final = (
     "variance at completion",
     "to-complete performance",
 )
-"""FR-42 terms, matched ignoring case as whole words (a plural ``s`` allowed)."""
+"""FR-42 terms, matched ignoring case as whole words joined by spaces or hyphens (a plural
+``s`` allowed)."""
 INTERNAL_ACRONYMS: Final = ("CV", "CPI", "EAC", "ETC", "VAC", "TCPI")
-"""FR-42 acronyms, matched case-sensitively as whole words, so "etc." passes."""
+"""FR-42 acronyms, matched case-sensitively as whole words (a plural ``s`` allowed), so "etc."
+passes."""
 
 
 def _phrase(term: str) -> re.Pattern[str]:
-    words = r"\s+".join(re.escape(word) for word in term.split())
+    words = r"[\s-]+".join(re.escape(word) for word in re.split(r"[\s-]+", term))
     return re.compile(rf"\b{words}s?\b", re.IGNORECASE)
 
 
 _TERMS: Final = tuple((term, _phrase(term)) for term in INTERNAL_TERMS)
-_ACRONYMS: Final = tuple((term, re.compile(rf"\b{term}\b")) for term in INTERNAL_ACRONYMS)
+_ACRONYMS: Final = tuple((term, re.compile(rf"\b{term}s?\b")) for term in INTERNAL_ACRONYMS)
 
 
 def _is_internal(fact_id: str) -> bool:

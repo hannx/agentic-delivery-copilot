@@ -1,8 +1,9 @@
 """The number check: every number typed in client text traces to a fact (FR-42, G-8).
 
 Each numeric token (dates and IDs excluded, :func:`numeric_tokens`) must equal a registered
-fact of its kind to rounding. A mismatch is shown with the pack value next to the nearest
-source value: the client-safe fact of the same kind closest in value, so the detail, which
+fact of its kind to rounding. A mismatch is shown with the pack value next to a source value:
+the client-safe fact of the same kind the block cites, if any, else the one closest in value,
+so the detail, which
 goes back to the Pack writer, never carries an internal figure. A number equal to an internal
 fact passes this check; the client-safe check reports it as a leak.
 """
@@ -36,7 +37,8 @@ class NumberMismatch:
     Attributes:
         location: Where the number is.
         pack_value: The number as written.
-        source_value: The nearest client-safe fact of the same kind, as shown; None if none.
+        source_value: The cited, else the nearest, client-safe fact of the same kind, as
+            shown; None if none.
         fact_id: That fact's ID; None if none.
     """
 
@@ -65,12 +67,21 @@ def _nearest(token: NumericToken, facts: Iterable[Fact]) -> Fact | None:
     return min(candidates, key=lambda fact: abs(shown_value(fact) - token.value))
 
 
+def _source(token: NumericToken, text: ProseText, registry: FactRegistry) -> Fact | None:
+    """The fact cited by the block of the same kind, client-safe; else the nearest."""
+    cited = (registry.get(fid) for fid in text.cited_fact_ids if fid in registry)
+    for fact in cited:
+        if fact.audience is FactAudience.CLIENT_SAFE and same_kind(token, fact):
+            return fact
+    return _nearest(token, tuple(registry))
+
+
 def _mismatches(text: ProseText, registry: FactRegistry) -> Iterator[NumberMismatch]:
     facts = tuple(registry)
     for token in numeric_tokens(text.text):
         if any(equal_to_rounding(token, fact) for fact in facts):
             continue
-        nearest = _nearest(token, facts)
+        nearest = _source(token, text, registry)
         if nearest is None:
             yield NumberMismatch(text.location, token.text)
         else:

@@ -185,3 +185,73 @@ def test_like_is_compared_only_with_like() -> None:
 )
 def test_equal_to_rounding(text: str, fact: Fact, *, equal: bool) -> None:
     assert equal_to_rounding(_one(text), fact) is equal
+
+
+# --- review fixes ---
+
+
+def test_a_bracketed_figure_is_a_number_not_a_placeholder() -> None:
+    token = _one("the margin [EUR 312,500]")
+    assert (token.kind, token.value) == (TokenKind.MONEY, Decimal(312500))
+    assert numeric_tokens("[€__] and [Owner]") == ()
+
+
+@pytest.mark.parametrize(("text", "count"), [("0.92 may fall", 1), ("3 of the 5 may slip", 2)])
+def test_may_after_a_number_is_a_verb_unless_a_year_follows(text: str, count: int) -> None:
+    assert len(numeric_tokens(text)) == count
+    assert numeric_tokens("on 12 May 2026") == ()
+
+
+def test_an_amount_shaped_like_a_record_id_is_an_amount() -> None:
+    token = _one("EUR-312,500")
+    assert (token.currency, token.value) == ("EUR", Decimal(312500))
+    assert numeric_tokens("MS-03 and CR-007") == ()
+
+
+@pytest.mark.parametrize(
+    "text", ["EUR 312 500", "EUR 312\N{NO-BREAK SPACE}500", "EUR 312\N{NARROW NO-BREAK SPACE}500"]
+)
+def test_space_grouped_thousands_are_one_number(text: str) -> None:
+    assert _one(text).value == Decimal(312500)
+
+
+def test_three_of_five_stays_two_numbers() -> None:
+    assert [t.value for t in numeric_tokens("3 of the 5 and 12 345 678")] == [
+        Decimal(3),
+        Decimal(5),
+        Decimal(12345678),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("2.6 Million", Decimal(2600000)),
+        ("1.2 Bn", Decimal(1200000000)),
+        ("312K", Decimal(312000)),
+        ("eur 5", Decimal(5)),
+        ("EUR 1.2b", Decimal(1200000000)),
+        ("€2M", Decimal(2000000)),
+    ],
+)
+def test_multipliers_and_codes_ignore_case(text: str, value: Decimal) -> None:
+    assert _one(text).value == value
+
+
+def test_a_lowercase_code_is_money_in_upper_case() -> None:
+    assert _one("eur 5").currency == "EUR"
+
+
+@pytest.mark.parametrize("text", ["Phase 2 B", "Option 2 b", "2 m away"])
+def test_a_single_letter_m_or_b_without_a_currency_is_no_multiplier(text: str) -> None:
+    token = _one(text)
+    assert (token.value, token.multiplier, token.text) == (Decimal(2), Decimal(1), "2")
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"), [("10 days", TokenKind.DAYS), ("3 months", TokenKind.MONTHS)]
+)
+def test_days_and_months_match_no_fact(text: str, kind: TokenKind) -> None:
+    token = _one(text)
+    assert token.kind is kind
+    assert not same_kind(token, _fact("sku_count.total", str(token.value), FactUnit.COUNT))

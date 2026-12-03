@@ -146,3 +146,17 @@ def test_every_failing_location_is_named() -> None:
     assert result.detail.startswith("a: ")
     assert "; c: " in result.detail
     assert "b:" not in result.detail
+
+
+@pytest.mark.parametrize(
+    ("text", "term"),
+    [
+        ("the rate-card applies", "rate card"),
+        ("the cost-to-complete grows", "cost to complete"),
+        ("the to complete performance index", "to-complete performance"),
+        ("both CPIs are low", "CPI"),
+        ("the EACs moved", "EAC"),
+    ],
+)
+def test_hyphenated_terms_and_plural_acronyms_are_found(text: str, term: str) -> None:
+    assert term in internal_terms(text)
