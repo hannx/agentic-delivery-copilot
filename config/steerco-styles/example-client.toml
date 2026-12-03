@@ -1,5 +1,6 @@
 # A fictional client's style guide, to show how a client style file looks.
 brand = "Harbor & Finch Consulting"
+wordmark = "Harbor & Finch"
 
 [fonts]
 title = "Cambria"

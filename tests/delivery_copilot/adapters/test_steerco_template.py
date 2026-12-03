@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import zipfile
 from io import BytesIO
+from xml.etree import ElementTree
 
 from pptx import Presentation
 from pptx.opc.constants import RELATIONSHIP_TYPE
@@ -84,3 +86,15 @@ def test_a_new_presentation_saves_and_reopens() -> None:
     new_presentation("Steering Committee: Test", SteercoStyle()).save(buffer)
     reopened = Presentation(BytesIO(buffer.getvalue()))
     assert reopened.core_properties.title == "Steering Committee: Test"
+
+
+def test_a_brand_with_xml_characters_is_escaped_in_the_file_properties() -> None:
+    buffer = BytesIO()
+    new_presentation("Steering Committee: Test", SteercoStyle(brand="Harbor & <Finch>")).save(
+        buffer
+    )
+    with zipfile.ZipFile(BytesIO(buffer.getvalue())) as package:
+        app = package.read("docProps/app.xml")
+    root = ElementTree.fromstring(app)  # noqa: S314 - our own generated file
+    names = [element.text for element in root.iter() if element.tag.endswith("Application")]
+    assert names == ["Harbor & <Finch>"]

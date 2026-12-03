@@ -1,5 +1,6 @@
 # The plum look approved on 2 Dec 2026 (Arial, Ink titles, Plum accents), kept as a style.
 brand = "Quillmere Partners"
+wordmark = "QUILLMERE"
 
 [fonts]
 title = "Arial"

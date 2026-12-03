@@ -90,8 +90,7 @@ def load_steerco_style(path: Path) -> SteercoStyle:
             (every failing field is named, with the reason, e.g. too little contrast).
     """
     try:
-        with path.open("rb") as file:
-            raw = tomllib.load(file)
+        raw = tomllib.loads(path.read_bytes().decode("utf-8-sig"))
     except tomllib.TOMLDecodeError as error:
         msg = f"Pack style {path} is not valid TOML: {error}"
         raise SteercoStyleError(msg) from error

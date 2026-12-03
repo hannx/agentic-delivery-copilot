@@ -4,7 +4,8 @@
 # Anything you leave out keeps these values. Colours are six hex digits ("#" optional).
 # Every text colour must reach WCAG AA contrast (4.5:1) on what it sits on, or the run stops.
 
-brand = "Quillmere Partners"   # fictional firm: cover wordmark and file author; "" for none
+brand = "Quillmere Partners"   # your firm (fictional here): the file's author and theme name
+wordmark = "QUILLMERE"         # the name on the cover, top left; "" for none
 
 [fonts]
 title = "Georgia"   # slide titles; install the font where the deck is opened

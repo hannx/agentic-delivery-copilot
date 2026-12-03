@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from io import BytesIO
 from pathlib import Path
 
@@ -85,8 +87,15 @@ def test_a_font_the_layout_was_not_checked_with_gives_a_warning(
     assert out.exists()
 
 
+def _ignored(path: str) -> bool:
+    root = Path(__file__).parents[2]
+    git = shutil.which("git")
+    assert git is not None
+    result = subprocess.run([git, "check-ignore", "--no-index", "-q", path], cwd=root, check=False)
+    return result.returncode == 0
+
+
 def test_the_style_files_of_real_clients_are_ignored_by_git() -> None:
-    ignored = (Path(__file__).parents[2] / ".gitignore").read_text().splitlines()
-    assert "/config/steerco-styles/*" in ignored
+    assert _ignored("config/steerco-styles/acme.toml")
     for kept in ("default.toml", "quillmere-plum.toml", "example-client.toml"):
-        assert f"!/config/steerco-styles/{kept}" in ignored
+        assert not _ignored(f"config/steerco-styles/{kept}"), kept

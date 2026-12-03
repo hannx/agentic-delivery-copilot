@@ -5,8 +5,8 @@ Colours and fonts come from the deck's :class:`SteercoStyle`; each run kind has 
 and review notes 9 pt in the muted colour; placeholders highlighted in the tint
 (``a:highlight`` is put before ``a:latin`` to keep the schema order); ``[Unverified]`` in the
 warning colour. A status chip is a table cell filled with its RAG colour, the word in bold
-text colour; tables have a primary header row, tinted alternate rows and rule-coloured lines,
-and no built-in table style.
+text colour and any review note small in the text colour. Tables have a primary header row,
+tinted alternate rows and rule-coloured lines, and no built-in table style.
 """
 
 from __future__ import annotations
@@ -195,6 +195,14 @@ def _fill(cell: _Cell, colour: str, style: SteercoStyle) -> None:
     _border(cell, style.colours.rule)
 
 
+def _chip_notes(paragraph: _Paragraph, notes: Sequence[TextRun], style: SteercoStyle) -> None:
+    """Review notes on a chip: small, in the text colour, the one colour checked on each fill."""
+    for note in notes:
+        added = paragraph.add_run()
+        added.text = note.text
+        set_font(added, SMALL_SIZE, style.colours.text, style.fonts.body)
+
+
 def _cell(cell: _Cell, content: Cell, row_colour: str, style: SteercoStyle) -> None:
     paragraph = cell.text_frame.paragraphs[0]
     if isinstance(content, RagChip):
@@ -203,7 +211,7 @@ def _cell(cell: _Cell, content: Cell, row_colour: str, style: SteercoStyle) -> N
         _fill(cell, fill, style)
         label = TextRun(RunKind.TEXT, content.label)
         add_run(paragraph, label, CHIP_SIZE, style, bold=True)
-        add_runs(paragraph, content.notes, CHIP_SIZE, style)
+        _chip_notes(paragraph, content.notes, style)
         return
     _fill(cell, row_colour, style)
     add_runs(paragraph, content.runs, TABLE_SIZE, style)

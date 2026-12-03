@@ -72,6 +72,8 @@ def test_contrast_ratio_matches_wcag_examples() -> None:
         ({"tint": "D0D8E4"}, "muted"),
         ({"warning": "E0A070"}, "warning"),
         ({"background": "222222"}, "text"),
+        ({"primary": "B0C4DE"}, "primary"),
+        ({"tint": "D0D8E4"}, "warning"),
     ],
     ids=[
         "body-text",
@@ -82,6 +84,8 @@ def test_contrast_ratio_matches_wcag_examples() -> None:
         "grey-on-tint",
         "unverified-marker",
         "dark-background",
+        "pale-wordmark",
+        "warning-on-tint",
     ],
 )
 def test_text_colours_need_wcag_aa_normal_text_contrast(colours: dict[str, str], name: str) -> None:
@@ -89,9 +93,12 @@ def test_text_colours_need_wcag_aa_normal_text_contrast(colours: dict[str, str],
         SteercoStyle.model_validate({"colours": colours})
 
 
-def test_rag_label_text_needs_contrast_on_each_chip() -> None:
-    with pytest.raises(ValidationError, match=r"text #1B1F24 on rag\.green #0E8C6B"):
-        SteercoStyle.model_validate({"rag": {"green": "0E8C6B"}})
+@pytest.mark.parametrize(
+    ("name", "fill"), [("red", "8A3A10"), ("amber", "7A6000"), ("green", "0E8C6B")]
+)
+def test_rag_label_text_needs_contrast_on_each_chip(name: str, fill: str) -> None:
+    with pytest.raises(ValidationError, match=rf"text #1B1F24 on rag\.{name} #{fill}"):
+        SteercoStyle.model_validate({"rag": {name: fill}})
 
 
 def test_the_message_gives_the_ratio_rounded_down_to_two_decimals() -> None:
@@ -122,3 +129,29 @@ def test_fonts_the_layout_was_not_checked_with_are_listed() -> None:
     assert narrow.untested_fonts() == ()
     wide = SteercoStyle.model_validate({"fonts": {"title": "Verdana", "body": "Verdana"}})
     assert wide.untested_fonts() == ("Verdana",)
+
+
+def test_a_serif_title_font_is_not_checked_as_a_body_font() -> None:
+    style = SteercoStyle.model_validate({"fonts": {"title": "Georgia", "body": "Georgia"}})
+    assert style.untested_fonts() == ("Georgia",)
+
+
+def test_a_placeholder_in_a_title_needs_contrast_on_its_highlight() -> None:
+    with pytest.raises(ValidationError, match=r"colours\.title #5A6A7A on tint #C8D2E0"):
+        SteercoColours(title="5A6A7A", tint="C8D2E0", muted="3A4452", text="1B1F24")
+
+
+def test_the_wordmark_is_separate_from_the_firm_name() -> None:
+    style = SteercoStyle()
+    assert (style.brand, style.wordmark) == ("Quillmere Partners", "QUILLMERE")
+    assert SteercoStyle(wordmark="  ").wordmark == ""
+
+
+@pytest.mark.parametrize("value", ["Bad\ufffeName", "Bad\x7fName"])
+def test_names_that_cannot_be_written_to_the_file_are_refused(value: str) -> None:
+    with pytest.raises(ValidationError):
+        SteercoStyle(brand=value)
+    with pytest.raises(ValidationError):
+        SteercoStyle(wordmark=value)
+    with pytest.raises(ValidationError):
+        SteercoFonts(body=value)

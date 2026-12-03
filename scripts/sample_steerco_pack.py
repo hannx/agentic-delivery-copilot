@@ -4,7 +4,7 @@ Run ``uv run python scripts/sample_steerco_pack.py`` and open the file in PowerP
 Keynote. Everything is synthetic and built here by hand: a pack as the Pack writer (Story
 5.3) will return it, a small Fact Registry, the effective state after two DM Overrides and
 one unverified Claim. No model is called and no run is read. The deck shows the FR-18 order,
-the footers, Citations after each Claim, a Lilac placeholder, an ``[Unverified]`` marker,
+the footers, Citations after each Claim, a highlighted placeholder, an ``[Unverified]`` marker,
 an overridden RAG Status with the copilot's original, and a Risk left out as a false
 positive. ``--out`` writes elsewhere. ``--style config/steerco-styles/<client>.toml`` draws it
 in a client's brand, fonts and colours (copy ``default.toml``); without it the approved

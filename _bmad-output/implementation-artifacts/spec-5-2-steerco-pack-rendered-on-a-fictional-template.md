@@ -93,6 +93,7 @@ deferred:
 - Trigger: the owner asked to remove the shadows and to enter a style guide, fonts and colour scheme before generating the deck; she chose the classic consulting look (navy, Georgia titles) as the default and real WCAG AA contrast for text.
 - Amended: brand, fonts and colours move from `steerco_template` constants to `SteercoStyle` (`delivery_contracts/steerco_style.py`), loaded by `load_steerco_style` and passed to `PptxSteercoRenderer(style)`; `--style` on `scripts/sample_steerco_pack.py`. Shapes and connectors drop python-pptx's theme style (`p:style`), which drew shadows; tables use the no-style, no-grid table style. The plum look is kept as `config/steerco-styles/quillmere-plum.toml`. Visual standard amended (sections 2, 3, 10).
 - KEEP: layouts, zones, sizes, run kinds, determinism, every number from code.
+- Scope note: the frozen "Arial on every run", "bold Ink on the Okabe-Ito fill" and AC3 colour values now describe the plum style; the default and client styles keep the same roles with their own values (visual standard section 2).
 
 ## Review Triage Log
 
@@ -139,6 +140,22 @@ deferred:
   - `[low]` `[reject]` (blind) DeckContext not validated — built by code from config and the run record, never from outside input.
   - `[medium]` `[patch]` (blind) Pack model lacks FR-19 structures (milestone dates, budget figure shape) — merged with the orchestrator's observation: decision options now have Cost/Timeline/Risk rows, deadline, cost of delay, approval sentence and a "Draft recommendation" box; Risks have owner and ask or "For awareness"; milestone comparisons stay in the variance Claim (dates are not facts); pack-written placeholders now highlighted.
   - `[false]` `[reject]` (blind) highlight() fails before set_font — every caller sets the font first; a loud failure on an unreachable order is correct.
+
+### 2026-12-03 — Review of the style change (blind, edge case, verification gap, acceptance)
+- `[high]` `[patch]` Review notes on RAG chips were 9 pt muted text on the chip fill (default 1.75-2.66:1; already so on main) while the docs promise 4.5:1 -- notes on a chip are drawn in the text colour, which is checked on each fill; tests.
+- `[medium]` `[patch]` One font list for both roles: a serif body font passed silently though only Arial-width body text was checked -- separate title and body lists; test.
+- `[medium]` `[patch]` Default cover wordmark changed from the approved `QUILLMERE` to `QUILLMERE PARTNERS`, and the brand doubled as file author -- new `wordmark` field (default `QUILLMERE`); `brand` is the file author and theme name only; tests.
+- `[low]` `[patch]` Placeholder in a title not contrast-checked on its highlight -- title on tint added; test.
+- `[low]` `[patch]` Visual standard sections 1-8 still named plum colours -- role mapping added to section 2; section 10 covers wordmark, chip notes, font roles; sample docstring and test name updated.
+- `[low]` `[patch]` Weak tests: default.toml test passed on an empty file; determinism only for the default style; git-ignore test read text; primary, warning-on-tint, red and amber chip pairs and app.xml escaping untested -- key-set test, styled determinism test, `git check-ignore` test, contrast cases, escaping test (two checked against mutated code).
+- `[low]` `[patch]` Names with XML-invalid characters (U+FFFE, DEL) passed validation; UTF-8 files with a byte-order mark refused -- both fixed; tests.
+- `[defer]` The style is chosen only by `sample_steerco_pack.py --style` (not `sample_pack_draft.py`, not Program config or the CLI) and the font warning is written by the script -- wire with the CLI and composition root (Story 5.7), as a logged warning.
+- `[defer]` A placeholder in a tinted table row has the same highlight as the row (pre-existing on main: Lilac on Lilac) -- needs a separate highlight colour; owner decision on the look.
+- `[reject]` on_primary on tint unchecked -- divider titles never carry placeholders.
+- `[reject]` Rule colour and RAG fills not contrast-checked or required distinct -- lines are decoration; the RAG word is always on the chip (documented).
+- `[reject]` Chip-label error prefixed `<file>:`; RAG failures shown only after colour failures are fixed -- the message names the pair; a second run lists the rest.
+- `[reject]` Font names with padding spaces -- not shown reachable from a style guide.
+- `[reject]` Intent contract and AC3/AC4 not rewritten -- fixing them edits the spec; scope note added to the change log.
 
 ## Design Notes
 

@@ -1,7 +1,7 @@
 """PackArtifactPort over python-pptx 1.0.x: the SteerCo Pack as a .pptx on the fictional template.
 
 The renderer only places and styles what the deck view gives it (G-8): it computes no value,
-decides no order and writes no text of its own beyond the style's brand wordmark. Brand,
+decides no order and writes no text of its own beyond the style's wordmark. Brand,
 fonts and colours come from a :class:`SteercoStyle` (the approved default when none is given);
 every shape is drawn flat, with no theme style, shadow or gradient. Slides are
 laid out on the 12-column grid by their layout; runs, tables and boxes are styled in
@@ -239,11 +239,11 @@ def _content(slide: Slide, view: SlideView, style: SteercoStyle) -> None:
 
 
 def _wordmark(slide: Slide, style: SteercoStyle) -> None:
-    if not style.brand:
+    if not style.wordmark:
         return
     mark = text_box(slide, (COVER_LEFT, WORDMARK_TOP, COVER_TEXT_WIDTH, LINE_HEIGHT), "Wordmark")
     run = mark.paragraphs[0].add_run()
-    run.text = style.brand.upper()
+    run.text = style.wordmark.upper()
     set_font(run, WORDMARK_SIZE, style.colours.primary, style.fonts.body, bold=True)
     run._r.get_or_add_rPr().set("spc", str(WORDMARK_SPACING))  # letter spacing
 

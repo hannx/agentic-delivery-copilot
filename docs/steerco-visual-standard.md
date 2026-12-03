@@ -13,6 +13,8 @@ This is the short visual standard that Story 5.2 needs before Claude Code builds
 
 **Default since 3 Dec 2026 (classic consulting):** titles and primary Navy `#0B2545` (titles, cover bar, wordmark, table header fill, divider background), tint `#EEF2F8` (alternate rows, placeholder highlight, review tag); every other colour as below, titles in Navy instead of Ink. The table below is the plum look of 2 Dec, now `quillmere-plum.toml`.
 
+**Colour names in this document are style roles.** Wherever a section says Ink, Plum, Lilac, Slate, Mist, White or Rust, read the style role it stands for: Ink = `text` (titles: `title`), Plum = `primary`, Lilac = `tint`, White = `background` (on Plum: `on_primary`), Slate = `muted`, Mist = `rule`, Rust = `warning`, and the RAG colours = `[rag]`. The hex values in the table are the plum style's; the default and client styles change the values, not where each role is used. The notes below on chip contrast and on purple never being confused with a RAG colour hold for the plum style; for other styles the contrast check in section 10 applies.
+
 | Role | Name | Hex | Used for |
 |---|---|---|---|
 | Text, titles | Ink | `#1B1F24` | Action titles, body text, RAG labels |
@@ -105,7 +107,8 @@ Only the regular SteerCo variant is in the MVP.
 
 Brand, fonts and colours are a style (`src/delivery_contracts/steerco_style.py`); sizes, zones and layouts stay as above. `config/steerco-styles/default.toml` is a copy of the built-in default to start from: editing it does not change the default. Copy it to `config/steerco-styles/<client>.toml` and enter what the client's style guide says:
 
-- `brand`: the cover wordmark (upper-cased) and the file's author; `""` for none.
+- `brand`: your firm's name, written as the deck file's author and theme name (a neutral name when `""`). It does not appear on the slides.
+- `wordmark`: the name on the cover, top left, upper-cased; `""` for none. Default `QUILLMERE`.
 - `[fonts]`: `title` and `body`.
 - `[colours]`: `title`, `primary`, `on_primary`, `text`, `tint`, `muted`, `rule`, `background`, `warning`, as six hex digits (`#` optional). The default file names where each one is used.
 - `[rag]`: chip fills `red`, `amber`, `green`.
@@ -116,14 +119,14 @@ Anything left out keeps its default. Client files are ignored by git, because th
 uv run python scripts/sample_steerco_pack.py --style config/steerco-styles/example-client.toml
 ```
 
-The file is checked before any slide is drawn. An unknown key, a malformed hex code, a file not saved as UTF-8, or a text colour too low in contrast to read stops the run with a message naming every failing pair. Every text colour needs WCAG AA 4.5:1 on what it sits on, because each is used for small text somewhere (footer and Citations at 9 pt, chip labels at 10 pt bold); that includes the text colour on each RAG chip fill. Example:
+The file is checked before any slide is drawn. An unknown key, a malformed hex code, a file not saved as UTF-8, or a text colour too low in contrast to read stops the run with a message naming every failing pair. Every text colour needs WCAG AA 4.5:1 on what it sits on, because each is used for small text somewhere (footer and Citations at 9 pt, chip labels at 10 pt bold); that includes the text colour on each RAG chip fill. On a chip, the review note (the copilot's original status) is drawn small in the text colour rather than the muted colour, so it stays readable on the fill. A placeholder in a title must also be readable on its highlight (title colour on the tint). Example:
 
 ```text
 Pack style config/steerco-styles/acme.toml is invalid:
   - colours: Value error, colours.text #EEEEEE on background #FFFFFF has contrast 1.16:1, below 4.5:1: pick a darker or lighter colour
 ```
 
-Fonts must be installed where the deck is opened, or PowerPoint substitutes them. The layout was checked with Arial and Georgia; fonts metric-compatible with them or narrower (Helvetica, Liberation Sans, Arimo, Calibri, Carlito, Cambria, Times New Roman, Liberation Serif) pass silently, and any other font prints a warning to look through the deck for text running out of its boxes.
+Fonts must be installed where the deck is opened, or PowerPoint substitutes them. The layout was checked with Georgia titles and Arial body text. As the body font, Arial and fonts metric-compatible with it or narrower (Helvetica, Liberation Sans, Arimo, Calibri, Carlito) pass silently; as the title font, those and Georgia, Cambria, Times New Roman and Liberation Serif. Any other font, or a serif font used for body text, prints a warning to look through the deck for text running out of its boxes. The rule colour and the RAG fills are not contrast-checked: lines are decoration, and the RAG word is always written on the chip.
 
 ## Owner decision
 

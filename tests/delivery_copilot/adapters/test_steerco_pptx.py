@@ -185,7 +185,7 @@ def test_an_unverified_claim_is_marked_in_rust_after_its_citation() -> None:
     assert _colour(runs[claim + 2]) == RUST
 
 
-def test_placeholders_are_highlighted_in_lilac_before_the_latin_font() -> None:
+def test_placeholders_are_highlighted_in_the_tint_before_the_latin_font() -> None:
     runs = [run for run in _runs(_open(_sample_bytes())) if run.text == "[Missing figure]"]
     assert runs
     for run in runs:
@@ -231,7 +231,8 @@ def test_an_overridden_status_shows_the_copilot_original_as_a_review_note() -> N
     runs = list(_runs(_open(_sample_bytes())))
     [red] = [i for i, run in enumerate(runs) if run.text == "RED"]
     assert runs[red + 1].text == " [Copilot: Amber]"
-    assert (runs[red + 1].font.size, _colour(runs[red + 1])) == (Pt(9), SLATE)
+    # on a chip the note is drawn in the text colour, which is contrast-checked on each fill
+    assert (runs[red + 1].font.size, _colour(runs[red + 1])) == (Pt(9), INK)
 
 
 def test_a_false_positive_risk_is_not_in_the_deck() -> None:
@@ -400,6 +401,7 @@ NO_STYLE_NO_GRID = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
 ALL_CHANGED = SteercoStyle.model_validate(
     {
         "brand": "Harbor & Finch Consulting",
+        "wordmark": "Harbor & Finch",
         "fonts": {"title": "Cambria", "body": "Calibri"},
         "colours": {
             "title": "0F3D3B",
@@ -465,7 +467,7 @@ def test_the_cover_shows_the_brand_in_the_primary_colour() -> None:
     colours = ALL_CHANGED.colours
     assert _fill(_one(cover, "Cover bar")) == colours.primary
     wordmark = _first_run(_one(cover, "Wordmark"))
-    assert (wordmark.text, _colour(wordmark)) == ("HARBOR & FINCH CONSULTING", colours.primary)
+    assert (wordmark.text, _colour(wordmark)) == ("HARBOR & FINCH", colours.primary)
     assert wordmark.font.name == "Calibri"
     assert _fill(_one(cover, "Review tag")) == colours.tint
     title = _first_run(_one(cover, TITLE_NAME))
@@ -473,8 +475,20 @@ def test_the_cover_shows_the_brand_in_the_primary_colour() -> None:
     assert str(cover.background.fill.fore_color.rgb) == colours.background
 
 
-def test_an_empty_brand_leaves_the_cover_without_a_wordmark() -> None:
-    style = SteercoStyle(brand="")
+def test_the_default_wordmark_is_the_approved_one() -> None:
+    wordmark = _first_run(_one(_open(_sample_bytes()).slides[0], "Wordmark"))
+    assert wordmark.text == "QUILLMERE"
+
+
+def test_a_styled_deck_is_the_same_bytes_every_time() -> None:
+    renderer = PptxSteercoRenderer(ALL_CHANGED)
+    assert renderer.render_steerco_pack(sample_deck()) == renderer.render_steerco_pack(
+        sample_deck()
+    )
+
+
+def test_an_empty_wordmark_leaves_the_cover_without_one() -> None:
+    style = SteercoStyle(wordmark="")
     cover = _open(PptxSteercoRenderer(style).render_steerco_pack(sample_deck())).slides[0]
     assert _named(cover, "Wordmark") == []
 
@@ -528,6 +542,6 @@ def test_marks_chips_and_boxes_take_their_colours_from_the_style() -> None:
                 for cell in row.cells:
                     cell_runs = cell.text_frame.paragraphs[0].runs
                     if cell_runs and cell_runs[0].text in {"RED", "AMBER", "GREEN"}:
-                        assert _colour(cell_runs[0]) == colours.text
+                        assert {_colour(run) for run in cell_runs} == {colours.text}
                         chips.setdefault(cell_runs[0].text, str(cell.fill.fore_color.rgb))
     assert chips == {"RED": rag.red, "AMBER": rag.amber, "GREEN": rag.green}

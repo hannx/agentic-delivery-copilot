@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,22 @@ STYLES = Path(__file__).resolve().parents[3] / "config" / "steerco-styles"
 
 def test_the_committed_default_file_equals_the_built_in_default() -> None:
     assert load_steerco_style(STYLES / "default.toml") == SteercoStyle()
+
+
+def test_the_committed_default_file_lists_every_setting() -> None:
+    raw = tomllib.loads((STYLES / "default.toml").read_text(encoding="utf-8"))
+    style = SteercoStyle()
+    sections = {"fonts": style.fonts, "colours": style.colours, "rag": style.rag}
+    expected = set(SteercoStyle.model_fields) - set(sections)
+    assert {key for key in raw if key not in sections} == expected
+    for name, model in sections.items():
+        assert set(raw[name]) == set(type(model).model_fields), name
+
+
+def test_a_utf8_file_with_a_byte_order_mark_loads(tmp_path: Path) -> None:
+    path = tmp_path / "style.toml"
+    path.write_text('brand = "Harbor"\n', encoding="utf-8-sig")
+    assert load_steerco_style(path).brand == "Harbor"
 
 
 @pytest.mark.parametrize("name", ["quillmere-plum.toml", "example-client.toml"])
