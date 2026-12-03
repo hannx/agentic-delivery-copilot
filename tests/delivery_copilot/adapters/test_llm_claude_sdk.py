@@ -80,9 +80,10 @@ TOOLBOX = (get_facts, list_work_items, get_milestones)
 
 
 def _roles() -> ModelRoles:
-    # The test toolbox holds only fake tools, so no role keeps a product tool.
+    # The test toolbox holds only fake tools and the test runtime only the fake Skill, so no
+    # role keeps a product tool or Skill.
     roles = {
-        role: settings.model_copy(update={"allowed_tools": (), "subagents": {}})
+        role: settings.model_copy(update={"allowed_tools": (), "skills": (), "subagents": {}})
         for role, settings in DEFAULT_MODEL_ROLES.roles.items()
     }
     roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(

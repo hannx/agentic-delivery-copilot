@@ -117,7 +117,9 @@ DEFAULT_MODEL_ROLES = ModelRoles(
             model=_SONNET, effort="medium", allowed_tools=("hours_by_work_item",)
         ),
         AgentRole.SCOPE_ANALYST: ModelRoleSettings(model=_SONNET, effort="medium"),
-        AgentRole.PACK_WRITER: ModelRoleSettings(model=_OPUS, effort="high"),
+        AgentRole.PACK_WRITER: ModelRoleSettings(
+            model=_OPUS, effort="high", skills=("steerco-guideline",)
+        ),
         AgentRole.FOLLOWUP_ORCHESTRATOR: ModelRoleSettings(
             model=_OPUS,
             effort="high",
@@ -140,5 +142,6 @@ DEFAULT_MODEL_ROLES = ModelRoles(
 )
 """Starting assignment from AD-9. Tools and Skills are added by the agent stories: the Risk
 Analyst applies the ``raid-rubric`` Skill (Story 3.5); the Finance Analyst may call the
-``hours_by_work_item`` query tool (Story 3.6); the Follow-up orchestrator may call the query
+``hours_by_work_item`` query tool (Story 3.6); the Pack writer applies the
+``steerco-guideline`` Skill (Story 5.3); the Follow-up orchestrator may call the query
 tools and start the Transcript reader and Work Item reader subagents (Story 6.2)."""

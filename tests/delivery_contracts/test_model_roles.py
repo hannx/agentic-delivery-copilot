@@ -48,7 +48,7 @@ def test_defaults_follow_ad9() -> None:
     assert DEFAULT_MODEL_ROLES.settings(AgentRole.SUPPORT_VERIFIER).model == "claude-haiku-5-5"
 
 
-def test_defaults_grant_the_finance_analyst_its_tool_and_the_risk_analyst_a_skill() -> None:
+def test_defaults_grant_the_finance_analyst_its_tool_and_two_roles_a_skill() -> None:
     for role in AgentRole:
         settings = DEFAULT_MODEL_ROLES.settings(role)
         tools = {
@@ -56,7 +56,10 @@ def test_defaults_grant_the_finance_analyst_its_tool_and_the_risk_analyst_a_skil
             AgentRole.FOLLOWUP_ORCHESTRATOR: FOLLOWUP_QUERY_TOOLS,
         }.get(role, ())
         assert settings.allowed_tools == tools
-        expected = ("raid-rubric",) if role is AgentRole.RISK_ANALYST else ()
+        expected = {
+            AgentRole.RISK_ANALYST: ("raid-rubric",),
+            AgentRole.PACK_WRITER: ("steerco-guideline",),
+        }.get(role, ())
         assert settings.skills == expected
         if role is not AgentRole.FOLLOWUP_ORCHESTRATOR:
             assert settings.subagents == {}

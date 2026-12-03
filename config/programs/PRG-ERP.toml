@@ -109,6 +109,7 @@ max_turns = 12
 [model_roles.roles.pack_writer]
 model = "claude-opus-5-5"
 effort = "high"
+skills = ["steerco-guideline"] # the SteerCo guideline: slide order and writing rules (Story 5.3)
 max_turns = 12
 
 # The Follow-up orchestrator (Story 6.2): it answers the DM's question on a stored week with the
