@@ -168,7 +168,7 @@ Coordinator hook for 5.4: `check_client_text((ProseText("cover_message.bullets[0
 **Commands:**
 - `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports` -- clean.
 - `uv run pytest`, `GITHUB_ACTIONS=true uv run pytest`, `uv run pytest -m slow --no-cov` -- pass, coverage holds.
-- `git grep /Users/hanna HEAD` -- empty.
+- `git grep` for local home-folder paths at HEAD -- empty.
 
 ## Auto Run Result
 
