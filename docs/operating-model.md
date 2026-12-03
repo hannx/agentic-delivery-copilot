@@ -4,8 +4,8 @@ How a delivery team runs with the copilot: who decides, the weekly rhythm, how a
 
 **Numbers** are a cited study result (no eval report exists yet, Stories 4.5 and 7.2), `[ASSUMPTION]` (owner to confirm or measure), `[PLACEHOLDER: source]` (outside benchmark, context only), or `[PRD cap]` / `[config]` (design limit, not a result: [PRD][prd], [Program config](../config/programs/PRG-ERP.toml)).
 
-**What exists today.** Built: Weekly Run, Run Report, analysts, Follow-up Run, read-only MCP server, verification gate, Overrides, Error Log, guard hooks.
-To build (Phase 1): SteerCo Pack with DM edits, readiness and client-safe checks (Epic 5); DM-reported misses (Story 5.8, in progress); judge and eval report (Epic 4).
+**What exists today.** Built: Weekly Run, Run Report, analysts, Follow-up Run, read-only MCP server, verification gate, Overrides, Error Log, guard hooks, DM-reported misses (Story 5.8), eval runner and eval report (Epic 4). SteerCo Pack: template, Pack writer, cover message, client-safe and number checks, DM edits with versions and an edit log (Stories 5.2–5.6), tested with a faked model and not yet part of the Weekly Run.
+To build (Phase 1): readiness checks, finalisation and the send copy (Story 5.7); the Pack in the Weekly Run; the cross-family judge (Story 4.3); the Citation support verifier (Story 3.10).
 Phase 2: Slack and Tech Lead Digest (Epic 8), Standing Rules (Epic 9), Critic agent (Epic 10). Vision: technical telemetry.
 
 ## 1. Who decides what
@@ -19,7 +19,7 @@ The copilot proposes; people decide. A Signal's Signal Category fixes the copilo
 | 3 | Systemic overspend | Analysis for DM only; never sent to the Tech Lead directly | Delivery Manager | Copilot | DM | Tech Lead (by the DM) | — | Built |
 | 4 | Hidden Scope Creep | Candidate collection (draft CR register) | Delivery Manager | Copilot | DM | — | Stakeholders (approve the CR at SteerCo) | Built |
 | 5 | Risk Scores, RAG Statuses and RAID | Advisory: proposes, never sets | Delivery Manager | Copilot | DM | — | — | Built |
-| 6 | Escalation to the client | None: drafts only | Stakeholders, sent by the DM | Copilot (Draft), DM (send) | DM | — | Stakeholders | Epic 5 |
+| 6 | Escalation to the client | None: drafts only | Stakeholders, sent by the DM | Copilot (Draft), DM (send) | DM | — | Stakeholders | Draft and checks built; finalisation Story 5.7 |
 | 7 | Data quality and integrity | Full (flag only; never corrects source data) | Delivery Manager | Copilot | DM | Data owner | — | Built |
 
 Channel: Run Report for rows 3–5 and 7; Slack for rows 1–2 (Phase 2); SteerCo Pack for row 6. This table is the source for the README autonomy diagram (Story 7.7).
@@ -28,8 +28,8 @@ Channel: Run Report for rows 3–5 and 7; Slack for rows 1–2 (Phase 2); SteerC
 
 - **Alone:** rows 1, 2 and 7, only to flag or warn; never changes source data, sets a status or sends to Stakeholders.
 - **Proposes, the DM decides:** rows 3 to 5 (RAG Statuses, Risk Scores, Change Requests). An Override keeps the original visible, with a reason ([`overrides.py`](../src/delivery_copilot/domain/overrides.py)).
-- **Only people:** anything reaching the client (row 6); the DM sends the SteerCo Pack herself. Tools that could reach people are refused ([`domain/guards.py`](../src/delivery_copilot/domain/guards.py), SM-10).
-- **Tech Lead to DM (Phase 2, Epic 8):** categories 3–6 never go to a Tech Lead directly. 3 or more critical Alerts `[PRD cap]` per Workstream `[ASSUMPTION]` in one run go to the DM instead. A Correction changing the DM's view needs her confirmation.
+- **Only people:** anything reaching the client (row 6); the DM sends the SteerCo Pack; the copilot sends nothing. Tools that could reach people are refused ([`domain/guards.py`](../src/delivery_copilot/domain/guards.py), SM-10).
+- **Tech Lead to DM (Phase 2, Epic 8):** categories 3–6 never go to a Tech Lead directly. 3 or more critical Alerts `[PRD cap]` per Workstream `[ASSUMPTION]` in one run go to the DM instead. A Correction changing the DM's view needs the DM's confirmation.
 - **Unverified Claims:** a failing Claim is revised at most 2 times `[PRD cap]`, then reaches the DM marked unverified, never dropped ([`verification_gate.py`](../src/delivery_copilot/application/verification_gate.py)).
 
 ## 2. Guardrails
@@ -38,11 +38,11 @@ Channel: Run Report for rows 3–5 and 7; Slack for rows 1–2 (Phase 2); SteerC
 |---|---|---|---|
 | G-1 | Work Items, not people | Rating workers is high-risk AI (AI Act Annex III 4(b)) | [`people_checks.py`](../src/delivery_copilot/domain/people_checks.py) |
 | G-2 | Financial Barrier: no money to engineers | Tech Leads own quality and timing, not margin | Phase 2 (Epic 8, FR-48) |
-| G-3 | Two Keys for external communication | A wrong quote or date sent to the client cannot be taken back | Speaker ID and quote checks ([`claim_checks.py`](../src/delivery_copilot/domain/claim_checks.py)); SOW/date checks, DM finalisation: Epic 5 |
+| G-3 | Two Keys for external communication | A wrong quote or date sent to the client cannot be taken back | Speaker ID and quote checks ([`claim_checks.py`](../src/delivery_copilot/domain/claim_checks.py)); SOW/date checks and DM finalisation: Story 5.7 (to build) |
 | G-4 | Visible Overrides | Status reports are biased about 60% of the time, mostly toward optimism (Keil et al. 2014) | [`overrides.py`](../src/delivery_copilot/domain/overrides.py) |
 | G-5 | Automated checks first, human review second | Reviewers miss AI errors (automation bias) | [`claim_checks.py`](../src/delivery_copilot/domain/claim_checks.py), [`error_log.py`](../src/delivery_contracts/error_log.py) |
 | G-6 | Alert discipline | Alert overload makes people ignore alerts | Phase 2 (Epic 8, FR-29) |
-| G-7 | Client-safe SteerCo Pack | Integrator margin and rates are confidential | Story 5.5 (to build) |
+| G-7 | Client-safe SteerCo Pack | Integrator margin and rates are confidential | [`client_safe.py`](../src/delivery_copilot/domain/client_safe.py), [`pack_checks.py`](../src/delivery_copilot/domain/pack_checks.py); revise at most 2 times, then unverified ([`pack_writer.py`](../src/delivery_copilot/application/pack_writer.py)); edits warn ([`pack_edits.py`](../src/delivery_copilot/domain/pack_edits.py)) |
 | G-8 | Numbers and rules come from code, not the LLM | A hallucinated margin figure is unacceptable | [`number_checks.py`](../src/delivery_copilot/domain/number_checks.py), `domain/compute*.py` |
 
 Also: allow-list, write guard, spend cap ([`hooks/guards.py`](../src/delivery_copilot/hooks/guards.py)); "Cannot assess" over missing data ([`rag_gate.py`](../src/delivery_copilot/domain/rag_gate.py)); injection flags ([`injections.py`](../src/delivery_copilot/domain/injections.py)).
@@ -55,7 +55,7 @@ Thursday and Friday (as in UJ-1) `[ASSUMPTION]`; times stay `[ASSUMPTION]` until
 |---|---|---|---|
 | Thursday morning | Starts the Weekly Run from the CLI | DM | 5–15 min machine time `[PRD cap]` |
 | Thursday | Reviews the Run Report, Overrides, Follow-up Run | DM | `[ASSUMPTION]` |
-| Thursday | Edits, finalises and sends the SteerCo Pack | DM | `[ASSUMPTION]` (Epic 5) |
+| Thursday | Edits, finalises and sends the SteerCo Pack | DM | `[ASSUMPTION]` (edits: `copilot edit`, Story 5.6; finalise: Story 5.7) |
 | After each Weekly Run | Reads the Tech Lead Digest; Corrections to Alerts | Tech Lead | `[ASSUMPTION]` (Epic 8) |
 | Friday | SteerCo with Stakeholders | DM | unchanged |
 | Monthly | Pulse survey (section 7) | DM, Tech Leads | `[ASSUMPTION]` |
@@ -65,8 +65,8 @@ Thursday and Friday (as in UJ-1) `[ASSUMPTION]`; times stay `[ASSUMPTION]` until
 
 | Adoption metric | What it shows | Linked to |
 |---|---|---|
-| Share of SteerCo Packs approved without edits | Drafts usable as they are; needs edit log (Story 5.6) | [SM-7][sm] |
-| Edits per pack | Rework per Draft; needs edit log (Story 5.6) | [SM-7][sm] |
+| Share of SteerCo Packs approved without edits | Drafts usable as they are; from the edit log ([`pack_versions.py`](../src/delivery_copilot/domain/pack_versions.py)) | [SM-7][sm] |
+| Edits per pack | Rework per Draft; from the edit log | [SM-7][sm] |
 | Signals acted on | Signals are used, not just read | [Business outcome, PRD §7][sm] (real Programs only) |
 | Corrections per Alert | Tech Leads engage with Alerts; Phase 2 (Epic 8) | no SM yet (FR-58); related: [SM-C2][sm] |
 
@@ -74,7 +74,7 @@ Thursday and Friday (as in UJ-1) `[ASSUMPTION]`; times stay `[ASSUMPTION]` until
 |---|---|---|
 | Override direction (share that softens) | Optimism or rubber-stamping; counted by [`direction_counts`](../src/delivery_copilot/domain/overrides.py) | [SM-C1][sm] |
 | Alert false-positive rate | Catching more by alerting more; Phase 2 (Epic 8) | [SM-C2][sm] |
-| Errors caught by people but missed by checks | Checks testing too little ([Error Log](../src/delivery_contracts/error_log.py); DM-reported misses: Story 5.8, in progress) | [SM-C3][sm] |
+| Errors caught by people but missed by checks | Checks testing too little ([Error Log](../src/delivery_contracts/error_log.py); DM-reported misses: `copilot report-miss`, Story 5.8) | [SM-C3][sm] |
 | Cost and time per Weekly Run within caps | Completeness bought with unbounded runs | [SM-C4][sm] |
 
 ## 5. Business case
