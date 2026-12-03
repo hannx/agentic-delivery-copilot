@@ -21,6 +21,7 @@ from delivery_copilot.domain.pack_checks import (
     check_client_text,
     check_pack_draft,
     pack_client_texts,
+    pack_text_blocks,
     text_part,
     unverified_item,
 )
@@ -207,3 +208,8 @@ def test_a_checked_draft_is_passed_when_its_last_attempt_has_no_failure() -> Non
     fixed = CheckedPackDraft(draft=_draft(), attempts=((failure,), ()), revisions=1)
     assert fixed.passed
     assert fixed.unverified == ()
+
+
+def test_the_pack_and_notes_variant_gives_the_drafts_blocks() -> None:
+    draft = _draft()
+    assert pack_text_blocks(draft.pack, draft.notes) == pack_client_texts(draft)

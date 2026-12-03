@@ -114,3 +114,15 @@ class InvalidMissReportError(CopilotError):
 
 class UnknownMissItemError(CopilotError):
     """The reported item is not a record, Signal, Review Item or fact of the run."""
+
+
+class PackEditRejectedError(CopilotError):
+    """A pack edit names an unknown location or changes nothing; nothing is written (FR-23)."""
+
+
+class NoPackDraftError(CopilotError):
+    """The run has no SteerCo Pack draft in review to edit: no first version is written."""
+
+
+class PackEditCallError(CopilotError):
+    """The conversational editor's call failed; nothing is written."""

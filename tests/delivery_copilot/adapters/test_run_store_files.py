@@ -10,6 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from sample_pack_draft import sample_draft
 
 from delivery_contracts.answer_key import RiskLevel, SignalAnchors, SignalCategory
 from delivery_contracts.facts import Fact, FactUnit, SourceReference
@@ -20,18 +21,21 @@ from delivery_copilot.adapters.run_store_files import (
     FOLLOWUP_FILE,
     FOLLOWUP_REPORT_FILE,
     MANIFEST_FILE,
+    PACK_FOLDER,
     RUN_RECORD_FILE,
     RUN_REPORT_FILE,
     FileRunStore,
 )
 from delivery_copilot.domain.agent_run import AgentPartStatus
 from delivery_copilot.domain.errors import (
+    NoPackDraftError,
     RunFolderExistsError,
     RunNotInReviewError,
     UnknownRunError,
 )
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import SignalStatus, TrackedSignal
+from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import DatasetLoad, RunRecord
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -337,3 +341,106 @@ def test_a_followup_id_that_is_not_a_followup_id_names_no_folder(
 ) -> None:
     with pytest.raises(ValueError, match="Follow-up ID"):
         FileRunStore(tmp_path / "runs").followup_folder(_record(), followup_id)
+
+
+# --- SteerCo Pack versions (Story 5.6) ---
+
+
+def _pack_version(number: int = 1) -> PackVersion:
+    return PackVersion.from_draft(sample_draft(), number)
+
+
+def test_a_pack_version_is_written_as_json_into_review_pack(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    folder = store.create_run(_record())
+    version = _pack_version()
+    paths = store.write_pack_version(_record(), version)
+    expected = folder / "review" / PACK_FOLDER / "steerco-pack-v1.json"
+    assert paths == (expected,)
+    assert store.pack_version_path(_record(), 1) == expected
+    assert PackVersion.model_validate_json(expected.read_text(encoding="utf-8")) == version
+    assert store.read_pack_version(_record(), 1) == version
+
+
+def test_a_pptx_is_written_beside_the_json_when_given(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    paths = store.write_pack_version(_record(), _pack_version(2), b"deck")
+    assert [p.name for p in paths] == ["steerco-pack-v2.json", "steerco-pack-v2.pptx"]
+    assert paths[1].read_bytes() == b"deck"
+
+
+def test_a_pack_version_is_never_overwritten(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    store.write_pack_version(_record(), _pack_version())
+    before = store.pack_version_path(_record(), 1).read_bytes()
+    with pytest.raises(RunFolderExistsError, match=r"steerco-pack-v1\.json"):
+        store.write_pack_version(_record(), _pack_version())
+    assert store.pack_version_path(_record(), 1).read_bytes() == before
+
+
+def test_a_pack_version_needs_the_runs_review_folder(tmp_path: Path) -> None:
+    with pytest.raises(RunNotInReviewError, match="review"):
+        FileRunStore(tmp_path / "runs").write_pack_version(_record(), _pack_version())
+
+
+def test_a_missing_pack_version_is_no_pack_draft(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    with pytest.raises(NoPackDraftError, match="version 3"):
+        store.read_pack_version(_record(), 3)
+
+
+def test_a_failed_pptx_leaves_no_json_of_the_version(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    pptx = store.pack_version_path(_record(), 2).with_suffix(".pptx")
+    pptx.parent.mkdir()
+    pptx.write_bytes(b"orphan")
+    with pytest.raises(RunFolderExistsError, match=r"steerco-pack-v2\.pptx"):
+        store.write_pack_version(_record(), _pack_version(2), b"deck")
+    assert not store.pack_version_path(_record(), 2).exists()
+    assert pptx.read_bytes() == b"orphan"
+
+
+@pytest.mark.parametrize("content", [b"\xff\xfe not utf-8", b'{"version": "secret text"}'])
+def test_an_unreadable_pack_version_is_a_copilot_error_naming_run_and_version(
+    tmp_path: Path, content: bytes
+) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    path = store.pack_version_path(_record(), 1)
+    path.parent.mkdir()
+    path.write_bytes(content)
+    with pytest.raises(NoPackDraftError) as caught:
+        store.read_pack_version(_record(), 1)
+    message = str(caught.value)
+    assert "03-20261127T090507Z" in message
+    assert "version 1" in message
+    assert "secret" not in message
+
+
+def test_discarding_an_unlogged_version_removes_its_files_only(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    kept = store.write_pack_version(_record(), _pack_version())
+    paths = store.write_pack_version(
+        _record(),
+        _pack_version().next_version(_pack_version().pack, _pack_version().slide_notes),
+        b"deck",
+    )
+    store.discard_pack_version(_record(), paths)
+    assert not any(path.exists() for path in paths)
+    assert all(path.is_file() for path in kept)
+    store.discard_pack_version(_record(), paths)  # already gone: nothing to do
+
+
+def test_discarding_refuses_a_file_outside_the_runs_pack_folder(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    outside = tmp_path / "other.json"
+    outside.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a pack version file"):
+        store.discard_pack_version(_record(), (outside,))
+    assert outside.is_file()

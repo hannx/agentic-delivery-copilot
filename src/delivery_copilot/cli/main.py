@@ -1,4 +1,4 @@
-"""The ``copilot`` command line (AD-13): run, finalise, override, ask, eval, eval-report.
+"""The ``copilot`` command line (AD-13): run, finalise, override, ask, edit, eval, eval-report.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it
 was compared with; ``copilot finalise --run <run_id>`` makes a run final; ``copilot override
@@ -19,10 +19,12 @@ misattribution trap and a seeded injection, against its own spend cap, and print
 evals 1, 4, 5 and 7; ``--runs-dir`` names where the DM's state is read (no entry
 written, no state created) to count the errors people caught that checks missed (SM-C3).
 ``copilot report-miss`` logs such an error on a recorded run (``cli/report_miss.py``, Story
-5.8). ``copilot eval-report`` writes ``evals/report.md`` from the stored eval results, with
-no model call (Story 4.5). This module is the one declared place where product code imports
-``evals`` (``evals.command`` and ``evals.report_command``): it wires the composition root's
-week runner into the eval, so ``evals`` never imports adapters.
+5.8). ``copilot edit --run <run_id> "<request>"`` changes the run's SteerCo Pack draft in plain
+language and writes its next version (``cli/edit.py``, Story 5.6). ``copilot eval-report``
+writes ``evals/report.md`` from the stored eval results, with no model call (Story 4.5). This
+module is the one declared place where product code imports ``evals`` (``evals.command`` and
+``evals.report_command``): it wires the composition root's week runner into the eval, so
+``evals`` never imports adapters.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ from delivery_copilot.bootstrap.eval_run import (
     weekly_agent_parts,
 )
 from delivery_copilot.bootstrap.followup import ask_weekly
+from delivery_copilot.bootstrap.pack_edit import edit_pack_weekly
 from delivery_copilot.bootstrap.report_miss import report_miss_weekly, reported_misses
 from delivery_copilot.bootstrap.weekly_run import (
     DEFAULT_RUNS_DIR,
@@ -56,6 +59,7 @@ from delivery_copilot.bootstrap.weekly_run import (
     override_weekly,
     run_weekly,
 )
+from delivery_copilot.cli.edit import Editor, add_edit
 from delivery_copilot.cli.override import Overrider, build_override_app
 from delivery_copilot.cli.report_miss import Reporter, add_report_miss
 from delivery_copilot.domain.errors import CopilotError
@@ -311,6 +315,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     asker: Callable[..., AnsweredFollowup] = ask_weekly,
     reporter: Reporter = report_miss_weekly,
     eval_reporter: Callable[..., int] = report_evals,
+    editor: Editor = edit_pack_weekly,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
@@ -323,6 +328,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
         reporter: Records a miss the DM reports on a recorded run; replaced by a fake in tests.
         eval_reporter: Writes the eval report and returns its exit code; replaced by a fake in
             tests.
+        editor: Applies the DM's edit to a run's SteerCo Pack; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
@@ -330,6 +336,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     app.add_typer(build_override_app(overrider, env, configure), name="override")
     _add_ask(app, asker, env, configure)
     add_report_miss(app, reporter, env, configure)
+    add_edit(app, editor, env, configure)
     _add_eval(app, evaluator, env, configure)
     _add_eval_report(app, eval_reporter, env, configure)
 

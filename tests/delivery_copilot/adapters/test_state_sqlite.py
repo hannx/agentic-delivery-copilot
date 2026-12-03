@@ -32,8 +32,20 @@ from delivery_copilot.domain.history import (
 )
 from delivery_copilot.domain.override_commands import FalsePositiveOverride, OverrideKind
 from delivery_copilot.domain.overrides import Override, ReviewItem, make_override
+from delivery_copilot.domain.pack_versions import (
+    EditWarningKind,
+    PackEditEntry,
+    PackEditLog,
+    first_version_entry,
+)
 from delivery_copilot.domain.runs import RunRecord
-from delivery_copilot.ports.state import FollowupStatePort, PackActionsStatePort, StatePort
+from delivery_copilot.ports.state import (
+    FollowupStatePort,
+    PackActionsStatePort,
+    PackEditLogPort,
+    PackEditStatePort,
+    StatePort,
+)
 
 CREATED = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 FINALISED = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
@@ -44,6 +56,7 @@ TABLES = (
     "followups",
     "overrides",
     "pack_actions",
+    "pack_edit_log",
     "review_items",
     "run_facts",
     "run_signals",
@@ -192,7 +205,7 @@ def test_the_database_is_one_per_program_in_wal_mode_with_its_migrations(tmp_pat
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-        assert connection.execute("PRAGMA user_version").fetchone() == (5,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
         names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         assert tuple(sorted(name for (name,) in names)) == TABLES
 
@@ -201,7 +214,7 @@ def test_reopening_applies_no_migration_twice(tmp_path: Path) -> None:
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     _state(tmp_path).record_run(_record(stamp="20261127T100000Z"), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (5,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
 
 
 def _filled(tmp_path: Path) -> None:
@@ -214,6 +227,7 @@ def _filled(tmp_path: Path) -> None:
     state.record_error(_entry())
     state.record_followup(_followup(record), (PARETO,))
     state.record_pack_actions(record, ACTIONS)
+    state.record_pack_edit(first_version_entry("PRG-ERP", record.run_id, RECORDED))
 
 
 @pytest.mark.parametrize("table", TABLES)
@@ -230,7 +244,17 @@ def test_delete_on_any_state_table_is_aborted(tmp_path: Path, table: str) -> Non
         connection.execute(f"DELETE FROM {table}")  # noqa: S608  # fixed table names
 
 
-@pytest.mark.parametrize("owner", [StatePort, FollowupStatePort, PackActionsStatePort, SqliteState])
+@pytest.mark.parametrize(
+    "owner",
+    [
+        StatePort,
+        FollowupStatePort,
+        PackActionsStatePort,
+        PackEditLogPort,
+        PackEditStatePort,
+        SqliteState,
+    ],
+)
 def test_the_state_offers_no_update_or_delete(owner: type) -> None:
     methods = [name for name, _ in inspect.getmembers(owner, inspect.isfunction)]
     public = [name for name in methods if not name.startswith("_")]
@@ -388,7 +412,7 @@ def test_a_migration_applied_by_another_process_meanwhile_is_skipped(
     assert stored is not None
     assert len(reads) == 2
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (5,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
 
 
 # --- Error Log (Story 3.2) ---
@@ -716,3 +740,64 @@ def test_pack_actions_are_recorded_once_and_only_for_a_recorded_run(tmp_path: Pa
     state.record_pack_actions(_record(), ACTIONS)
     with pytest.raises(StateError, match="03-20261127T090507Z"):
         state.record_pack_actions(_record(), ACTIONS)
+
+
+# --- the pack edit log (Story 5.6) ---
+
+
+def _edit(record: RunRecord, version: int) -> PackEditEntry:
+    return PackEditEntry(
+        program_id=record.program_id,
+        run_id=record.run_id,
+        version=version,
+        summary="Shorter decision title",
+        locations=("decisions[0].title", "notes.risks[0]"),
+        warnings=(EditWarningKind.PLACEHOLDER, EditWarningKind.UNCITED_CLAIM),
+        recorded_at=RECORDED.replace(minute=10 + version),
+    )
+
+
+def test_the_edit_log_keeps_one_entry_per_version_in_order(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    first = first_version_entry(record.program_id, record.run_id, RECORDED)
+    for entry in (first, _edit(record, 2), _edit(record, 3)):
+        state.record_pack_edit(entry)
+    log = state.pack_edit_log("PRG-ERP", record.run_id)
+    assert log == PackEditLog((first, _edit(record, 2), _edit(record, 3)))
+    assert (log.version_count, log.edit_count) == (3, 2)
+
+
+def test_the_edit_log_of_a_run_without_versions_is_empty(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    assert state.pack_edit_log("PRG-ERP", "03-20261127T090507Z") == PackEditLog(())
+    state.record_run(_record(), _history(), FACTS)
+    assert state.pack_edit_log("PRG-ERP", _record().run_id) == PackEditLog(())
+
+
+def test_the_edit_log_is_per_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    one, two = _record(), _record(stamp="20261127T100000Z")
+    for record in (one, two):
+        state.record_run(record, _history(), FACTS)
+    state.record_pack_edit(first_version_entry("PRG-ERP", one.run_id, RECORDED))
+    assert state.pack_edit_log("PRG-ERP", two.run_id).version_count == 0
+
+
+@pytest.mark.parametrize("version", [1, 3])
+def test_a_version_that_is_not_the_next_is_refused(tmp_path: Path, version: int) -> None:
+    state = _state(tmp_path)
+    record = _record()
+    state.record_run(record, _history(), FACTS)
+    state.record_pack_edit(first_version_entry("PRG-ERP", record.run_id, RECORDED))
+    entry = _edit(record, 2).model_copy(update={"version": version})
+    with pytest.raises(StateError, match=f"version {version}"):
+        state.record_pack_edit(entry)
+    assert state.pack_edit_log("PRG-ERP", record.run_id).version_count == 1
+
+
+def test_an_edit_of_an_unrecorded_run_is_refused(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    with pytest.raises(StateError, match="no such run"):
+        state.record_pack_edit(first_version_entry("PRG-ERP", "03-20261127T090507Z", RECORDED))

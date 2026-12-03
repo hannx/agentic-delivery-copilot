@@ -4,7 +4,9 @@ Folder names come only from a validated run record, are checked against a simple
 pattern again here, and the folder must resolve inside the runs root. An existing folder
 is never overwritten. A Follow-up Run (Story 6.2) gets its own folder
 ``<run folder>/followups/<followup_id>/``, created exclusively, beside ``review/`` and
-``final/`` and never inside them.
+``final/`` and never inside them. The SteerCo Pack's numbered versions (Story 5.6) are
+``review/pack/steerco-pack-v<n>.json`` (and a ``.pptx`` beside one when rendered), each
+created exclusively.
 """
 
 from __future__ import annotations
@@ -20,9 +22,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Final
 
+from pydantic import ValidationError
+
 from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_copilot.domain.errors import (
+    NoPackDraftError,
     RunFolderExistsError,
     RunNotInReviewError,
     UnknownRunError,
@@ -33,6 +38,7 @@ from delivery_copilot.domain.followup import (
     FollowupRecord,
 )
 from delivery_copilot.domain.history import TrackedSignal
+from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import RunRecord
 
 RUN_RECORD_FILE: Final = "run.json"
@@ -45,6 +51,10 @@ MANIFEST_FILE: Final = "manifest.json"
 FINAL_STATUS: Final = "final"
 FOLLOWUP_REPORT_FILE: Final = "followup-report.html"
 FOLLOWUP_FILE: Final = "followup.json"
+PACK_FOLDER: Final = "pack"
+PACK_VERSION_NAME: Final = "steerco-pack-v{version}"
+JSON_SUFFIX: Final = ".json"
+PPTX_SUFFIX: Final = ".pptx"
 _FOLLOWUP_ID: Final = re.compile(FOLLOWUP_ID_PATTERN)
 _TEMPORARY_PREFIX: Final = ".final-"
 _READ_ONLY: Final = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
@@ -182,6 +192,82 @@ class FileRunStore:
             file.write(html)
         return page
 
+    def pack_version_path(self, record: RunRecord, version: int) -> Path:
+        """Return ``review/pack/steerco-pack-v<version>.json`` of the run, not created."""
+        name = PACK_VERSION_NAME.format(version=int(version))
+        return self._folder(record) / REVIEW_FOLDER / PACK_FOLDER / f"{name}{JSON_SUFFIX}"
+
+    def write_pack_version(
+        self, record: RunRecord, version: PackVersion, pptx: bytes | None = None
+    ) -> tuple[Path, ...]:
+        """Write ``version`` as JSON, and ``pptx`` beside it if given; return the files.
+
+        Raises:
+            ValueError: If a name is not simple or the folder would lie outside the root.
+            RunNotInReviewError: If the run has no ``review/`` folder.
+            RunFolderExistsError: If a file of the version exists; it is never overwritten.
+        """
+        path = self.pack_version_path(record, version.version)
+        if not path.parent.parent.is_dir():
+            msg = f"run {record.run_id} has no review folder, so no pack version is written"
+            raise RunNotInReviewError(msg)
+        path.parent.mkdir(exist_ok=True)
+        files = {path: version.model_dump_json(indent=2).encode("utf-8") + b"\n"}
+        if pptx is not None:
+            files[path.with_suffix(PPTX_SUFFIX)] = pptx
+        written: list[Path] = []
+        try:
+            for target, content in files.items():
+                try:
+                    file = target.open("xb")
+                except FileExistsError as error:
+                    msg = f"pack version file {target.name} already exists; it is never overwritten"
+                    raise RunFolderExistsError(msg) from error
+                written.append(target)
+                with file:
+                    file.write(content)
+        except BaseException:
+            for done in written:  # no half-written version is left behind
+                done.unlink(missing_ok=True)
+            raise
+        return tuple(written)
+
+    def discard_pack_version(self, record: RunRecord, paths: Sequence[Path]) -> None:
+        """Remove the files of a version whose edit-log entry could not be written.
+
+        A file already gone is skipped.
+
+        Raises:
+            ValueError: If a path is not a file of the run's ``review/pack/`` folder.
+        """
+        folder = self._folder(record) / REVIEW_FOLDER / PACK_FOLDER
+        for path in paths:
+            if path.resolve().parent != folder:
+                msg = f"{path.name} is not a pack version file of run {record.run_id}"
+                raise ValueError(msg)
+        for path in paths:
+            path.unlink(missing_ok=True)
+
+    def read_pack_version(self, record: RunRecord, version: int) -> PackVersion:
+        """Return ``version`` of the run's pack.
+
+        Raises:
+            ValueError: If a name is not simple or the folder would lie outside the root.
+            NoPackDraftError: If the version's file does not exist or is not a valid version.
+        """
+        path = self.pack_version_path(record, version)
+        try:
+            content = path.read_text(encoding="utf-8")
+        except FileNotFoundError as error:
+            msg = f"run {record.run_id} has no SteerCo Pack version {version} in review"
+            raise NoPackDraftError(msg) from error
+        except UnicodeDecodeError as error:
+            raise NoPackDraftError(_unreadable(record, version)) from error
+        try:
+            return PackVersion.model_validate_json(content)
+        except ValidationError as error:
+            raise NoPackDraftError(_unreadable(record, version)) from error
+
     def finalise_run(
         self,
         record: RunRecord,
@@ -224,6 +310,11 @@ class FileRunStore:
             raise
         shutil.rmtree(review)
         return final
+
+
+def _unreadable(record: RunRecord, version: int) -> str:
+    """The message of a version file that cannot be read; its content is never echoed."""
+    return f"run {record.run_id} has an unreadable SteerCo Pack version {version} in review"
 
 
 def _json_bytes(payload: object) -> bytes:

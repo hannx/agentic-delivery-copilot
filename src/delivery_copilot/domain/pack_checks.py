@@ -20,11 +20,17 @@ from pydantic import BaseModel
 from delivery_contracts.facts import FactRegistry
 from delivery_contracts.pack_writer import PackCoreOutput, PackRestOutput
 from delivery_contracts.signals import FactCitation
-from delivery_contracts.steerco_pack import PackClaim
+from delivery_contracts.steerco_pack import PackClaim, SteercoPack
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.client_safe import check_client_safe
 from delivery_copilot.domain.number_checks import ProseText, fact_ids_known
-from delivery_copilot.domain.pack_draft import CUT_SLIDES, OpenItem, PackDraft, SlideKey
+from delivery_copilot.domain.pack_draft import (
+    CUT_SLIDES,
+    OpenItem,
+    PackDraft,
+    SlideKey,
+    SlideNotes,
+)
 from delivery_copilot.domain.pack_numbers import check_numbers
 from delivery_copilot.domain.pack_writer_inputs import PackPart
 
@@ -103,17 +109,22 @@ def _blocks(value: object, path: str) -> Iterator[ProseText]:
             yield from _blocks(item, f"{path}[{index}]")
 
 
-def pack_client_texts(draft: PackDraft) -> tuple[ProseText, ...]:
-    """Return the draft's client text as blocks: the pack in field order, then the notes.
+def pack_text_blocks(pack: SteercoPack, notes: Iterable[SlideNotes]) -> tuple[ProseText, ...]:
+    """Return the client text of ``pack`` and ``notes`` as blocks: the pack, then the notes.
 
     A Claim's block carries the fact IDs it cites; IDs and kinds are left out.
     """
-    notes = (
+    sentences = (
         ProseText(f"{slide.location}[{index}]", sentence)
-        for slide in draft.notes
+        for slide in notes
         for index, sentence in enumerate(slide.sentences)
     )
-    return (*_blocks(draft.pack, ""), *notes)
+    return (*_blocks(pack, ""), *sentences)
+
+
+def pack_client_texts(draft: PackDraft) -> tuple[ProseText, ...]:
+    """Return the draft's client text as blocks (:func:`pack_text_blocks` of its pack, notes)."""
+    return pack_text_blocks(draft.pack, draft.notes)
 
 
 def check_pack_draft(draft: PackDraft, registry: FactRegistry) -> tuple[TextFailure, ...]:

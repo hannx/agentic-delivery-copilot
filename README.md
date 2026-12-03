@@ -135,6 +135,17 @@ uv run python scripts/sample_pack_checks.py --stubborn
 
 This shows the pack's client-safe and number checks (Story 5.5, FR-42) with a fake model: no model is called. The sample run's facts here also hold an internal figure, the margin vs plan, and the fake Pack writer's first draft says it out loud in a speaker note. Code checks every text a client would read (slide text, table cells, so-whats and presenting notes): the client-safe check fails on an internal fact token, a typed number equal to an internal figure (to rounding, money with money, percent with percent), or an internal term such as margin, contingency, actual cost, rate card or CPI ("cost of delay" and "etc." stay allowed); the number check fails on any typed number that equals no fact, and shows the pack value next to the nearest client-safe source value; dates and IDs are not numbers. The failing text goes back to the part of the Pack writer that wrote it, at most twice, and the whole draft is checked again after each round. The script prints each attempt's failures, the Error Log (one entry per failed check per attempt) and what is left unverified: by default the revision fixes the leak; with `--stubborn` the model keeps it, so the note stays in the draft as an `unverified` open item for the DM, with three Error Log entries. Text written by code (previous actions, the Benefits placeholder) is never sent back to the model. Charts are drawn by code from facts (the pack model holds no chart text), so these checks cover every text the model writes. The same checks run on the cover message's three bullets: a failure there is not revised but stays in the note as an `unverified` open item; evals 8 and 9 (`evals/pack_scoring.py`) count leak attempts, long action titles and placeholders against invented numbers.
 
+## Edit the SteerCo Pack in plain language
+
+```bash
+uv run copilot edit --run <run_id> "Shorten the first decision title" [--program PRG-ERP] [--runs-dir DIR] [--config-dir DIR]
+uv run python scripts/sample_pack_edits.py
+```
+
+The DM changes the pack draft by asking for it (Story 5.6, FR-23, FR-26). `copilot edit` makes one call to the conversational editor (Opus, by the Program config) with the client-safe facts, the latest version's text marked as untrusted data and the DM's request in its own markers. The editor returns a short summary and text replacements, each naming a block by its location (`decisions[0].title`, `notes.risks[0]`). Code applies them: only the text of existing slide text, table cells, Claims and notes can change, so an unknown location or an edit that changes nothing is refused and nothing is written. Code checks each changed block and writes the next version anyway, printing one warning per kind and location: internal financials, a number not from source, an uncited Claim (no Citations, or a fact token it does not cite) or a new bracketed placeholder; each failed client-safe or number check also writes an Error Log entry. The command prints each changed location with its old and new text, the warnings, the file of every version and the edit log's counts.
+
+Each version is the pack model as JSON, `review/pack/steerco-pack-v<n>.json` (pack, notes, cut slides), created once and never overwritten; earlier versions stay. The edit log lives in the Program's state database, append-only, one row per version (v1 "first draft", then one per edit) with the run, the version, a summary with no slide text (code replaces a summary that has a digit, a fact token, a quote mark or four words of the pack with `edited <locations>`), the changed locations, the warning kinds and the time; it gives the version count and the edits per pack (SM-7) and survives finalisation. The Weekly Run does not save a first version yet, so on a real run `copilot edit` says there is no pack draft in review; the demo saves the Pack writer's sample draft as version 1, applies a clean edit (version 2) and an edit that writes the margin into a speaker note (version 3, with an internal-financials warning and an Error Log entry), then prints the edit log. No model is called and no API key is read.
+
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
 ## Architecture
@@ -143,7 +154,7 @@ Ports and adapters, with a fixed code pipeline for the Weekly Run and one orches
 
 ```mermaid
 flowchart LR
-  DM([DM]) -->|CLI: run, ask, override,<br/>report-miss, finalise| CLI[copilot CLI]
+  DM([DM]) -->|CLI: run, ask, override, edit,<br/>report-miss, finalise| CLI[copilot CLI]
   SRV[(Read-only MCP server<br/>synthetic Program data)] -->|SourcePort: validate,<br/>quarantine, mark text| L[Load week]
   CLI --> L
   subgraph WR[Weekly Run: code-controlled pipeline]
