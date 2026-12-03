@@ -45,6 +45,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 22 | fix: reported injection becomes a Signal; 5.2 prep: draft visual standard | Added 2026-12-02 at the owner's request ("go on"): the fix closes a product gap found in 4.2 (an analyst-reported injection never became a Signal); the visual standard is the owner-approval input 5.2 needs before it starts |
 | 23 | 5.2 | Started 2026-12-02 on the owner's "Start wave 23", after she approved the SteerCo visual standard as drafted. 5.2 owns the pptx adapter under ArtifactPort and the pack model it renders; no other story is in flight |
 | 24 | 5.3 | Started 2026-12-03 on the owner's "Start wave 24". Reads 5.2's pack model (merged); 5.3 owns the Pack writer agent, its prompt and the SteerCo guideline Skill file; no other story is in flight |
+| 25 | 5.4, 5.5 | Started 2026-12-03 on the owner's "Start wave 25". Both read 5.3's Pack writer (merged). 5.4 owns the cover message (new module); 5.5 owns the client-safe and number checks and the pack revise loop. 5.5 checks any client text it is given; the coordinator wires 5.4's cover message into 5.5's checks after both merge. 5.5's judge-scored tone eval waits for 4.3 |
 | 17 | 3.10 | Citation support verifier enters 3.9's revise loop. **Owner step:** label 20-30 Claim-source pairs |
 
 Epics 4 to 7 are planned into waves when Epic 3 is merged.
