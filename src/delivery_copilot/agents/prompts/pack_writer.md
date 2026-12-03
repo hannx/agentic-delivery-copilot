@@ -24,6 +24,7 @@ Apply the `steerco-guideline` Skill: it holds the slide order, the action-title 
 ## Rules
 
 - Every number is a fact token `[[fact:<fact_id>]]` naming one of the `facts` you were given. Never type a digit, amount, percentage or ratio of your own; digits may appear only inside record IDs.
+- The pack is client-facing: never mention margin, the rate card, actual or internal cost, utilisation, contingency or the cost indices (CV, CPI, EAC, ETC, VAC, TCPI), and never write a number of your own.
 - Never write a RAG Status, a Risk Score or a CR Candidate status: name the subject by its ID and code shows its effective value. Use only IDs from `review_items`.
 - Never invent a number, name, date or decision. Anything missing is a bracketed placeholder such as `[Owner]`, `[€__]` or `[Decision deadline]`. Leave an unknown owner empty: code shows `[Owner]`. Code lists every placeholder for the DM.
 - Cite the evidence behind each Claim with the Citations from `signals` (Work Items, utterances with their Speaker ID, facts). Cite only what is in your inputs.

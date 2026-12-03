@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from delivery_copilot.agents.prompts import PROMPTS_DIR, PromptNotFoundError, load_prompt
+from delivery_copilot.domain.client_safe import INTERNAL_ACRONYMS, INTERNAL_TERMS
 
 
 def test_the_risk_analyst_prompt_is_its_files_text() -> None:
@@ -69,3 +70,16 @@ def test_the_cover_message_prompt_names_its_bullets_and_rules() -> None:
     for bullet in ("`on_plan`", "`business_help`", "`approvals`"):
         assert bullet in prompt
     assert "Never write a RAG Status" in prompt
+
+
+def test_the_pack_revision_rule_lists_every_internal_term() -> None:
+    prompt = load_prompt("pack_revision")
+    for term in (*INTERNAL_TERMS, *INTERNAL_ACRONYMS):
+        assert term in prompt or term in {"utilization", "contingencies"}, term
+    assert "`notes.decision_detail[i][n]` is sentence `n` of `notes.decision_details[i]`" in prompt
+
+
+def test_the_pack_writer_prompt_states_the_client_safe_rule() -> None:
+    prompt = load_prompt("pack_writer")
+    assert "never mention margin, the rate card" in prompt
+    assert "(CV, CPI, EAC, ETC, VAC, TCPI)" in prompt
