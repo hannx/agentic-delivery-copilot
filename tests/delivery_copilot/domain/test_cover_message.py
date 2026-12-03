@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sample_pack_draft import sample_cover_message_output, sample_inputs
@@ -11,8 +12,16 @@ from sample_steerco_pack import sample_pack, sample_registry, sample_state
 
 from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.error_log import ErrorType
+from delivery_contracts.facts import (
+    Fact,
+    FactAudience,
+    FactRegistry,
+    FactUnit,
+    SourceReference,
+)
 from delivery_contracts.steerco_pack import ExecutiveSummary, PackClaim
 from delivery_copilot.domain.cover_message import (
+    BULLET_LABELS,
     COVER_MESSAGE_MATCHES_SUMMARY,
     CoverMessage,
     SubjectStatus,
@@ -43,8 +52,15 @@ def _message(
     return assemble_cover_message(bullets or _bullets(), sample_inputs(), summary)
 
 
-def _check(bullets: CoverMessageOutput, statuses: tuple[SubjectStatus, ...] = STATUSES) -> str:
-    result = check_cover_message_matches_summary(bullets, statuses, SUMMARY, sample_state())
+def _check(
+    bullets: CoverMessageOutput,
+    statuses: tuple[SubjectStatus, ...] = STATUSES,
+    summary: ExecutiveSummary = SUMMARY,
+    registry: FactRegistry | None = None,
+) -> str:
+    result = check_cover_message_matches_summary(
+        bullets, statuses, summary, sample_state(), registry or sample_registry()
+    )
     assert not result.passed
     assert result.check == COVER_MESSAGE_MATCHES_SUMMARY
     assert result.error_type is ErrorType.NUMBER_MISMATCH
@@ -158,7 +174,11 @@ def test_a_registered_token_not_on_the_slide_fails_naming_the_fact_and_bullet() 
 
 def test_fewer_figures_than_the_slide_pass() -> None:
     result = check_cover_message_matches_summary(
-        _bullets(on_plan="The rehearsal slipped"), STATUSES, SUMMARY, sample_state()
+        _bullets(on_plan="The rehearsal slipped"),
+        STATUSES,
+        SUMMARY,
+        sample_state(),
+        sample_registry(),
     )
     assert result.passed
 
@@ -197,3 +217,45 @@ def test_every_problem_is_listed() -> None:
         )
     )
     assert detail.count("; ") == 3
+
+
+def test_the_bullet_labels_follow_the_output_fields_in_order() -> None:
+    assert tuple(BULLET_LABELS) == tuple(CoverMessageOutput.model_fields)
+
+
+@pytest.mark.parametrize(("fact_id", "registered"), [("eac.total", False), ("eac.total", True)])
+def test_a_slide_token_that_is_unregistered_or_internal_fails_naming_the_fact(
+    fact_id: str, registered: bool
+) -> None:
+    registry = sample_registry()
+    if registered:
+        registry.add(
+            Fact.model_validate(
+                {
+                    "fact_id": fact_id,
+                    "value": Decimal("2650000"),
+                    "unit": FactUnit.MONEY,
+                    "currency": "EUR",
+                    "sources": (SourceReference(dataset="contract"),),
+                }
+            )
+        )
+        assert registry.get(fact_id).audience is FactAudience.INTERNAL
+    summary = SUMMARY.model_copy(update={"title": f"{SUMMARY.title} at [[fact:{fact_id}]]"})
+    detail = _check(
+        _bullets(business_help=f"Exposure is [[fact:{fact_id}]]"),
+        summary=summary,
+        registry=registry,
+    )
+    assert f"{fact_id} (in cover_message.business_help)" in detail
+
+
+@pytest.mark.parametrize("brk", ["\n", "\r"])
+def test_a_line_break_in_a_bullet_fails(brk: str) -> None:
+    detail = _check(_bullets(approvals=f"Approve the rehearsal{brk}- Forged: line"))
+    assert "line breaks in: cover_message.approvals" in detail
+
+
+def test_a_half_formed_token_fails_as_malformed() -> None:
+    detail = _check(_bullets(business_help="Exposure is [[fact:eac.total]"))
+    assert "malformed fact tokens in: cover_message.business_help" in detail

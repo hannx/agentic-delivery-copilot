@@ -9,9 +9,12 @@ for the client-safe and number checks of Story 5.5. No Citation and no review no
 copilot's original value is written: the note goes to the client as it is.
 
 :func:`check_cover_message_matches_summary` makes "the same figures and statuses as the
-Executive summary slide" checkable: every fact token of the bullets is one of the slide's
-(the note may use fewer figures, never others), no digit is typed outside a token, no bullet
-writes a RAG word, and the statuses are the slide's subjects with their effective values.
+Executive summary slide" checkable for the figures: every fact token of the bullets names
+one of the slide's registered client-safe facts, the ones the model was given (the note may
+use fewer figures, never others), and no digit is typed outside a token. The statuses are
+the slide's by construction, since code writes them; the check guards them against a RAG
+word in the bullets and against a caller passing other statuses. It also refuses a line
+break in a bullet, which could forge extra lines in the plain text.
 :func:`cover_message_open_items` lists what the DM must still fill in.
 """
 
@@ -25,7 +28,7 @@ from typing import Final
 
 from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.error_log import ErrorType
-from delivery_contracts.facts import FactRegistry
+from delivery_contracts.facts import FactAudience, FactRegistry
 from delivery_contracts.steerco_pack import ExecutiveSummary
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.facts import resolve_fact
@@ -54,6 +57,9 @@ STATUS_SEPARATOR: Final = "; "
 _FACT_ID: Final = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
 """A well-formed fact ID, as the ``FactId`` contract pattern."""
 _DIGIT: Final = re.compile(r"\d")
+_LINE_BREAK: Final = re.compile(r"[\r\n]")
+_HALF_TOKEN: Final = re.compile(r"\[\[fact:")
+"""What is left of a half-formed fact token once the well-formed ones are removed."""
 _RAG_WORD: Final = re.compile(r"\b(?:red|amber|green)\b", re.IGNORECASE)
 """A RAG Status written as a word; statuses come from code only."""
 
@@ -114,6 +120,20 @@ def slide_fact_ids(summary: ExecutiveSummary) -> tuple[str, ...]:
     """Return the fact IDs of the slide's tokens (title, then Claims), once each, in order."""
     texts = (summary.title, *(claim.text for claim in summary.claims))
     return tuple(dict.fromkeys(fid for text in texts for fid in FACT_TOKEN.findall(text)))
+
+
+def slide_client_safe_fact_ids(
+    summary: ExecutiveSummary, registry: FactRegistry
+) -> tuple[str, ...]:
+    """Return the slide's fact IDs that are registered and client-safe, once each, in order.
+
+    These are the only figures the cover message is drafted from and may use.
+    """
+    return tuple(
+        fact_id
+        for fact_id in slide_fact_ids(summary)
+        if fact_id in registry and registry.get(fact_id).audience is FactAudience.CLIENT_SAFE
+    )
 
 
 def _bullets(bullets: CoverMessageOutput) -> Iterator[tuple[str, str]]:
@@ -186,24 +206,29 @@ def cover_message_open_items(
     return tuple(items)
 
 
-def _token_problems(bullets: CoverMessageOutput, on_slide: frozenset[str]) -> Iterator[str]:
+def _token_problems(bullets: CoverMessageOutput, allowed: frozenset[str]) -> Iterator[str]:
     others: dict[str, list[str]] = {}
     malformed: list[str] = []
     for location, text in _bullets(bullets):
+        if _HALF_TOKEN.search(FACT_TOKEN.sub(" ", text)):
+            malformed.append(location)
         for fact_id in FACT_TOKEN.findall(text):
             if not _FACT_ID.fullmatch(fact_id):
                 malformed.append(location)
-            elif fact_id not in on_slide:
+            elif fact_id not in allowed:
                 others.setdefault(fact_id, []).append(location)
     if others:
         listed = ", ".join(f"{fid} (in {', '.join(where)})" for fid, where in others.items())
-        yield f"fact tokens not on the Executive summary slide: {listed}"
+        yield f"fact tokens not among the Executive summary slide's client-safe facts: {listed}"
     if malformed:
         yield f"malformed fact tokens in: {', '.join(dict.fromkeys(malformed))}"
 
 
 def _text_problems(bullets: CoverMessageOutput) -> Iterator[str]:
     plain = [(location, FACT_TOKEN.sub(" ", text)) for location, text in _bullets(bullets)]
+    breaks = [location for location, text in plain if _LINE_BREAK.search(text)]
+    if breaks:
+        yield f"line breaks in: {', '.join(breaks)}"
     digits = [location for location, text in plain if _DIGIT.search(text)]
     if digits:
         yield f"typed digits outside fact tokens in: {', '.join(digits)}"
@@ -217,16 +242,22 @@ def check_cover_message_matches_summary(
     statuses: tuple[SubjectStatus, ...],
     summary: ExecutiveSummary,
     state: EffectiveState,
+    registry: FactRegistry,
 ) -> CheckResult:
-    """Check that the note uses only the slide's figures and exactly the slide's statuses.
+    """Check that the note uses only the slide's client-safe figures and code's statuses.
+
+    The statuses are the slide's by construction in :func:`assemble_cover_message`, which
+    writes them; this check guards them against a RAG word in the bullets and against a
+    caller passing statuses other than the slide's subjects with their effective values.
 
     Fails with ``number_mismatch``, listing every problem by bullet: a well-formed fact
-    token not on the slide (named), a malformed token, a digit typed outside a token, a RAG
-    word, or statuses other than the slide's subjects with their effective values. The
-    bullets' text is never echoed.
+    token that is not one of the slide's registered client-safe facts (named), a malformed
+    or half-formed token, a line break, a digit typed outside a token, a RAG word, or other
+    statuses. The bullets' text is never echoed.
     """
+    allowed = frozenset(slide_client_safe_fact_ids(summary, registry))
     problems = [
-        *_token_problems(bullets, frozenset(slide_fact_ids(summary))),
+        *_token_problems(bullets, allowed),
         *_text_problems(bullets),
     ]
     if statuses != subject_statuses(summary, state):
@@ -261,5 +292,7 @@ def assemble_cover_message(
             registry=inputs.registry,
         ),
         open_items=cover_message_open_items(bullets, statuses, inputs.registry),
-        check=check_cover_message_matches_summary(bullets, statuses, summary, inputs.state),
+        check=check_cover_message_matches_summary(
+            bullets, statuses, summary, inputs.state, inputs.registry
+        ),
     )

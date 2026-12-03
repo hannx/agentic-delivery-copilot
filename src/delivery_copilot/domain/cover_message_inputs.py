@@ -4,18 +4,18 @@ Code, not the model, decides what the cover message is drafted from: the Program
 the meeting date, the Executive summary slide's client-safe facts (only those the slide's
 tokens name, with their value text and unit), the slide's title and Claims (without
 Citations, which never go to the client), its RAG subjects with their effective statuses,
-each decision's question, approval and deadline, and the ask of each Risk the DM did not
-dismiss as a false positive. Text written by the Pack writer is marked untrusted. The whole
-is one JSON document.
+each decision's question and approval (not its deadline: the note types no date), and the
+ask of each Risk the DM did not dismiss as a false positive. Text written by the Pack writer
+is marked untrusted. The whole is one JSON document.
 """
 
 from __future__ import annotations
 
 import json
 
-from delivery_contracts.facts import FactAudience, FactRegistry
+from delivery_contracts.facts import FactRegistry
 from delivery_contracts.steerco_pack import Decision, ExecutiveSummary, SteercoPack
-from delivery_copilot.domain.cover_message import slide_fact_ids, subject_statuses
+from delivery_copilot.domain.cover_message import slide_client_safe_fact_ids, subject_statuses
 from delivery_copilot.domain.facts import resolve_fact
 from delivery_copilot.domain.pack_writer_inputs import Json, PackWriterInputs, dismissed_ids
 from delivery_copilot.domain.untrusted_text import mark_untrusted
@@ -23,12 +23,9 @@ from delivery_copilot.domain.untrusted_text import mark_untrusted
 
 def _facts(summary: ExecutiveSummary, registry: FactRegistry) -> list[Json]:
     facts: list[Json] = []
-    for fact_id in slide_fact_ids(summary):
-        if fact_id not in registry:
-            continue
+    for fact_id in slide_client_safe_fact_ids(summary, registry):
         fact = resolve_fact(registry, fact_id)
-        if fact.audience is FactAudience.CLIENT_SAFE:
-            facts.append({"fact_id": fact_id, "value": fact.text, "unit": fact.unit.value})
+        facts.append({"fact_id": fact_id, "value": fact.text, "unit": fact.unit.value})
     return facts
 
 
@@ -36,7 +33,6 @@ def _decision(decision: Decision) -> Json:
     return {
         "question": mark_untrusted(decision.question.text),
         "approval": mark_untrusted(decision.approval),
-        "deadline": mark_untrusted(decision.deadline),
     }
 
 

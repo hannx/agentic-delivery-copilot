@@ -76,9 +76,12 @@ def test_slide_text_decisions_and_asks_are_marked_untrusted() -> None:
     assert all(is_marked(claim) for claim in summary["claims"])
     assert len(summary["claims"]) == 2
     assert "citations" not in json.dumps(summary)
-    decision = document["decisions"][0]
-    assert set(decision) == {"question", "approval", "deadline"}
-    assert all(is_marked(value) for value in decision.values())
+    first = sample_pack().decisions[0]
+    assert document["decisions"][0] == {
+        "question": mark_untrusted(first.question.text),
+        "approval": mark_untrusted(first.approval),
+    }
+    assert "deadline" not in json.dumps(document["decisions"])
     assert len(document["decisions"]) == 2
     assert document["risk_asks"] == [
         {"risk_id": "SIG-004-001", "ask": mark_untrusted("Sponsor to escalate with the vendor")}
