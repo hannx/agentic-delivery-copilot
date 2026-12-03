@@ -1,10 +1,11 @@
-"""ArtifactPort: turns run views into the DM's artifacts (Run Report and Follow-up pages)."""
+"""ArtifactPort: renders run views as the DM's artifacts (Run Report, Follow-up, SteerCo Pack)."""
 
 from __future__ import annotations
 
 from typing import Protocol
 
 from delivery_copilot.domain.followup_report import FollowupReport
+from delivery_copilot.domain.pack_layouts import PackView
 from delivery_copilot.domain.run_report import RunReport
 
 
@@ -17,6 +18,14 @@ class ArtifactPort(Protocol):
         Raises:
             RunReportTemplateError: If a section's partial is missing or fails to render.
         """
+        ...
+
+
+class PackArtifactPort(Protocol):
+    """Renders the SteerCo Pack from its view (Story 5.2); computes and decides nothing."""
+
+    def render_pack(self, view: PackView) -> bytes:
+        """Return the .pptx file of ``view``, one slide per view slide, in order."""
         ...
 
 

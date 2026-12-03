@@ -92,6 +92,14 @@ uv run python scripts/demo_fake_run.py --week 5
 uv run python scripts/demo_fake_followup.py --run <run_id> "Which SKUs block most UAT scenarios?"
 ```
 
+## SteerCo Pack (.pptx)
+
+The SteerCo Pack is rendered as a .pptx on a fictional template in classic consulting style (`docs/pack-visual-standard.md`). A pack model (`domain/pack.py`) says what each slide holds, with numbers only as fact tokens and RAG Statuses only by subject ID. `build_pack_view` puts the slides in the FR-18 order (Change requests dropped when there are none; Actions moved after the Agenda when a previous action is overdue), resolves every fact through the Fact Registry and every RAG Status through effective state (so Overrides show), numbers the pages and adds the footer. The pptx adapter only draws the view. The review deck shows each Claim's Citations next to it; the final deck shows none on slides. The Pack writer that fills the model from a Weekly Run comes in Story 5.3.
+
+```bash
+uv run python scripts/render_sample_pack.py   # writes runs/demo/sample-pack.pptx and sample-pack-final.pptx
+```
+
 ## Report an error the checks missed
 
 ```bash

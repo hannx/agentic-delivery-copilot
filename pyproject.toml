@@ -11,6 +11,7 @@ dependencies = [
     "langfuse>=5.2,<6",
     "mcp==2.3.0",
     "pydantic>=2.11",
+    "python-pptx>=1.0,<1.1",
     "typer==0.29.1",
 ]
 
@@ -115,6 +116,7 @@ output = "coverage.json"
 
 [tool.importlinter]
 root_packages = ["delivery_contracts", "delivery_copilot", "mcp_delivery_data", "evals"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Contracts import nothing from the project"
@@ -127,6 +129,7 @@ name = "Domain imports only delivery_contracts"
 type = "forbidden"
 source_modules = ["delivery_copilot.domain"]
 forbidden_modules = [
+    "pptx",
     "delivery_copilot.ports",
     "delivery_copilot.application",
     "delivery_copilot.agents",

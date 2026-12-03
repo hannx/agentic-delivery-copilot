@@ -114,3 +114,19 @@ class InvalidMissReportError(CopilotError):
 
 class UnknownMissItemError(CopilotError):
     """The reported item is not a record, Signal, Review Item or fact of the run."""
+
+
+class UnknownPackFactError(CopilotError):
+    """A SteerCo Pack text names a fact that is not in the run's Fact Registry."""
+
+
+class UnknownPackSubjectError(CopilotError):
+    """A SteerCo Pack slide names a RAG subject that is not among the run's Review Items."""
+
+
+class InvalidPackRagError(CopilotError):
+    """An effective RAG value for a SteerCo Pack slide is not a RAG Status or "Cannot assess"."""
+
+
+class PackTextTooLongError(CopilotError):
+    """A SteerCo Pack text that cannot continue on another slide is too long to fit its box."""
