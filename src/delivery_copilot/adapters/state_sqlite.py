@@ -4,7 +4,8 @@ One database per Program, in WAL mode, opened for each call and holding each tra
 briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations/NNNN_*.sql``)
 applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review
 Items and the DM's Overrides (``0003_overrides.sql``) and its Follow-up Runs with the facts
-they added (``0004_followups.sql``); the Error Log also holds the misses the DM reports,
+they added (``0004_followups.sql``) and each run's SteerCo Pack action list
+(``0005_pack_actions.sql``); the Error Log also holds the misses the DM reports,
 read Program-wide by :meth:`SqliteState.person_caught_errors`. Every table has triggers that
 abort any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
 the exact text of their ``Decimal``.
@@ -25,6 +26,7 @@ from delivery_contracts.error_log import CaughtBy, ErrorLogEntry
 from delivery_contracts.facts import Fact, FactUnit
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_contracts.signals import Signal
+from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import (
@@ -438,6 +440,40 @@ class SqliteState:
                 (run_id, program_id),
             )
             return tuple(Fact.model_validate_json(payload) for (payload,) in rows)
+
+    def record_pack_actions(self, record: RunRecord, actions: Sequence[PreviousAction]) -> None:
+        """Insert the action list of the run's pack in order, in one transaction.
+
+        Raises:
+            StateError: If the run is not recorded or its actions are already recorded.
+        """
+        with self._connect(record.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    connection.executemany(
+                        "INSERT INTO pack_actions (run_id, position, action_json) VALUES (?, ?, ?)",
+                        [
+                            (record.run_id, position, action.model_dump_json())
+                            for position, action in enumerate(actions)
+                        ],
+                    )
+            except sqlite3.IntegrityError as error:
+                msg = f"pack actions of run {record.run_id} cannot be recorded: {error}"
+                raise StateError(msg) from error
+
+    def last_final_pack_actions(self, program_id: str, week: int) -> tuple[PreviousAction, ...]:
+        """Return the action list of the latest final run before ``week``; none if it has none."""
+        run_id = self.latest_final_before(program_id, week)
+        if run_id is None:
+            return ()
+        with self._existing(program_id) as connection:
+            if connection is None:  # pragma: no cover  # a final run means the state exists
+                return ()
+            rows = connection.execute(
+                "SELECT action_json FROM pack_actions WHERE run_id = ? ORDER BY position",
+                (run_id,),
+            )
+            return tuple(PreviousAction.model_validate_json(payload) for (payload,) in rows)
 
     @staticmethod
     def _signals(connection: sqlite3.Connection, run_id: str) -> tuple[TrackedSignal, ...]:
