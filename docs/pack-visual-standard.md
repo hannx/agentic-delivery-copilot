@@ -19,7 +19,7 @@ Approved by the owner on 2026-12-03 for Story 5.2 (classic consulting style). Th
 | Section labels, key-message numbers, recommended option, ask bar | Accent blue `#1F5AA6` |
 | Cover subtitle and brand | Light blue `#8DA9C4` |
 | Body text | `#262626` |
-| Labels, footer, Citations | Grey `#7F7F7F` |
+| Labels, footer, Citations | Grey `#6D6D6D` (darkened from `#7F7F7F` on 2026-12-03 to meet WCAG AA at 9 pt) |
 | Rules between items | `#D9D9D9` |
 | Table header fill | `#F2F2F2` |
 | RAG | Green `#2E7D4F`, Amber `#E0A100`, Red `#C0392B`, Cannot assess `#A6A6A6`; always a dot plus the word, never colour alone |
@@ -36,13 +36,20 @@ The cover is navy with the brand, Program name, meeting and date. Status cards o
 
 ## Client style files
 
-Before generating a deck, copy `config/pack-styles/default.toml` to `config/pack-styles/<client>.toml` and enter what the client's style guide says: `brand` (cover name, empty for none), `[fonts]` title and body, `[colours]` primary, accent, accent_light, text, muted, rule, table_header, background, cover_text, and `[rag]` green, amber, red, cannot_assess, as hex codes. Anything left out keeps its default. Then pass it with `--style`:
+The built-in default is the style above; `config/pack-styles/default.toml` is a copy of it to start from, and editing it does not change the default. Before generating a deck, copy it to `config/pack-styles/<client>.toml` and enter what the client's style guide says: `brand` (cover name, empty for none), `[fonts]` title and body, `[colours]` primary, accent, accent_light, text, muted, rule, table_header, background, cover_text, and `[rag]` green, amber, red, cannot_assess, as hex codes. Anything left out keeps its default. Client files are ignored by git, because this repository is public; only `default.toml` and the fictional `example-client.toml` are committed. Then pass it with `--style`:
 
 ```bash
 uv run python scripts/render_sample_pack.py --style config/pack-styles/example-client.toml
 ```
 
-The file is checked before any slide is drawn. An unknown key, a malformed hex code, or a colour pair too low in contrast to read (WCAG: 4.5:1 for body text and cover text, 3:1 for titles, labels, accents and light accent on the cover) stops the run with a message naming the field, e.g. `colours.text #EEEEEE on background #FFFFFF has contrast 1.16:1, below 4.5:1`. Fonts must be installed on the machine that opens the deck; otherwise PowerPoint substitutes them.
+The file is checked before any slide is drawn. An unknown key, a malformed hex code, a file not saved as UTF-8, or a text colour too low in contrast to read stops the run with a message naming every failing field. Every text colour pair needs WCAG AA 4.5:1, because each colour is used for small text somewhere (footer and Citations at 9 pt, labels at 11 pt). Example:
+
+```text
+Pack style config/pack-styles/acme.toml is invalid:
+  - colours: Value error, colours.text #EEEEEE on background #FFFFFF has contrast 1.16:1, below 4.5:1: pick a darker or lighter colour
+```
+
+RAG dot colours are not contrast-checked: the RAG word is always shown next to the dot. Fonts must be installed on the machine that opens the deck; otherwise PowerPoint substitutes them. The text-fit checks were set for Georgia and Arial; fonts known to be no wider (Arial, Helvetica, Liberation Sans, Calibri, Georgia, Cambria, Times New Roman, Liberation Serif) pass silently, and any other font prints a warning to check the deck by eye for text running out of its boxes.
 
 ## Fitting text
 

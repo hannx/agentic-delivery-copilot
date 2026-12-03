@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-26-2026 11:05
-last_updated: 12-03-2026 15:40
+last_updated: 12-03-2026 15:55
 project: agentic-delivery-copilot
 project_key: NOKEY
 tracking_system: file-system
@@ -82,7 +82,7 @@ development_status:
 
   epic-5: in-progress
   5-1-overrides-with-a-mandatory-reason-and-effective-state: done
-  5-2-steerco-pack-rendered-on-a-fictional-template: review
+  5-2-steerco-pack-rendered-on-a-fictional-template: done
   5-3-pack-writer-drafts-the-slides-by-the-steerco-guideline: backlog
   5-4-cover-message: backlog
   5-5-client-safe-and-number-checks-on-the-pack: backlog

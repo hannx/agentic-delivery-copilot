@@ -90,7 +90,7 @@ context:
 
 ## Spec Change Log
 
-- 2026-12-03, owner request after first look: remove shadows; let a client style guide (brand, fonts, colour scheme) be entered before generating. Added `PackStyle` contract with contrast validation, `load_pack_style` (TOML), `config/pack-styles/default.toml` and `example-client.toml`, `PptxPackRenderer(style)`, `--style` on the sample script. Shapes drop python-pptx's theme style (`p:style`), which LibreOffice and PowerPoint drew as a shadow. `pptx_theme.py` now holds geometry and sizes only. Tests first; 4040 pass, coverage 99.41%.
+- 2026-12-03, owner request after first look: remove shadows; let a client style guide (brand, fonts, colour scheme) be entered before generating. Added `PackStyle` contract with contrast validation, `load_pack_style` (TOML), `config/pack-styles/default.toml` and `example-client.toml`, `PptxPackRenderer(style)`, `--style` on the sample script. Shapes drop python-pptx's theme style (`p:style`), which LibreOffice and PowerPoint drew as a shadow. `pptx_theme.py` now holds geometry and sizes only. Tests first; 4040 pass, coverage 99.41%. After review: true WCAG AA text contrast (default grey `6D6D6D`), font-fit warning, no table grid, client style files kept out of git; 4054 pass, coverage 99.42%.
 
 ## Review Triage Log
 
@@ -120,6 +120,24 @@ context:
 - `[reject]` (out of scope by intent) Work Item or Speaker IDs written into prose reach the final deck -- the final-deck ID check is Story 5.7 (FR-20 readiness); this story keeps Citations off final slides.
 - `[reject]` (out of scope by intent) Action-title word limit and style -- FR-19 style rules are Story 5.7 readiness checks; this story refuses only titles that cannot fit two lines.
 - `[reject]` Spec names `pack_slide_order(pack, as_of)` but code reads `pack.as_of` -- fixing it edits this build's spec.
+
+### 2026-12-03 — Review of the style change (blind, edge case, verification gap, acceptance)
+- `[medium]` `[decision→patch]` Contrast check claimed WCAG AA but holds small grey text (9 pt footer, Citations, table headers, 12 pt card reasons) and the 11 pt bold brand to the 3:1 large-text minimum; WCAG needs 4.5:1. The approved grey `7F7F7F` is 4.0:1 on white and 3.6:1 on the header fill, so a true check rejects the default. Owner chose real WCAG: every text pair needs 4.5:1; default grey darkened to `6D6D6D` (5.17:1 on white, 4.62:1 on the header fill); tests.
+- `[medium]` `[decision→patch]` A client font wider than Georgia/Arial can overflow boxes that passed the fit checks (fit budget is characters per line measured for those two fonts). Owner chose a warning: fonts outside a list of fonts no wider than Georgia/Arial print a warning to check the deck; `PackStyle.untested_fonts()`; tests.
+- `[medium]` `[patch]` A style file that is not UTF-8 crashes with a traceback (`UnicodeDecodeError` not caught) instead of exit 2 with a reason [adapters/config_toml.py:88]. Fixed: refused as "not UTF-8 text"; test.
+- `[medium]` `[patch]` Table cell borders come from python-pptx's built-in table style (white theme grid), not the style; visible on a non-white background [adapters/pack_pptx.py `_table`]. Fixed: tables use Office's "No Style, No Grid" style; test; checked on a cream background.
+- `[medium]` `[patch]` Rendered colours of accent, accent_light, cover_text, muted, rule, table_header and table body fill never asserted with a non-default style; the default-renderer test compares byte lengths only; empty brand untested [tests/delivery_copilot/adapters/test_pack_pptx.py]. Fixed: one test with every colour changed reads a shape per colour; default-renderer test compares slide XML; empty-brand test.
+- `[medium]` `[patch]` A real client's style file could be committed to this public repo: docs say to create `config/pack-styles/<client>.toml` in the repo, nothing ignores it [.gitignore, docs]. Fixed: `.gitignore` keeps all but `default.toml` and `example-client.toml` local; docs say so.
+- `[low]` `[patch]` Editing `default.toml` changes nothing (built-in `PackStyle()` is used without `--style`); file and docs must say it is a template mirroring the built-in default [config/pack-styles/default.toml, docs]. Fixed: file header and docs.
+- `[low]` `[patch]` Documented error text does not match the real message (`.1f` rounding gives "1.2:1"; a 4.46 ratio prints "4.5:1, below 4.5:1"; suffix omitted) [delivery_contracts/pack_style.py:112, docs]. Fixed: ratio rounded down to two decimals; docs show the real message; test.
+- `[low]` `[patch]` Only the first failing contrast pair is reported although the loader promises every failing field [delivery_contracts/pack_style.py `_check_contrast`]. Fixed: all failing pairs in one message; test.
+- `[low]` `[patch]` Brand accepts newlines/control characters and whitespace-only values; `##1F5AA6` accepted by `lstrip` [delivery_contracts/pack_style.py]. Fixed: one-line brand, blank means none, single `#` only; tests.
+- `[defer]` The style is chosen only by the sample script's `--style`; no Program config names a style yet -- no production composition root exists; Story 5.3 (Pack writer) wires the renderer and should take the style from Program config (NFR-3).
+- `[low]` `[reject]` RAG colours not contrast-checked or required distinct -- RAG is always dot plus word (spec); the approved amber and grey are below 3:1 by design.
+- `[low]` `[reject]` `rule` equal to `background` hides separators -- unlikely in a client guide; cosmetic.
+- `[low]` `[reject]` Font names with padding spaces -- unlikely; Office trims in practice; adds a validator for no shown case.
+- `[low]` `[reject]` `_flat` also drops the theme `fontRef` -- bars and dots carry no text.
+- `[reject]` Frozen constraint "theme values live in one adapter module" and new behaviour not added as ACs -- fixing it edits the spec; the owner's request on 2026-12-03 is recorded in the Spec Change Log.
 
 ## Design Notes
 

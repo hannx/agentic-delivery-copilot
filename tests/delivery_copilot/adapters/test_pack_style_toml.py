@@ -51,3 +51,10 @@ def test_invalid_values_are_named_with_the_reason(tmp_path: Path) -> None:
     path.write_text('[colours]\ntext = "CCCCCC"\n', encoding="utf-8")
     with pytest.raises(PackStyleError, match=r"colours.*text.*contrast"):
         load_pack_style(path)
+
+
+def test_a_file_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "style.toml"
+    path.write_text('brand = "Harbor"\n', encoding="utf-16")
+    with pytest.raises(PackStyleError, match="UTF-8"):
+        load_pack_style(path)

@@ -45,3 +45,14 @@ def test_an_invalid_style_file_stops_with_its_reason(
     assert main(["--out", str(out), "--style", str(style)]) == 2
     assert "contrast" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_a_font_not_checked_for_fit_gives_a_warning(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    style = tmp_path / "wide.toml"
+    style.write_text('[fonts]\nbody = "Verdana"\n', encoding="utf-8")
+    out = tmp_path / "deck.pptx"
+    assert main(["--out", str(out), "--variant", "final", "--style", str(style)]) == 0
+    assert "Verdana" in capsys.readouterr().err
+    assert out.exists()

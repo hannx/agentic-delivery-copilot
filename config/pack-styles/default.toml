@@ -1,5 +1,7 @@
-# SteerCo Pack style: the owner-approved classic consulting standard (docs/pack-visual-standard.md).
-# Copy this file to make a client style; anything you leave out keeps these values.
+# SteerCo Pack style template: a copy of the built-in default, the owner-approved classic
+# consulting standard (docs/pack-visual-standard.md). Editing this file does not change the
+# default; copy it to config/pack-styles/<client>.toml (kept out of git) and pass --style.
+# Anything you leave out keeps these values.
 # Colours are six hex digits ("#" optional). Pick fonts installed where the deck is opened.
 
 brand = "Northwind Advisory"   # fictional firm on the cover; "" for none
@@ -13,7 +15,7 @@ primary = "0B2545"       # slide titles, title rule, cover background
 accent = "1F5AA6"        # section labels, bullets, recommended option, ask bar
 accent_light = "8DA9C4"  # brand and subtitle on the cover
 text = "262626"          # body text
-muted = "7F7F7F"         # labels, table headers, footer, Citations
+muted = "6D6D6D"         # labels, table headers, footer, Citations
 rule = "D9D9D9"          # thin rules between items
 table_header = "F2F2F2"  # table header fill
 background = "FFFFFF"    # content slides and table rows

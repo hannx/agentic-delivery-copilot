@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from delivery_contracts.pack_style import PackColours, PackFonts, PackStyle, contrast_ratio
+from delivery_contracts.pack_style import (
+    TEXT_CONTRAST,
+    PackColours,
+    PackFonts,
+    PackStyle,
+    contrast_ratio,
+)
 
 
 def test_default_style_is_the_owner_approved_consulting_standard() -> None:
@@ -81,3 +87,62 @@ def test_a_dark_scheme_with_enough_contrast_is_accepted() -> None:
         }
     )
     assert style.colours.background == "1E1E1E"
+
+
+def test_the_default_grey_meets_wcag_aa_for_small_text() -> None:
+    colours = PackColours()
+    assert colours.muted == "6D6D6D"
+    assert contrast_ratio(colours.muted, colours.background) >= TEXT_CONTRAST
+    assert contrast_ratio(colours.muted, colours.table_header) >= TEXT_CONTRAST
+
+
+@pytest.mark.parametrize(
+    "colours",
+    [{"muted": "7F7F7F"}, {"accent": "4F8FD6"}, {"accent_light": "5A7A9C"}],
+    ids=["small-grey-text", "small-accent-labels", "cover-brand"],
+)
+def test_small_text_colours_need_wcag_aa_normal_contrast(colours: dict[str, str]) -> None:
+    name = next(iter(colours))
+    with pytest.raises(ValidationError, match=rf"{name} .*below 4\.5:1"):
+        PackColours.model_validate(colours)
+
+
+def test_the_message_gives_the_ratio_to_two_decimals_never_rounded_up() -> None:
+    with pytest.raises(
+        ValidationError,
+        match=r"text #EEEEEE on background #FFFFFF has contrast 1\.16:1, below 4\.5:1",
+    ):
+        PackColours(text="EEEEEE")
+    with pytest.raises(ValidationError, match=r"contrast 4\.47:1, below 4\.5:1"):
+        PackColours(text="777777")
+
+
+def test_every_hard_to_read_colour_is_named_at_once() -> None:
+    with pytest.raises(ValidationError) as error:
+        PackColours(text="EEEEEE", muted="DDDDDD")
+    message = str(error.value)
+    assert "colours.text" in message
+    assert "colours.muted" in message
+
+
+def test_a_doubled_hash_is_refused() -> None:
+    with pytest.raises(ValidationError, match="accent"):
+        PackColours(accent="##1F5AA6")
+
+
+@pytest.mark.parametrize("value", ["Harbor\nFinch", "Tab\there"])
+def test_the_brand_is_one_line(value: str) -> None:
+    with pytest.raises(ValidationError, match="brand"):
+        PackStyle(brand=value)
+
+
+def test_a_blank_brand_means_no_brand() -> None:
+    assert PackStyle(brand="   ").brand == ""
+
+
+def test_fonts_not_checked_against_the_fit_budget_are_listed() -> None:
+    assert PackStyle().untested_fonts() == ()
+    calibri = PackStyle.model_validate({"fonts": {"title": "cambria", "body": "Calibri"}})
+    assert calibri.untested_fonts() == ()
+    wide = PackStyle.model_validate({"fonts": {"title": "Georgia", "body": "Verdana"}})
+    assert wide.untested_fonts() == ("Verdana",)

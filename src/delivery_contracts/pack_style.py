@@ -2,23 +2,37 @@
 
 The defaults are the owner-approved classic consulting standard (docs/pack-visual-standard.md).
 A DM replaces any part of it with a style file (``config/pack-styles/*.toml``), for example to
-follow a client's style guide. Colours are validated at the boundary, including WCAG contrast,
-so a client palette cannot make slides unreadable. Sizes and layout stay fixed: they are the
+follow a client's style guide. Text colours are validated at the boundary against WCAG AA
+contrast (RAG dots always carry their word too). Sizes and layout stay fixed: they are the
 fit budget the slide builder relies on.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Final, Self
 
 from pydantic import BeforeValidator, StringConstraints, model_validator
 
 from delivery_contracts.base import ContractModel
 
-BODY_CONTRAST: Final = 4.5
-"""WCAG AA for normal text: body text, and text on the cover."""
-LARGE_CONTRAST: Final = 3.0
-"""WCAG AA for large or bold text: titles, section labels, grey labels and footer."""
+TEXT_CONTRAST: Final = 4.5
+"""WCAG AA for normal-size text. Every colour pair checked carries text below WCAG's large size
+(18 pt, or 14 pt bold) somewhere in the deck: footer and Citations at 9 pt, labels at 11 pt."""
+FIT_CHECKED_FONTS: Final = frozenset(
+    {
+        "arial",
+        "helvetica",
+        "liberation sans",
+        "calibri",
+        "georgia",
+        "cambria",
+        "times new roman",
+        "liberation serif",
+    }
+)
+"""Fonts no wider than Georgia and Arial, for which the fit budget (pack_fit) was set; other
+fonts may make text overflow and the deck should be checked by eye."""
 _SRGB_THRESHOLD: Final = 0.03928
 _SRGB_DIVISOR: Final = 12.92
 _GAMMA_OFFSET: Final = 0.055
@@ -29,7 +43,11 @@ _FLARE: Final = 0.05
 
 
 def _normalise_hex(value: object) -> object:
-    return value.strip().lstrip("#").upper() if isinstance(value, str) else value
+    return value.strip().removeprefix("#").upper() if isinstance(value, str) else value
+
+
+def _strip(value: object) -> object:
+    return value.strip() if isinstance(value, str) else value
 
 
 HexColour = Annotated[
@@ -81,7 +99,7 @@ class PackColours(ContractModel):
     """Brand and subtitle on the cover."""
     text: HexColour = "262626"
     """Body text."""
-    muted: HexColour = "7F7F7F"
+    muted: HexColour = "6D6D6D"
     """Labels, table headers, footer, Citations."""
     rule: HexColour = "D9D9D9"
     """Thin rules between items."""
@@ -94,25 +112,31 @@ class PackColours(ContractModel):
 
     @model_validator(mode="after")
     def _check_contrast(self) -> Self:
-        """Refuse colours too close to their background to read (WCAG AA)."""
+        """Refuse colours too close to their background to read (WCAG AA), naming each one."""
         pairs = (
-            ("text", self.text, "background", self.background, BODY_CONTRAST),
-            ("primary", self.primary, "background", self.background, LARGE_CONTRAST),
-            ("muted", self.muted, "background", self.background, LARGE_CONTRAST),
-            ("accent", self.accent, "background", self.background, LARGE_CONTRAST),
-            ("muted", self.muted, "table_header", self.table_header, LARGE_CONTRAST),
-            ("cover_text", self.cover_text, "primary", self.primary, BODY_CONTRAST),
-            ("accent_light", self.accent_light, "primary", self.primary, LARGE_CONTRAST),
+            ("text", self.text, "background", self.background),
+            ("primary", self.primary, "background", self.background),
+            ("muted", self.muted, "background", self.background),
+            ("accent", self.accent, "background", self.background),
+            ("muted", self.muted, "table_header", self.table_header),
+            ("cover_text", self.cover_text, "primary", self.primary),
+            ("accent_light", self.accent_light, "primary", self.primary),
         )
-        for name, colour, on_name, on, minimum in pairs:
-            ratio = contrast_ratio(colour, on)
-            if ratio < minimum:
-                msg = (
-                    f"colours.{name} #{colour} on {on_name} #{on} has contrast "
-                    f"{ratio:.1f}:1, below {minimum}:1: pick a darker or lighter colour"
-                )
-                raise ValueError(msg)
+        problems = [
+            f"colours.{name} #{colour} on {on_name} #{on} has contrast "
+            f"{_floor_2(contrast_ratio(colour, on)):.2f}:1, below {TEXT_CONTRAST}:1"
+            for name, colour, on_name, on in pairs
+            if contrast_ratio(colour, on) < TEXT_CONTRAST
+        ]
+        if problems:
+            msg = "; ".join(problems) + ": pick a darker or lighter colour"
+            raise ValueError(msg)
         return self
+
+
+def _floor_2(ratio: float) -> float:
+    """Round down to two decimals, so a ratio below the minimum never prints as the minimum."""
+    return math.floor(ratio * 100) / 100
 
 
 class RagColours(ContractModel):
@@ -127,8 +151,17 @@ class RagColours(ContractModel):
 class PackStyle(ContractModel):
     """How the SteerCo Pack looks: brand on the cover, fonts and colours."""
 
-    brand: Annotated[str, StringConstraints(max_length=60)] = "Northwind Advisory"
-    """Firm name on the cover; empty for none. Fictional in this repository."""
+    brand: Annotated[
+        str,
+        BeforeValidator(_strip),
+        StringConstraints(pattern=r"^[^\x00-\x1f]*$", max_length=60),
+    ] = "Northwind Advisory"
+    """Firm name on the cover, one line; empty (or blank) for none. Fictional in this repository."""
     fonts: PackFonts = PackFonts()
     colours: PackColours = PackColours()
     rag: RagColours = RagColours()
+
+    def untested_fonts(self) -> tuple[str, ...]:
+        """The style's fonts that the fit budget was not set for, in title-then-body order."""
+        names = dict.fromkeys((self.fonts.title, self.fonts.body))
+        return tuple(name for name in names if name.casefold() not in FIT_CHECKED_FONTS)

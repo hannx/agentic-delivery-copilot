@@ -21,6 +21,7 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.shapes.autoshape import Shape
+from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.shapetree import SlideShapes
 from pptx.slide import Slide
 from pptx.text.text import TextFrame, _Paragraph
@@ -46,6 +47,8 @@ _BLANK_LAYOUT = 6
 """The default template's blank slide layout."""
 _DOT = "\N{BLACK CIRCLE} "
 _RECOMMENDED = "Draft recommendation"
+_NO_STYLE_NO_GRID = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
+"""Office's built-in table style without fills or borders, so only the pack style shows."""
 
 _FROM_HEX: Callable[[str], RGBColor] = RGBColor.from_string
 """python-pptx leaves some methods unannotated; typed handles keep mypy --strict meaningful."""
@@ -303,6 +306,12 @@ def _cell(cell_frame: TextFrame, view: CellView, p: _Palette, *, header: bool = 
     _text(paragraph, view.text, p.table, p)
 
 
+def _without_table_style(frame: GraphicFrame) -> None:
+    """Point the table at Office's no-style, no-grid table style (python-pptx has no API)."""
+    for style_id in frame._element.iter(qn("a:tableStyleId")):
+        style_id.text = _NO_STYLE_NO_GRID
+
+
 def _table(slide: Slide, layout: TableLayout, p: _Palette) -> None:
     rows = len(layout.rows) + 1
     heights = [t.ROW_HEIGHT, *(t.row_height(count) for count in layout.row_lines)]
@@ -313,6 +322,7 @@ def _table(slide: Slide, layout: TableLayout, p: _Palette) -> None:
     frame.name = "Table"
     table = frame.table
     table.horz_banding = False
+    _without_table_style(frame)
     for index, row_height in enumerate(heights):
         table.rows[index].height = Emu(row_height)
     total = sum(layout.widths)

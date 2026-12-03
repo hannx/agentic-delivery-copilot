@@ -27,3 +27,8 @@ _bmad/render/
 /runs/
 # Eval folders: throwaway state scopes and results of `copilot eval` (Story 4.1).
 /eval_runs/
+# Client style files stay local: this repository is public (CLAUDE.md). Only the default
+# template and the fictional example are committed.
+/config/pack-styles/*
+!/config/pack-styles/default.toml
+!/config/pack-styles/example-client.toml

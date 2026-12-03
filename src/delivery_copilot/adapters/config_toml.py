@@ -91,6 +91,9 @@ def load_pack_style(path: Path) -> PackStyle:
     except tomllib.TOMLDecodeError as error:
         msg = f"Pack style {path} is not valid TOML: {error}"
         raise PackStyleError(msg) from error
+    except UnicodeDecodeError as error:
+        msg = f"Pack style {path} is not UTF-8 text: save it as UTF-8"
+        raise PackStyleError(msg) from error
     except OSError as error:
         msg = f"Pack style {path} cannot be read ({type(error).__name__})"
         raise PackStyleError(msg) from error

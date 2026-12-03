@@ -264,7 +264,79 @@ def test_content_slides_use_the_style_background() -> None:
     assert str(slide.background.fill.fore_color.rgb) == "FAF8F2"
 
 
+ALL_CHANGED = PackStyle.model_validate(
+    {
+        "brand": "",
+        "colours": {
+            "primary": "123B3A",
+            "accent": "00666A",
+            "accent_light": "9FD3C7",
+            "text": "1A1A1A",
+            "muted": "5E5E5E",
+            "rule": "C8C8C8",
+            "table_header": "EEF5F4",
+            "background": "FCFCFA",
+            "cover_text": "F7F7F0",
+        },
+    }
+)
+
+
+def _run_colour(slide: Slide, name: str, paragraph: int = 0) -> str:
+    shape = _named(slide, name)
+    assert isinstance(shape, Shape)
+    return str(shape.text_frame.paragraphs[paragraph].runs[0].font.color.rgb)
+
+
+def _fill(slide: Slide, name: str) -> str:
+    shape = _named(slide, name)
+    assert isinstance(shape, Shape)
+    return str(shape.fill.fore_color.rgb)
+
+
+def _table_fills(slide: Slide) -> tuple[str, str]:
+    frame = _named(slide, "Table")
+    assert isinstance(frame, GraphicFrame)
+    table = frame.table
+    return str(table.cell(0, 0).fill.fore_color.rgb), str(table.cell(1, 0).fill.fore_color.rgb)
+
+
+def test_every_style_colour_reaches_the_shapes_that_use_it() -> None:
+    deck = _styled_deck(ALL_CHANGED)
+    colours = ALL_CHANGED.colours
+    cover = deck.slides[0]
+    assert _run_colour(cover, "Title") == colours.cover_text
+    assert _run_colour(cover, "Subtitle") == colours.accent_light
+    assert _run_colour(cover, "Subtitle", paragraph=1) == colours.cover_text
+    summary = _slide_of(deck, SlideKind.EXECUTIVE_SUMMARY)
+    assert _run_colour(summary, "Section") == colours.accent
+    assert _run_colour(summary, "Footer") == colours.muted
+    assert _fill(summary, "Card rule 0") == colours.rule
+    assert _fill(summary, "Rule") == colours.primary
+    decision = _slide_of(deck, SlideKind.DECISION_DETAIL)
+    recommended = next(
+        shape.name for shape in decision.shapes if shape.name.startswith("Option tag ")
+    ).replace("tag", "rule")
+    assert _fill(decision, recommended) == colours.accent
+    assert _fill(decision, "Ask rule") == colours.accent
+    milestones = _slide_of(deck, SlideKind.MILESTONES)
+    assert _table_fills(milestones) == (colours.table_header, colours.background)
+
+
+def test_an_empty_brand_leaves_the_cover_without_one() -> None:
+    cover = _styled_deck(ALL_CHANGED).slides[0]
+    assert all(shape.name != "Brand" for shape in cover.shapes)
+
+
+def test_tables_have_no_built_in_style_grid() -> None:
+    no_style_no_grid = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
+    milestones = _slide_of(_deck(), SlideKind.MILESTONES)
+    xml = bytes(milestones.part.blob).decode()
+    assert f"<a:tableStyleId>{no_style_no_grid}</a:tableStyleId>" in xml
+
+
 def test_the_default_renderer_uses_the_default_style() -> None:
-    plain = PptxPackRenderer().render_pack(_view())
-    styled = PptxPackRenderer(PackStyle()).render_pack(_view())
-    assert len(plain) == len(styled)
+    plain = _deck()
+    styled = _styled_deck(PackStyle())
+    for left, right in zip(plain.slides, styled.slides, strict=True):
+        assert bytes(left.part.blob) == bytes(right.part.blob)

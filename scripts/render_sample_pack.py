@@ -63,6 +63,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except PackStyleError as error:
         sys.stderr.write(f"{error}\n")
         return USAGE_ERROR
+    for font in style.untested_fonts():
+        sys.stderr.write(
+            f"Warning: font {font} is wider than the fit checks assume or untested; "
+            "check the deck for text running out of its boxes.\n"
+        )
     out: Path = args.out
     if args.variant == BOTH:
         _write(out, PackVariant.REVIEW, style)
