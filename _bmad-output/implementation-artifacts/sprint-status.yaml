@@ -86,7 +86,7 @@ development_status:
   5-3-pack-writer-drafts-the-slides-by-the-steerco-guideline: done  # owner approved the steerco-guideline Skill 2026-12-03: "Approve as drafted"
   5-4-cover-message: done  # merged 31b31f5; client-text checks wired in after 5.5
   5-5-client-safe-and-number-checks-on-the-pack: done  # merged a2f5e04; judge-scored tone eval waits for 4.3
-  5-6-conversational-edits-with-versions-and-an-edit-log: backlog
+  5-6-conversational-edits-with-versions-and-an-edit-log: done  # merged 2c3c69c; wiring the Pack writer into the Weekly Run, slide-number requests and a .pptx per version deferred
   5-7-readiness-checks-speaker-notes-and-the-send-copy: backlog
   5-8-the-dm-reports-misses-from-the-cli: done
   epic-5-retrospective: optional
