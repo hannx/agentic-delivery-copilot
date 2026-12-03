@@ -173,6 +173,6 @@ Status: done
 
 **Follow-up review recommended: true.** Four medium entries were patched in one pass. Unverified risk: the prompt and Skill have never met a real model, so whether Opus follows the fact-token, placeholder and two-part rules is untested until the owner runs a real call or an eval.
 
-**Verification:** ruff format/check clean; mypy strict clean (468 files); lint-imports 11 kept; pytest 4167 passed, 99.48% coverage; `GITHUB_ACTIONS=true` pytest 4167 passed; slow 2 passed; `git grep /Users/hanna HEAD` empty.
+**Verification:** ruff format/check clean; mypy strict clean (468 files); lint-imports 11 kept; pytest 4167 passed, 99.48% coverage; `GITHUB_ACTIONS=true` pytest 4167 passed; slow 2 passed; no local user paths in the tree.
 
 **Residual risks:** no real-model run; previous actions stay empty until Story 5.7 records them; the Pack writer is not wired into the Weekly Run; speaker notes are held in the draft until Story 5.7 renders them.
