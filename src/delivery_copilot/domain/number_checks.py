@@ -48,7 +48,7 @@ _QUOTED: Final = re.compile(
     "\N{RIGHT DOUBLE QUOTATION MARK}"
 )
 """A verbatim quote in straight or curly double quotes; checked word for word elsewhere."""
-_RECORD_ID: Final = re.compile(r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\b")
+RECORD_ID: Final = re.compile(r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\b")
 """Shaped like a record ID: capital letter first, at least one hyphen (``MS-03``)."""
 _ID_FIELD_SUFFIX: Final = "_id"
 _ANCHOR_ID: Final = re.compile(r"\b[LI][1-5]\b")
@@ -154,7 +154,7 @@ def _without_allowed(
     text = FACT_TOKEN.sub(" ", text)
     if allow_quotes:
         text = _QUOTED.sub(" ", text)
-    text = _RECORD_ID.sub(lambda m: " " if m.group(0) in known_ids else m.group(0), text)
+    text = RECORD_ID.sub(lambda m: " " if m.group(0) in known_ids else m.group(0), text)
     if allow_anchor_ids:
         text = _ANCHOR_ID.sub(" ", text)
     return text
