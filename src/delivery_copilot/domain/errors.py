@@ -114,3 +114,7 @@ class InvalidMissReportError(CopilotError):
 
 class UnknownMissItemError(CopilotError):
     """The reported item is not a record, Signal, Review Item or fact of the run."""
+
+
+class SteercoStyleError(CopilotError):
+    """A SteerCo Pack style file is missing, unreadable or invalid; the message says why."""

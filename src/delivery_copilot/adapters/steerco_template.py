@@ -1,17 +1,20 @@
 """The fictional SteerCo template, built in code from the approved visual standard.
 
-Everything here comes from ``docs/steerco-visual-standard.md``: the *Quillmere Partners*
-palette, Arial at the standard's sizes, the 16:9 slide and its zones on the 12-column grid.
+Sizes and zones come from ``docs/steerco-visual-standard.md``: the standard's type sizes and
+the 16:9 slide on the 12-column grid. Brand, fonts and colours are a
+:class:`~delivery_contracts.steerco_style.SteercoStyle`, set per client in a style file.
 :func:`new_presentation` starts from python-pptx's blank package and removes every trace of
-a real brand: the theme and its colour, font and format schemes are renamed, the theme fonts
-are Arial with no per-script fonts, the application properties are replaced and the core
-properties are fixed (no author, no wall-clock time), so the same deck gives the same file.
+a real brand: the theme and its colour, font and format schemes are named after the style's
+brand, the theme fonts are the style's with no per-script fonts, the application properties
+are replaced and the core properties are fixed (no wall-clock time), so the same deck gives
+the same file.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Final
+from xml.sax.saxutils import escape
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -23,23 +26,10 @@ from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as PresentationFile
 from pptx.util import Emu, Inches, Length, Pt
 
-BRAND: Final = "Quillmere Partners"
-"""The fictional consultancy; its wordmark appears on the cover only."""
-WORDMARK: Final = "QUILLMERE"
-THEME_NAME: Final = BRAND
-FONT: Final = "Arial"
+from delivery_contracts.steerco_style import SteercoStyle
 
-# --- colours (visual standard section 2), as hex RGB ---
-INK: Final = "1B1F24"
-PLUM: Final = "5B3F8C"
-LILAC: Final = "EFE8F7"
-SLATE: Final = "5A6472"
-MIST: Final = "D1D5DB"
-WHITE: Final = "FFFFFF"
-VERMILLION: Final = "E06A1A"
-RUST: Final = "A84800"
-ORANGE: Final = "E69F00"
-BLUISH_GREEN: Final = "009E73"
+UNBRANDED: Final = "SteerCo Pack"
+"""Theme and author name when the style has no brand."""
 
 # --- type sizes (section 3) ---
 COVER_TITLE_SIZE: Final = Pt(36)
@@ -80,14 +70,6 @@ FIXED_TIME: Final = datetime(2026, 1, 1, tzinfo=UTC)
 TITLE_LAYOUT: Final = 5
 """The title-only layout of python-pptx's package: every slide is drawn on it, so each has a
 real title placeholder (read by screen readers and the outline view)."""
-APP_PROPERTIES: Final = (
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-    '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
-    'extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/'
-    f'docPropsVTypes"><Application>{BRAND}</Application>'
-    "<PresentationFormat>Widescreen</PresentationFormat></Properties>"
-).encode()
-"""The application properties part, replacing python-pptx's (which names a real product)."""
 APP_PROPERTIES_PART: Final = "/docProps/app.xml"
 
 
@@ -105,19 +87,40 @@ def column_span(first: int, count: int) -> tuple[Length, Length]:
     return Emu(round(left)), Emu(round(width))
 
 
-def branded_theme(theme_xml: bytes) -> bytes:
-    """Return the theme renamed to the fictional brand, with Arial as its only fonts."""
+def brand_name(style: SteercoStyle) -> str:
+    """The name the deck's theme and properties carry: the style's brand, or a neutral one."""
+    return style.brand or UNBRANDED
+
+
+def app_properties(style: SteercoStyle) -> bytes:
+    """The application properties part, replacing python-pptx's (which names a real product)."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/'
+        f'docPropsVTypes"><Application>{escape(brand_name(style))}</Application>'
+        "<PresentationFormat>Widescreen</PresentationFormat></Properties>"
+    ).encode()
+
+
+def branded_theme(theme_xml: bytes, style: SteercoStyle) -> bytes:
+    """Return the theme named after the brand, the style's fonts its only fonts.
+
+    The major (heading) font is the title font, the minor (body) font the body font.
+    """
     theme = parse_xml(theme_xml)
-    theme.set("name", THEME_NAME)
+    name = brand_name(style)
+    theme.set("name", name)
     elements = theme.find(qn("a:themeElements"))
     for scheme in ("a:clrScheme", "a:fontScheme", "a:fmtScheme"):
-        elements.find(qn(scheme)).set("name", BRAND)
+        elements.find(qn(scheme)).set("name", name)
+    typefaces = {qn("a:majorFont"): style.fonts.title, qn("a:minorFont"): style.fonts.body}
     for font_group in elements.find(qn("a:fontScheme")):
         for font in list(font_group):
             if font.tag == qn("a:font"):
                 font_group.remove(font)
             elif font.tag == qn("a:latin"):
-                font.set("typeface", FONT)
+                font.set("typeface", typefaces[font_group.tag])
     return serialize_part_xml(theme)
 
 
@@ -129,19 +132,19 @@ def _part(prs: PresentationFile, partname: str) -> Part:
     raise LookupError(msg)  # pragma: no cover
 
 
-def new_presentation(title: str) -> PresentationFile:
-    """Return an empty 16:9 presentation on the fictional template, titled ``title``."""
+def new_presentation(title: str, style: SteercoStyle) -> PresentationFile:
+    """Return an empty 16:9 presentation on the template in ``style``, titled ``title``."""
     prs = Presentation()
     prs.slide_width = SLIDE_WIDTH
     prs.slide_height = SLIDE_HEIGHT
     theme = prs.slide_master.part.part_related_by(RELATIONSHIP_TYPE.THEME)
-    theme.blob = branded_theme(theme.blob)
-    _part(prs, APP_PROPERTIES_PART).blob = APP_PROPERTIES
+    theme.blob = branded_theme(theme.blob, style)
+    _part(prs, APP_PROPERTIES_PART).blob = app_properties(style)
     properties = prs.core_properties
     properties.title = title
     properties.subject = "SteerCo Pack"
-    properties.author = BRAND
-    properties.last_modified_by = BRAND
+    properties.author = brand_name(style)
+    properties.last_modified_by = brand_name(style)
     properties.comments = ""
     properties.keywords = ""
     properties.category = ""
