@@ -84,7 +84,7 @@ development_status:
   5-1-overrides-with-a-mandatory-reason-and-effective-state: done
   5-2-steerco-pack-rendered-on-a-fictional-template: done  # owner opened the sample deck in PowerPoint and Keynote 2026-12-02: "Opens fine"
   5-3-pack-writer-drafts-the-slides-by-the-steerco-guideline: done  # owner approved the steerco-guideline Skill 2026-12-03: "Approve as drafted"
-  5-4-cover-message: backlog
+  5-4-cover-message: done  # merged 31b31f5; client-safe and number checks wired after 5.5 merges
   5-5-client-safe-and-number-checks-on-the-pack: backlog
   5-6-conversational-edits-with-versions-and-an-edit-log: backlog
   5-7-readiness-checks-speaker-notes-and-the-send-copy: backlog
