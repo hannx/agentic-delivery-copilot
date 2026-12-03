@@ -1,0 +1,27 @@
+# SteerCo Pack style template: a copy of the built-in default, the owner-approved classic
+# consulting look (docs/steerco-visual-standard.md). Editing this file does not change the
+# default: copy it to config/steerco-styles/<client>.toml (kept out of git) and pass --style.
+# Anything you leave out keeps these values. Colours are six hex digits ("#" optional).
+# Every text colour must reach WCAG AA contrast (4.5:1) on what it sits on, or the run stops.
+
+brand = "Quillmere Partners"   # fictional firm: cover wordmark and file author; "" for none
+
+[fonts]
+title = "Georgia"   # slide titles; install the font where the deck is opened
+body = "Arial"      # everything else
+
+[colours]
+title = "0B2545"        # slide titles and the cover title
+primary = "0B2545"      # cover bar, wordmark, table header fill, divider background
+on_primary = "FFFFFF"   # table header text, divider titles
+text = "1B1F24"         # body and table text, RAG chip labels
+tint = "EEF2F8"         # alternate table rows, placeholder highlight, review tag
+muted = "5A6472"        # footer, Citations, review notes
+rule = "D1D5DB"         # rule under titles, table lines, box borders
+background = "FFFFFF"   # slides and plain table rows
+warning = "A84800"      # the [Unverified] marker
+
+[rag]                   # chip fills; the word is always written on the chip
+red = "E06A1A"
+amber = "E69F00"
+green = "009E73"

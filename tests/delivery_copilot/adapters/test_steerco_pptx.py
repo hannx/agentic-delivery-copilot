@@ -27,6 +27,7 @@ from sample_steerco_pack import (
 )
 
 from delivery_contracts.steerco_pack import PreviousAction
+from delivery_contracts.steerco_style import SteercoStyle
 from delivery_copilot.adapters.steerco_pptx import (
     FOOTER_PAGE_NAME,
     FOOTER_SOURCE_NAME,
@@ -55,6 +56,7 @@ FOOTER_SOURCE = re.compile(
     r"^Source: Weekly Run \S+, Program data as of \d{2} [A-Z][a-z]{2} \d{4}$"
 )
 NO_FOOTER = {SlideKind.COVER, SlideKind.DIVIDER}
+DEFAULT = SteercoStyle()
 
 
 def _render(deck: SteercoDeck) -> bytes:
@@ -192,12 +194,20 @@ def test_placeholders_are_highlighted_in_lilac_before_the_latin_font() -> None:
         tags = [child.tag for child in properties]
         assert tags.index(qn("a:highlight")) < tags.index(qn("a:latin"))
         colour = properties.find(qn("a:highlight")).find(qn("a:srgbClr"))
-        assert colour.get("val") == "EFE8F7"
+        assert colour.get("val") == DEFAULT.colours.tint
 
 
-def test_every_run_is_arial() -> None:
-    for run in _runs(_open(_sample_bytes())):
-        assert run.font.name == "Arial", run.text
+def test_titles_are_georgia_and_every_other_run_is_arial() -> None:
+    for slide in _open(_sample_bytes()).slides:
+        for shape in slide.shapes:
+            frames = [shape.text_frame] if shape.has_text_frame else []
+            if shape.has_table:
+                frames += [cell.text_frame for row in shape.table.rows for cell in row.cells]
+            font = "Georgia" if shape.name == TITLE_NAME else "Arial"
+            for frame in frames:
+                for paragraph in frame.paragraphs:
+                    for run in paragraph.runs:
+                        assert run.font.name == font, run.text
 
 
 def test_rag_chips_are_filled_and_labelled_in_bold_ink_capitals() -> None:
@@ -382,3 +392,142 @@ def test_the_cover_shows_its_line_and_the_review_tag() -> None:
 def test_the_renderer_is_a_pack_artifact_port() -> None:
     renderer: PackArtifactPort = PptxSteercoRenderer()
     assert _open(renderer.render_steerco_pack(sample_deck())).slides
+
+
+# --- style: flat shapes, client colours and fonts ---
+
+NO_STYLE_NO_GRID = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
+ALL_CHANGED = SteercoStyle.model_validate(
+    {
+        "brand": "Harbor & Finch Consulting",
+        "fonts": {"title": "Cambria", "body": "Calibri"},
+        "colours": {
+            "title": "0F3D3B",
+            "primary": "123B3A",
+            "on_primary": "F7F7F0",
+            "text": "151515",
+            "tint": "EEF5F4",
+            "muted": "4F5B5A",
+            "rule": "C8D0CF",
+            "background": "FCFCFA",
+            "warning": "9A3F00",
+        },
+        "rag": {"red": "F08A5D", "amber": "F2C14E", "green": "5FB98E"},
+    }
+)
+
+
+@cache
+def _styled() -> PresentationFile:
+    return _open(PptxSteercoRenderer(ALL_CHANGED).render_steerco_pack(sample_deck()))
+
+
+def _slide(prs: PresentationFile, kind: SlideKind) -> Slide:
+    index = next(i for i, view in enumerate(sample_deck().slides) if view.kind is kind)
+    slide: Slide = prs.slides[index]
+    return slide
+
+
+def _one(slide: Slide, name: str) -> BaseShape:
+    [shape] = _named(slide, name)
+    return shape
+
+
+def _first_run(shape: BaseShape) -> _Run:
+    return _frame(shape).paragraphs[0].runs[0]
+
+
+def _fill(shape: BaseShape) -> str:
+    return str(shape.fill.fore_color.rgb)  # type: ignore[attr-defined]  # shapes with a fill
+
+
+def test_no_shape_has_a_shadow_or_a_theme_effect() -> None:
+    for name, xml in _xml_parts(_sample_bytes()).items():
+        if name.startswith("ppt/slides/slide"):
+            for term in ("<p:style", "effectRef", "Shdw"):
+                assert term not in xml, (name, term)
+
+
+def test_tables_have_no_built_in_table_style() -> None:
+    styles = re.findall(
+        r"<a:tableStyleId>([^<]*)</a:tableStyleId>", "".join(_xml_parts(_sample_bytes()).values())
+    )
+    assert styles
+    assert set(styles) == {NO_STYLE_NO_GRID}
+
+
+def test_the_default_renderer_uses_the_default_style() -> None:
+    assert PptxSteercoRenderer(SteercoStyle()).render_steerco_pack(sample_deck()) == _sample_bytes()
+
+
+def test_the_cover_shows_the_brand_in_the_primary_colour() -> None:
+    cover = _styled().slides[0]
+    colours = ALL_CHANGED.colours
+    assert _fill(_one(cover, "Cover bar")) == colours.primary
+    wordmark = _first_run(_one(cover, "Wordmark"))
+    assert (wordmark.text, _colour(wordmark)) == ("HARBOR & FINCH CONSULTING", colours.primary)
+    assert wordmark.font.name == "Calibri"
+    assert _fill(_one(cover, "Review tag")) == colours.tint
+    title = _first_run(_one(cover, TITLE_NAME))
+    assert (title.font.name, _colour(title)) == ("Cambria", colours.title)
+    assert str(cover.background.fill.fore_color.rgb) == colours.background
+
+
+def test_an_empty_brand_leaves_the_cover_without_a_wordmark() -> None:
+    style = SteercoStyle(brand="")
+    cover = _open(PptxSteercoRenderer(style).render_steerco_pack(sample_deck())).slides[0]
+    assert _named(cover, "Wordmark") == []
+
+
+def test_content_slides_take_every_colour_from_the_style() -> None:
+    colours = ALL_CHANGED.colours
+    slide = _slide(_styled(), SlideKind.MILESTONES)
+    assert str(slide.background.fill.fore_color.rgb) == colours.background
+    title = _first_run(_one(slide, TITLE_NAME))
+    assert (title.font.name, _colour(title)) == ("Cambria", colours.title)
+    rule = _one(slide, "Title rule")
+    assert str(rule.line.color.rgb) == colours.rule  # type: ignore[attr-defined]  # a connector
+    footer = _first_run(_one(slide, FOOTER_SOURCE_NAME))
+    assert (footer.font.name, _colour(footer)) == ("Calibri", colours.muted)
+    table = _one(slide, "Table").table  # type: ignore[attr-defined]  # a graphic frame
+    header = table.cell(0, 0)
+    assert str(header.fill.fore_color.rgb) == colours.primary
+    assert _colour(header.text_frame.paragraphs[0].runs[0]) == colours.on_primary
+    assert str(table.cell(1, 0).fill.fore_color.rgb) == colours.background
+    if len(table.rows) > 2:
+        assert str(table.cell(2, 0).fill.fore_color.rgb) == colours.tint
+    borders = header._tc.tcPr.find(qn("a:lnB")).find(qn("a:solidFill")).find(qn("a:srgbClr"))
+    assert borders.get("val") == colours.rule
+
+
+def test_dividers_use_the_primary_colour() -> None:
+    divider = _slide(_styled(), SlideKind.DIVIDER)
+    assert str(divider.background.fill.fore_color.rgb) == ALL_CHANGED.colours.primary
+    assert _colour(_first_run(_one(divider, TITLE_NAME))) == ALL_CHANGED.colours.on_primary
+
+
+def test_marks_chips_and_boxes_take_their_colours_from_the_style() -> None:
+    colours, rag = ALL_CHANGED.colours, ALL_CHANGED.rag
+    runs = list(_runs(_styled()))
+    [unverified] = [run for run in runs if run.text == " [Unverified]"]
+    assert _colour(unverified) == colours.warning
+    highlights = {
+        run._r.rPr.find(qn("a:highlight")).find(qn("a:srgbClr")).get("val")
+        for run in runs
+        if run._r.rPr is not None and run._r.rPr.find(qn("a:highlight")) is not None
+    }
+    assert highlights == {colours.tint}
+    chips: dict[str, str] = {}
+    for slide in _styled().slides:
+        for shape in slide.shapes:
+            if shape.name == "Box":
+                assert str(shape.line.color.rgb) == colours.rule
+            if not shape.has_table:
+                continue
+            for row in shape.table.rows:
+                for cell in row.cells:
+                    cell_runs = cell.text_frame.paragraphs[0].runs
+                    if cell_runs and cell_runs[0].text in {"RED", "AMBER", "GREEN"}:
+                        assert _colour(cell_runs[0]) == colours.text
+                        chips.setdefault(cell_runs[0].text, str(cell.fill.fore_color.rgb))
+    assert chips == {"RED": rag.red, "AMBER": rag.amber, "GREEN": rag.green}

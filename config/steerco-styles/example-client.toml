@@ -1,0 +1,11 @@
+# A fictional client's style guide, to show how a client style file looks.
+brand = "Harbor & Finch Consulting"
+
+[fonts]
+title = "Cambria"
+body = "Calibri"
+
+[colours]
+title = "123B3A"
+primary = "123B3A"
+tint = "EEF5F4"

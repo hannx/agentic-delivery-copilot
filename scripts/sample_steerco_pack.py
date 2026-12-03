@@ -6,7 +6,9 @@ Keynote. Everything is synthetic and built here by hand: a pack as the Pack writ
 one unverified Claim. No model is called and no run is read. The deck shows the FR-18 order,
 the footers, Citations after each Claim, a Lilac placeholder, an ``[Unverified]`` marker,
 an overridden RAG Status with the copilot's original, and a Risk left out as a false
-positive. ``--out`` writes elsewhere.
+positive. ``--out`` writes elsewhere. ``--style config/steerco-styles/<client>.toml`` draws it
+in a client's brand, fonts and colours (copy ``default.toml``); without it the approved
+default style is used.
 """
 
 from __future__ import annotations
@@ -39,8 +41,11 @@ from delivery_contracts.steerco_pack import (
     RiskSection,
     SteercoPack,
 )
+from delivery_contracts.steerco_style import SteercoStyle
+from delivery_copilot.adapters.config_toml import load_steerco_style
 from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
 from delivery_copilot.domain.claims import ClaimIndex
+from delivery_copilot.domain.errors import SteercoStyleError
 from delivery_copilot.domain.override_commands import (
     FalsePositiveOverride,
     OverrideCommand,
@@ -58,6 +63,7 @@ from delivery_copilot.domain.steerco_deck import DeckContext, build_deck
 from delivery_copilot.domain.steerco_deck_view import SteercoDeck
 
 DEFAULT_OUT: Final = Path("out/steerco-sample.pptx")
+USAGE_ERROR: Final = 2
 PROGRAM_ID: Final = "PRG-ERP"
 RUN_ID: Final = "5-20261127T090000Z"
 RECORDED_AT: Final = datetime(2026, 11, 28, 9, tzinfo=UTC)
@@ -371,10 +377,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Write the sample deck and print where it is."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where to write the .pptx")
+    parser.add_argument(
+        "--style", type=Path, help="style file (brand, fonts, colours); default: approved style"
+    )
     args = parser.parse_args(argv)
+    try:
+        style = load_steerco_style(args.style) if args.style else SteercoStyle()
+    except SteercoStyleError as error:
+        sys.stderr.write(f"{error}\n")
+        return USAGE_ERROR
+    for font in style.untested_fonts():
+        sys.stderr.write(
+            f"Warning: the layout was not checked with the font {font}; "
+            "look through the deck for text running out of its boxes.\n"
+        )
     out: Path = args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(PptxSteercoRenderer().render_steerco_pack(sample_deck()))
+    out.write_bytes(PptxSteercoRenderer(style).render_steerco_pack(sample_deck()))
     sys.stdout.write(f"SteerCo Pack written to {out}\n")
     return 0
 

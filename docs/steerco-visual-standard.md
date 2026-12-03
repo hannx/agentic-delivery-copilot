@@ -1,6 +1,6 @@
 # SteerCo Pack: visual standard
 
-Status: **APPROVED by the owner on 2 Dec 2026, as drafted.** Story 5.2 builds the fictional template to this standard.
+Status: **APPROVED by the owner on 2 Dec 2026, as drafted.** Story 5.2 builds the fictional template to this standard. **Amended on 3 Dec 2026 by the owner:** the default look is classic consulting (navy, Georgia titles, Arial body, see sections 2 and 3); the plum look below is kept as the style file `config/steerco-styles/quillmere-plum.toml`; brand, fonts and colours can be replaced per client with a style file (section 10); every shape is flat, with no shadow or gradient.
 
 This is the short visual standard that Story 5.2 needs before Claude Code builds the fictional .pptx template (PRD FR-18, Open Question 10). It sets colours, fonts and layout only. What the slides say is set by the SteerCo guideline Skill and the Pack writer (Story 5.3); the readiness checks are Story 5.7. The template sits behind ArtifactPort's pptx adapter (python-pptx 1.0.x), which renders a structured pack model and computes nothing.
 
@@ -10,6 +10,8 @@ This is the short visual standard that Story 5.2 needs before Claude Code builds
 - **Client and Program names** come from the synthetic Program config, never typed into the template.
 
 ## 2. Colour palette
+
+**Default since 3 Dec 2026 (classic consulting):** titles and primary Navy `#0B2545` (titles, cover bar, wordmark, table header fill, divider background), tint `#EEF2F8` (alternate rows, placeholder highlight, review tag); every other colour as below, titles in Navy instead of Ink. The table below is the plum look of 2 Dec, now `quillmere-plum.toml`.
 
 | Role | Name | Hex | Used for |
 |---|---|---|---|
@@ -27,6 +29,8 @@ This is the short visual standard that Story 5.2 needs before Claude Code builds
 **RAG is never colour alone.** The three RAG colours come from the Okabe–Ito palette, chosen to stay distinguishable for the common types of colour blindness (Red is lightened slightly from `#D55E00` so the label stays readable). Every status chip also carries its word in capitals, `RED`, `AMBER` or `GREEN`, in bold Ink (`#1B1F24`), which reads at 4.9:1 or better on all three fills (WCAG AA is 4.5:1). Slate, Plum and Rust text on white are all above 5.8:1. A printed black-and-white copy still shows the status. The brand accent is purple so it is never confused with a RAG colour.
 
 ## 3. Fonts
+
+**Default since 3 Dec 2026:** slide titles and the cover title in **Georgia**, everything else in **Arial**; both ship with Windows and macOS. The plum look keeps Arial for everything.
 
 - **Arial** for everything. It ships with Windows, Office and macOS, so the pack looks the same in PowerPoint and Keynote without installing or embedding a font (python-pptx cannot embed fonts), and it is free to use.
 - **Fallback:** Helvetica (macOS), then Liberation Sans or Arimo (Linux, LibreOffice; free and metric-compatible with Arial, so line breaks do not move).
@@ -96,6 +100,30 @@ On every content slide, in the footer zone, 9 pt Slate:
 13. Appendix (after a section divider)
 
 Only the regular SteerCo variant is in the MVP.
+
+## 10. Client style files
+
+Brand, fonts and colours are a style (`src/delivery_contracts/steerco_style.py`); sizes, zones and layouts stay as above. `config/steerco-styles/default.toml` is a copy of the built-in default to start from: editing it does not change the default. Copy it to `config/steerco-styles/<client>.toml` and enter what the client's style guide says:
+
+- `brand`: the cover wordmark (upper-cased) and the file's author; `""` for none.
+- `[fonts]`: `title` and `body`.
+- `[colours]`: `title`, `primary`, `on_primary`, `text`, `tint`, `muted`, `rule`, `background`, `warning`, as six hex digits (`#` optional). The default file names where each one is used.
+- `[rag]`: chip fills `red`, `amber`, `green`.
+
+Anything left out keeps its default. Client files are ignored by git, because this repository is public: only `default.toml`, `quillmere-plum.toml` and the fictional `example-client.toml` are committed. Then:
+
+```bash
+uv run python scripts/sample_steerco_pack.py --style config/steerco-styles/example-client.toml
+```
+
+The file is checked before any slide is drawn. An unknown key, a malformed hex code, a file not saved as UTF-8, or a text colour too low in contrast to read stops the run with a message naming every failing pair. Every text colour needs WCAG AA 4.5:1 on what it sits on, because each is used for small text somewhere (footer and Citations at 9 pt, chip labels at 10 pt bold); that includes the text colour on each RAG chip fill. Example:
+
+```text
+Pack style config/steerco-styles/acme.toml is invalid:
+  - colours: Value error, colours.text #EEEEEE on background #FFFFFF has contrast 1.16:1, below 4.5:1: pick a darker or lighter colour
+```
+
+Fonts must be installed where the deck is opened, or PowerPoint substitutes them. The layout was checked with Arial and Georgia; fonts metric-compatible with them or narrower (Helvetica, Liberation Sans, Arimo, Calibri, Carlito, Cambria, Times New Roman, Liberation Serif) pass silently, and any other font prints a warning to look through the deck for text running out of its boxes.
 
 ## Owner decision
 

@@ -1,7 +1,9 @@
 """PackArtifactPort over python-pptx 1.0.x: the SteerCo Pack as a .pptx on the fictional template.
 
 The renderer only places and styles what the deck view gives it (G-8): it computes no value,
-decides no order and writes no text of its own beyond the template's wordmark. Slides are
+decides no order and writes no text of its own beyond the style's brand wordmark. Brand,
+fonts and colours come from a :class:`SteercoStyle` (the approved default when none is given);
+every shape is drawn flat, with no theme style, shadow or gradient. Slides are
 laid out on the 12-column grid by their layout; runs, tables and boxes are styled in
 :mod:`delivery_copilot.adapters.steerco_pptx_blocks`. The package is re-zipped with fixed
 entry times, so the same deck gives the same bytes.
@@ -15,11 +17,14 @@ from typing import Final
 
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.shapes.autoshape import Shape
+from pptx.shapes.base import BaseShape
 from pptx.slide import Slide
 from pptx.text.text import _Paragraph
 from pptx.util import Emu, Inches, Length
 
+from delivery_contracts.steerco_style import SteercoStyle
 from delivery_copilot.adapters.steerco_pptx_blocks import (
     NO_INSET,
     Place,
@@ -44,15 +49,10 @@ from delivery_copilot.adapters.steerco_template import (
     FOOTER_HEIGHT,
     FOOTER_TOP,
     GUTTER,
-    INK,
-    LILAC,
     MARGIN_X,
-    MIST,
     PAGE_NUMBER_WIDTH,
-    PLUM,
     RULE_WIDTH,
     RULE_Y,
-    SLATE,
     SLIDE_HEIGHT,
     SMALL_SIZE,
     TABLE_SIZE,
@@ -60,8 +60,6 @@ from delivery_copilot.adapters.steerco_template import (
     TITLE_LAYOUT,
     TITLE_SIZE,
     TITLE_TOP,
-    WHITE,
-    WORDMARK,
     WORDMARK_SIZE,
     WORDMARK_SPACING,
     column_span,
@@ -108,7 +106,19 @@ def _background(slide: Slide, colour: str) -> None:
     solid(slide.background.fill, colour)
 
 
-def _title(slide: Slide, view: SlideView, place: Place) -> None:
+def _flat(shape: BaseShape) -> None:
+    """Drop the theme style python-pptx gives every shape and connector.
+
+    PowerPoint and LibreOffice draw that ``p:style`` as a shadow or gradient from the theme;
+    without it the shape is drawn exactly as set here.
+    """
+    element = shape._element  # python-pptx has no API to drop the theme style
+    theme_style = element.find(qn("p:style"))
+    if theme_style is not None:
+        element.remove(theme_style)
+
+
+def _title(slide: Slide, view: SlideView, place: Place, style: SteercoStyle) -> None:
     title = slide.shapes.title
     if title is None:  # pragma: no cover - the title layout always has a title placeholder
         msg = "the title layout has no title placeholder"
@@ -120,52 +130,54 @@ def _title(slide: Slide, view: SlideView, place: Place) -> None:
     frame.margin_left = frame.margin_right = NO_INSET
     paragraph = frame.paragraphs[0]
     paragraph.alignment = PP_ALIGN.LEFT
-    size, colour = TITLE_SIZE, INK
+    size, colour = TITLE_SIZE, style.colours.title
     if view.layout is Layout.COVER:
         size = COVER_TITLE_SIZE
     elif view.layout is Layout.DIVIDER:
-        size, colour = DIVIDER_TITLE_SIZE, WHITE
+        size, colour = DIVIDER_TITLE_SIZE, style.colours.on_primary
     for run in view.title:
         added = paragraph.add_run()
         added.text = run.text
-        set_font(added, size, colour, bold=True)
+        set_font(added, size, colour, style.fonts.title, bold=True)
         if run.kind is RunKind.PLACEHOLDER:
-            highlight(added)
+            highlight(added, style.colours.tint)
 
 
-def _rule(slide: Slide) -> None:
+def _rule(slide: Slide, style: SteercoStyle) -> None:
     line = slide.shapes.add_connector(
         MSO_CONNECTOR.STRAIGHT, MARGIN_X, RULE_Y, Emu(MARGIN_X + CONTENT_WIDTH), RULE_Y
     )
     line.name = "Title rule"
-    line.line.color.rgb = rgb(MIST)
+    _flat(line)
+    line.line.color.rgb = rgb(style.colours.rule)
     line.line.width = RULE_WIDTH
 
 
-def _footer(slide: Slide, view: SlideView) -> None:
+def _footer(slide: Slide, view: SlideView, style: SteercoStyle) -> None:
     if view.footer is None:
         return
     source_width = Emu(CONTENT_WIDTH - PAGE_NUMBER_WIDTH)
     left = text_box(slide, (MARGIN_X, FOOTER_TOP, source_width, FOOTER_HEIGHT), FOOTER_SOURCE_NAME)
-    _font_run(left.paragraphs[0], view.footer.source)
+    _font_run(left.paragraphs[0], view.footer.source, style)
     right = text_box(
         slide,
         (Emu(MARGIN_X + source_width), FOOTER_TOP, PAGE_NUMBER_WIDTH, FOOTER_HEIGHT),
         FOOTER_PAGE_NAME,
     )
     right.paragraphs[0].alignment = PP_ALIGN.RIGHT
-    _font_run(right.paragraphs[0], view.footer.page)
+    _font_run(right.paragraphs[0], view.footer.page, style)
 
 
-def _font_run(paragraph: _Paragraph, text: str) -> None:
+def _font_run(paragraph: _Paragraph, text: str, style: SteercoStyle) -> None:
     run = paragraph.add_run()
     run.text = text
-    set_font(run, SMALL_SIZE, SLATE)
+    set_font(run, SMALL_SIZE, style.colours.muted, style.fonts.body)
 
 
 def _filled_shape(slide: Slide, place: Place, colour: str, name: str) -> Shape:
     shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, *place)
     shape.name = name
+    _flat(shape)
     solid(shape.fill, colour)
     shape.line.fill.background()
     return shape
@@ -179,11 +191,9 @@ def _place(span: tuple[int, int], top: Length, height: Length) -> Place:
     return left, top, width, height
 
 
-def _body(
-    slide: Slide, view: SlideView, span: tuple[int, int], top: Length, height: Length
-) -> None:
-    frame = text_box(slide, _place(span, top, height), "Body")
-    write_paragraphs(frame, view.body, BODY_SIZE)
+def _body(slide: Slide, view: SlideView, place: Place, style: SteercoStyle) -> None:
+    frame = text_box(slide, place, "Body")
+    write_paragraphs(frame, view.body, BODY_SIZE, style)
 
 
 TABLE_SPANS: Final = {
@@ -194,65 +204,72 @@ TABLE_SPANS: Final = {
 """Where the table and the box go on a table layout."""
 
 
-def _table_layout(slide: Slide, view: SlideView) -> None:
+def _table_layout(slide: Slide, view: SlideView, style: SteercoStyle) -> None:
     top: Length = BODY_TOP
     height: Length = BODY_HEIGHT
     if view.body:
-        _body(slide, view, FULL, top, LEAD_HEIGHT)
+        _body(slide, view, _place(FULL, top, LEAD_HEIGHT), style)
         top, height = Emu(top + LEAD_HEIGHT + GUTTER), Emu(height - LEAD_HEIGHT - GUTTER)
     table_span, box_span = TABLE_SPANS[view.layout]
     if view.table is not None:
         left, _, width, _ = _place(table_span, top, height)
-        draw_table(slide, view.table, left, top, width)
+        draw_table(slide, view.table, (left, top, width), style)
     if view.box is not None and box_span is not None:
-        draw_box(slide, view.box, _place(box_span, top, height))
+        draw_box(slide, view.box, _place(box_span, top, height), style)
 
 
-def _content(slide: Slide, view: SlideView) -> None:
-    _background(slide, WHITE)
-    _title(slide, view, (MARGIN_X, TITLE_TOP, CONTENT_WIDTH, TITLE_HEIGHT))
-    _rule(slide)
+def _content(slide: Slide, view: SlideView, style: SteercoStyle) -> None:
+    _background(slide, style.colours.background)
+    _title(slide, view, (MARGIN_X, TITLE_TOP, CONTENT_WIDTH, TITLE_HEIGHT), style)
+    _rule(slide, style)
     if view.layout in TABLE_SPANS:
-        _table_layout(slide, view)
+        _table_layout(slide, view, style)
     elif view.layout is Layout.TEXT:
-        _body(slide, view, FULL, BODY_TOP, BODY_HEIGHT)
+        _body(slide, view, _place(FULL, BODY_TOP, BODY_HEIGHT), style)
     elif view.layout is Layout.TEXT_AND_BOX:
-        _body(slide, view, MAIN, BODY_TOP, BODY_HEIGHT)
+        _body(slide, view, _place(MAIN, BODY_TOP, BODY_HEIGHT), style)
         if view.box is not None:
-            draw_box(slide, view.box, _place(SIDE, BODY_TOP, BODY_HEIGHT))
+            draw_box(slide, view.box, _place(SIDE, BODY_TOP, BODY_HEIGHT), style)
     elif view.layout is Layout.TEXT_AND_TABLE:
-        _body(slide, view, MAIN, BODY_TOP, BODY_HEIGHT)
+        _body(slide, view, _place(MAIN, BODY_TOP, BODY_HEIGHT), style)
         if view.table is not None:
             left, _, width, _ = _place(SIDE, BODY_TOP, BODY_HEIGHT)
-            draw_table(slide, view.table, left, BODY_TOP, width)
-    _footer(slide, view)
+            draw_table(slide, view.table, (left, BODY_TOP, width), style)
+    _footer(slide, view, style)
 
 
-def _cover(slide: Slide, view: SlideView) -> None:
-    _background(slide, WHITE)
-    _filled_shape(slide, (Emu(0), Emu(0), COVER_BAR_WIDTH, SLIDE_HEIGHT), PLUM, "Cover bar")
+def _wordmark(slide: Slide, style: SteercoStyle) -> None:
+    if not style.brand:
+        return
     mark = text_box(slide, (COVER_LEFT, WORDMARK_TOP, COVER_TEXT_WIDTH, LINE_HEIGHT), "Wordmark")
     run = mark.paragraphs[0].add_run()
-    run.text = WORDMARK
-    set_font(run, WORDMARK_SIZE, PLUM, bold=True)
+    run.text = style.brand.upper()
+    set_font(run, WORDMARK_SIZE, style.colours.primary, style.fonts.body, bold=True)
     run._r.get_or_add_rPr().set("spc", str(WORDMARK_SPACING))  # letter spacing
-    _title(slide, view, (COVER_LEFT, COVER_TITLE_TOP, COVER_TEXT_WIDTH, COVER_TITLE_HEIGHT))
+
+
+def _cover(slide: Slide, view: SlideView, style: SteercoStyle) -> None:
+    colours = style.colours
+    _background(slide, colours.background)
+    bar = (Emu(0), Emu(0), COVER_BAR_WIDTH, SLIDE_HEIGHT)
+    _filled_shape(slide, bar, colours.primary, "Cover bar")
+    _wordmark(slide, style)
+    title = (COVER_LEFT, COVER_TITLE_TOP, COVER_TEXT_WIDTH, COVER_TITLE_HEIGHT)
+    _title(slide, view, title, style)
     line = text_box(
         slide, (COVER_LEFT, COVER_LINE_TOP, COVER_TEXT_WIDTH, LINE_HEIGHT), "Cover line"
     )
-    write_paragraphs(line, view.body, COVER_LINE_SIZE)
+    write_paragraphs(line, view.body, COVER_LINE_SIZE, style)
     if view.tag is not None:
-        tag = _filled_shape(
-            slide, (COVER_LEFT, TAG_TOP, TAG_WIDTH, TAG_HEIGHT), LILAC, "Review tag"
-        )
-        add_run(
-            tag.text_frame.paragraphs[0], TextRun(RunKind.TEXT, view.tag), TABLE_SIZE, bold=True
-        )
+        place = (COVER_LEFT, TAG_TOP, TAG_WIDTH, TAG_HEIGHT)
+        tag = _filled_shape(slide, place, colours.tint, "Review tag")
+        label = TextRun(RunKind.TEXT, view.tag)
+        add_run(tag.text_frame.paragraphs[0], label, TABLE_SIZE, style, bold=True)
 
 
-def _divider(slide: Slide, view: SlideView) -> None:
-    _background(slide, PLUM)
-    _title(slide, view, (MARGIN_X, DIVIDER_TOP, CONTENT_WIDTH, TITLE_HEIGHT))
+def _divider(slide: Slide, view: SlideView, style: SteercoStyle) -> None:
+    _background(slide, style.colours.primary)
+    _title(slide, view, (MARGIN_X, DIVIDER_TOP, CONTENT_WIDTH, TITLE_HEIGHT), style)
 
 
 def _deterministic(package: bytes) -> bytes:
@@ -270,20 +287,25 @@ def _deterministic(package: bytes) -> bytes:
 
 
 class PptxSteercoRenderer:
-    """Renders the SteerCo Pack's deck view on the fictional template with python-pptx."""
+    """Renders the SteerCo Pack's deck view on the template, in a style, with python-pptx."""
+
+    def __init__(self, style: SteercoStyle | None = None) -> None:
+        """Use ``style``, or the approved default style when none is given."""
+        self._style = style or SteercoStyle()
 
     def render_steerco_pack(self, deck: SteercoDeck) -> bytes:
-        """Return the .pptx file of ``deck``; the same deck gives the same bytes."""
-        prs = new_presentation(deck.title)
+        """Return the .pptx file of ``deck``; the same deck and style give the same bytes."""
+        style = self._style
+        prs = new_presentation(deck.title, style)
         layout = prs.slide_layouts[TITLE_LAYOUT]
         for view in deck.slides:
             slide = prs.slides.add_slide(layout)
             if view.layout is Layout.COVER:
-                _cover(slide, view)
+                _cover(slide, view, style)
             elif view.layout is Layout.DIVIDER:
-                _divider(slide, view)
+                _divider(slide, view, style)
             else:
-                _content(slide, view)
+                _content(slide, view, style)
         buffer = BytesIO()
         prs.save(buffer)
         return _deterministic(buffer.getvalue())

@@ -89,6 +89,11 @@ deferred:
 - Known-bad state avoided: Story 5.3 filling a model that cannot hold what FR-19 requires.
 - KEEP: the domain deck view plus drawing-only adapter, run kinds, footers, determinism, the template, every existing test.
 
+### 2026-12-03 — Owner request: flat shapes and client style files
+- Trigger: the owner asked to remove the shadows and to enter a style guide, fonts and colour scheme before generating the deck; she chose the classic consulting look (navy, Georgia titles) as the default and real WCAG AA contrast for text.
+- Amended: brand, fonts and colours move from `steerco_template` constants to `SteercoStyle` (`delivery_contracts/steerco_style.py`), loaded by `load_steerco_style` and passed to `PptxSteercoRenderer(style)`; `--style` on `scripts/sample_steerco_pack.py`. Shapes and connectors drop python-pptx's theme style (`p:style`), which drew shadows; tables use the no-style, no-grid table style. The plum look is kept as `config/steerco-styles/quillmere-plum.toml`. Visual standard amended (sections 2, 3, 10).
+- KEEP: layouts, zones, sizes, run kinds, determinism, every number from code.
+
 ## Review Triage Log
 
 ### 2026-12-02 — Review pass
