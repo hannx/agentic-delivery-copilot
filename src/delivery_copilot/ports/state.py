@@ -2,7 +2,8 @@
 
 It only inserts and queries; nothing recorded is ever changed or deleted. It also holds the
 Program's Error Log (AD-17), each run's Review Items and Overrides (FR-25) and its Follow-up
-Runs with the facts they added (Story 6.2), and the errors the DM reports (Story 5.8). A
+Runs with the facts they added (Story 6.2), the errors the DM reports (Story 5.8) and each
+final SteerCo Pack's action list (Story 5.3). A
 run's status is ``final`` when a finalisation is recorded for it, else ``review``.
 """
 
@@ -14,6 +15,7 @@ from typing import Protocol
 
 from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact
+from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
 from delivery_copilot.domain.overrides import Override, ReviewItem
@@ -140,4 +142,30 @@ class MissReportStatePort(ErrorLogPort, Protocol):
 
     def followup_facts(self, program_id: str, run_id: str) -> tuple[Fact, ...]:
         """Return every fact the Follow-ups of run ``run_id`` added, in the order added."""
+        ...
+
+
+class PackActionsStatePort(Protocol):
+    """Records a run's SteerCo Pack action list and reads the last final one (Story 5.3).
+
+    The list is recorded when the pack is finalised (Story 5.7); the next week's Pack writer
+    reads it as its previous actions.
+    """
+
+    def record_pack_actions(self, record: RunRecord, actions: Sequence[PreviousAction]) -> None:
+        """Insert the action list of the run's pack, in order, in one go.
+
+        An empty list records nothing, so a later list can still be recorded for the run.
+
+        Raises:
+            StateError: If the run is not recorded or its actions are already recorded.
+        """
+        ...
+
+    def last_final_pack_actions(self, program_id: str, week: int) -> tuple[PreviousAction, ...]:
+        """Return the action list of the latest final run before ``week``, in order.
+
+        None is returned as an empty tuple: no final run before the week, or one whose
+        pack recorded no actions.
+        """
         ...

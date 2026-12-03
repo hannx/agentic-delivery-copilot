@@ -181,6 +181,7 @@ def test_repo_and_user_skills_do_not_load_but_the_product_plugin_does(tmp_path: 
     assert init["cwd"] == str(AGENT_RUNTIME_DIR)
     # The Risk Analyst applies the product's raid-rubric Skill (Story 3.5).
     assert "copilot-agents:raid-rubric" in skills
+    assert "copilot-agents:steerco-guideline" in skills
     assert set(init["tools"]) == {"Skill", "StructuredOutput"}
 
 

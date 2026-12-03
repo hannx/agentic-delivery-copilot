@@ -26,6 +26,7 @@ from delivery_contracts.program_config import (
     Thresholds,
 )
 from delivery_contracts.source import SourceOperation
+from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
 
 BANDS: list[dict[str, object]] = [
     {"level": "Low", "min_score": 1, "max_score": 3},
@@ -492,3 +493,10 @@ def test_the_committed_program_config_sets_the_risk_analyst_inputs_and_skill(
         config = ProgramConfig.model_validate(tomllib.load(file))
     assert config.analyst_inputs == AnalystInputLimits(max_work_items=40, max_utterances=60)
     assert config.model_roles.settings(AgentRole.RISK_ANALYST).skills == ("raid-rubric",)
+
+
+def test_the_committed_program_config_gives_the_pack_writer_its_skill(repo_root: Path) -> None:
+    with (repo_root / "config" / "programs" / "PRG-ERP.toml").open("rb") as file:
+        config = ProgramConfig.model_validate(tomllib.load(file))
+    assert config.model_roles.settings(AgentRole.PACK_WRITER).skills == ("steerco-guideline",)
+    assert (AGENT_RUNTIME_DIR / "skills" / "steerco-guideline" / "SKILL.md").is_file()

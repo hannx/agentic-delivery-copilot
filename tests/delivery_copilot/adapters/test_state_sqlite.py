@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from delivery_contracts.facts import Fact, FactUnit, SourceReference
 from delivery_contracts.followup import FollowupAnswer
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Signal, WorkItemCitation
+from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.adapters import state_sqlite
 from delivery_copilot.adapters.state_sqlite import STATE_FILE, SqliteState
 from delivery_copilot.domain.agent_run import AgentPartStatus
@@ -32,7 +33,7 @@ from delivery_copilot.domain.history import (
 from delivery_copilot.domain.override_commands import FalsePositiveOverride, OverrideKind
 from delivery_copilot.domain.overrides import Override, ReviewItem, make_override
 from delivery_copilot.domain.runs import RunRecord
-from delivery_copilot.ports.state import FollowupStatePort, StatePort
+from delivery_copilot.ports.state import FollowupStatePort, PackActionsStatePort, StatePort
 
 CREATED = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
 FINALISED = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
@@ -42,12 +43,22 @@ TABLES = (
     "followup_facts",
     "followups",
     "overrides",
+    "pack_actions",
     "review_items",
     "run_facts",
     "run_signals",
     "runs",
 )
 RECORDED = datetime(2026, 11, 27, 9, 6, tzinfo=UTC)
+ACTIONS = (
+    PreviousAction(description="Confirm the cutover weekend", due_date=date(2026, 11, 20)),
+    PreviousAction(
+        description="Sign off the cleansing rules",
+        owner="Programme sponsor",
+        due_date=date(2026, 11, 25),
+        done=True,
+    ),
+)
 
 
 def _record(week: int = 3, stamp: str = "20261127T090507Z", program: str = "PRG-ERP") -> RunRecord:
@@ -181,7 +192,7 @@ def test_the_database_is_one_per_program_in_wal_mode_with_its_migrations(tmp_pat
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (5,)
         names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         assert tuple(sorted(name for (name,) in names)) == TABLES
 
@@ -190,7 +201,7 @@ def test_reopening_applies_no_migration_twice(tmp_path: Path) -> None:
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     _state(tmp_path).record_run(_record(stamp="20261127T100000Z"), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (5,)
 
 
 def _filled(tmp_path: Path) -> None:
@@ -202,6 +213,7 @@ def _filled(tmp_path: Path) -> None:
     state.record_finalisation(record, FINALISED)
     state.record_error(_entry())
     state.record_followup(_followup(record), (PARETO,))
+    state.record_pack_actions(record, ACTIONS)
 
 
 @pytest.mark.parametrize("table", TABLES)
@@ -218,7 +230,7 @@ def test_delete_on_any_state_table_is_aborted(tmp_path: Path, table: str) -> Non
         connection.execute(f"DELETE FROM {table}")  # noqa: S608  # fixed table names
 
 
-@pytest.mark.parametrize("owner", [StatePort, FollowupStatePort, SqliteState])
+@pytest.mark.parametrize("owner", [StatePort, FollowupStatePort, PackActionsStatePort, SqliteState])
 def test_the_state_offers_no_update_or_delete(owner: type) -> None:
     methods = [name for name, _ in inspect.getmembers(owner, inspect.isfunction)]
     public = [name for name in methods if not name.startswith("_")]
@@ -376,7 +388,7 @@ def test_a_migration_applied_by_another_process_meanwhile_is_skipped(
     assert stored is not None
     assert len(reads) == 2
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (5,)
 
 
 # --- Error Log (Story 3.2) ---
@@ -660,3 +672,47 @@ def test_a_person_caught_entry_refuses_update_and_delete(tmp_path: Path) -> None
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute("DELETE FROM error_log")
     assert state.person_caught_errors("PRG-ERP") == (_person_entry(),)
+
+
+# --- SteerCo Pack actions (Story 5.3) ---
+
+
+def test_pack_actions_of_the_last_final_run_before_the_week_are_read_in_order(
+    tmp_path: Path,
+) -> None:
+    state = _state(tmp_path)
+    week_3, week_4 = _record(3), _record(4)
+    for record in (week_3, week_4):
+        state.record_run(record, _history(), FACTS)
+    state.record_pack_actions(week_3, ACTIONS)
+    state.record_pack_actions(week_4, ACTIONS[:1])
+    assert state.last_final_pack_actions("PRG-ERP", 5) == ()  # nothing final yet
+    state.record_finalisation(week_3, FINALISED)
+    assert state.last_final_pack_actions("PRG-ERP", 5) == ACTIONS
+    assert state.last_final_pack_actions("PRG-ERP", 3) == ()
+    state.record_finalisation(week_4, FINALISED)
+    assert state.last_final_pack_actions("PRG-ERP", 5) == ACTIONS[:1]
+
+
+def test_a_final_run_without_pack_actions_has_none(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    state.record_run(_record(), _history(), FACTS)
+    state.record_finalisation(_record(), FINALISED)
+    assert state.last_final_pack_actions("PRG-ERP", 4) == ()
+
+
+def test_pack_actions_of_a_program_without_state_are_none(tmp_path: Path) -> None:
+    assert _state(tmp_path).last_final_pack_actions("PRG-ERP", 4) == ()
+    assert not (tmp_path / "runs" / "PRG-ERP").exists()
+
+
+def test_pack_actions_are_recorded_once_and_only_for_a_recorded_run(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    with pytest.raises(StateError, match="03-20261127T090507Z"):
+        state.record_pack_actions(_record(), ACTIONS)
+    with pytest.raises(StateError, match="03-20261127T090507Z"):
+        state.record_pack_actions(_record(), ())
+    state.record_run(_record(), _history(), FACTS)
+    state.record_pack_actions(_record(), ACTIONS)
+    with pytest.raises(StateError, match="03-20261127T090507Z"):
+        state.record_pack_actions(_record(), ACTIONS)
