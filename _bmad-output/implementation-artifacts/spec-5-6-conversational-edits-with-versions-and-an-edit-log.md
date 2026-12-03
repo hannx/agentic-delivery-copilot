@@ -160,7 +160,7 @@ Summary sanitising: the editor's summary is collapsed to at most 12 words; if it
 - `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, `uv run lint-imports` -- clean.
 - `uv run pytest`, `GITHUB_ACTIONS=true uv run pytest`, `uv run pytest -m slow --no-cov` -- pass, coverage holds.
 - `uv run python scripts/sample_pack_edits.py` -- prints v1, v2, a warning on v3 and the edit log.
-- `git grep /Users/hanna HEAD` -- empty.
+- `git grep` for local home-folder paths at HEAD -- empty.
 
 ## Auto Run Result
 
