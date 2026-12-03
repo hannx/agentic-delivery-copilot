@@ -2,11 +2,12 @@
 
 The Pack writer role (Opus, with the ``steerco-guideline`` Skill from the Program config)
 is called through LLMPort twice, each with the ``pack_writer`` prompt file ending with the
-untrusted-data rule. The core call runs first and alone makes a complete draft (stop rule,
-PRD §6.0); the rest call receives the core so the story stays consistent. If the rest call
-fails, or ``core_only`` skips it, the non-core slides become placeholders listed as open
-items and the pack still renders. Code assembles the pack, adds the previous actions from
-state and the Benefits placeholder, and computes the open items and the fact-token check.
+untrusted-data rule, and each with half the spend cap. The core call runs first and alone
+makes a complete draft (stop rule, PRD §6.0); the rest call receives the core so the story
+stays consistent. If the rest call fails, or ``core_only`` skips it, the non-core slides
+become placeholders listed as open items and the pack still renders. Code assembles the
+pack, adds the previous actions from state and the Benefits placeholder, and computes the
+open items and the fact-token check.
 """
 
 from __future__ import annotations
@@ -26,10 +27,12 @@ from delivery_copilot.domain.pack_writer_inputs import (
     PackWriterInputs,
     render_pack_writer_inputs,
 )
-from delivery_copilot.ports.llm import LLMError, LLMPort, LLMRequest
+from delivery_copilot.ports.llm import LLMCallError, LLMPort, LLMRequest
 from delivery_copilot.ports.state import PackActionsStatePort
 
 PACK_WRITER_PROMPT: Final = "pack_writer"
+CALLS: Final = 2
+"""The Pack writer's two calls share the spend cap equally."""
 
 logger = logging.getLogger(__name__)
 
@@ -77,19 +80,21 @@ async def write_steerco_pack(
         llm: The model port.
         inputs: What the pack is drafted from.
         core_only: Skip the rest call; its slides become placeholders.
-        max_budget_usd: The spend cap left for each call; None for no cap.
+        max_budget_usd: The spend cap left for the whole draft; each of the two calls gets
+            exactly half of it, so together they never exceed it. None for no cap.
 
     Raises:
-        LLMError: If the core call fails; a failing rest call is logged, not raised.
+        LLMError: If the core call fails, or the rest call fails with anything but an
+            ``LLMCallError`` (e.g. a configuration error or a replay miss); a rest call
+            that fails with ``LLMCallError`` is logged and its slides become placeholders.
     """
-    core = await llm.call(build_pack_core_request(inputs, max_budget_usd=max_budget_usd))
+    cap = None if max_budget_usd is None else max_budget_usd / CALLS
+    core = await llm.call(build_pack_core_request(inputs, max_budget_usd=cap))
     rest: PackRestOutput | None = None
     if not core_only:
         try:
-            rest = await llm.call(
-                build_pack_rest_request(inputs, core, max_budget_usd=max_budget_usd)
-            )
-        except LLMError as error:
+            rest = await llm.call(build_pack_rest_request(inputs, core, max_budget_usd=cap))
+        except LLMCallError as error:
             logger.warning(
                 "Pack writer rest call failed (%s); Budget, Actions and Appendix are placeholders",
                 type(error).__name__,

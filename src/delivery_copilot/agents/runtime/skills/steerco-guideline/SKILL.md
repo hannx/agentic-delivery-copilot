@@ -5,7 +5,7 @@ description: The SteerCo guideline of the delivery copilot. Use it to draft the 
 
 # SteerCo guideline
 
-Status: Draft for owner review. Written from PRD FR-18 to FR-22, Story 5.3 and the approved SteerCo visual standard; the owner has not approved it yet.
+Status: Draft for owner review. Written from PRD FR-18 to FR-20 and FR-22 (as Story 5.3 cites them), the epics and the approved SteerCo visual standard; the owner has not approved it yet.
 
 Use this guideline for every SteerCo Pack you draft. You write the words; code does everything else. Code fills in every number, every RAG Status, every Risk Score and every CR Candidate status, puts the slides in order, adds the footers and the Citations, and lists the open items. Never write any of these yourself.
 

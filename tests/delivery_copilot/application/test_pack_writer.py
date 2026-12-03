@@ -42,7 +42,7 @@ from delivery_copilot.domain.pack_draft import (
 )
 from delivery_copilot.domain.pack_writer_inputs import PackPart, render_pack_writer_inputs
 from delivery_copilot.domain.runs import RunRecord
-from delivery_copilot.ports.llm import LLMCallError
+from delivery_copilot.ports.llm import LLMCallError, ReplayMissError
 
 CAP = Decimal("1.50")
 
@@ -98,7 +98,7 @@ def test_the_core_call_goes_first_then_the_rest() -> None:
     llm = _llm(sample_core_output(), sample_rest_output())
     draft = _write(llm)
     assert [request.output_schema for request in llm.requests] == [PackCoreOutput, PackRestOutput]
-    assert all(request.max_budget_usd == CAP for request in llm.requests)
+    assert [request.max_budget_usd for request in llm.requests] == [Decimal("0.75")] * 2
     rest_input = json.loads(llm.requests[1].user_prompt)
     assert rest_input["core"] == sample_core_output().model_dump(mode="json")
     pack = draft.pack
@@ -108,7 +108,7 @@ def test_the_core_call_goes_first_then_the_rest() -> None:
     assert pack.benefits.title == BENEFITS_TITLE_PLACEHOLDER
     assert draft.fact_check.passed
     assert draft.cut_slides == ()
-    assert len(draft.open_items) == 3
+    assert len(draft.open_items) == 4
 
 
 def test_core_only_makes_one_call_and_placeholders_for_the_rest() -> None:
@@ -129,6 +129,22 @@ def test_a_failing_rest_call_keeps_the_core_and_logs_a_warning(
     assert draft.pack.decisions == sample_core_output().decisions
     assert draft.cut_slides == (SlideKey.BUDGET, SlideKey.ACTIONS, SlideKey.APPENDIX)
     assert any("rest" in record.getMessage() for record in caplog.records)
+
+
+def test_without_a_cap_neither_call_has_one() -> None:
+    llm = _llm(sample_core_output(), sample_rest_output())
+
+    async def write() -> PackDraft:
+        return await write_steerco_pack(llm, sample_inputs())
+
+    anyio.run(write)
+    assert [request.max_budget_usd for request in llm.requests] == [None, None]
+
+
+def test_a_replay_miss_on_the_rest_call_propagates() -> None:
+    llm = _llm(sample_core_output(), ReplayMissError(AgentRole.PACK_WRITER, "key"))
+    with pytest.raises(ReplayMissError):
+        _write(llm)
 
 
 def test_a_failing_core_call_propagates() -> None:

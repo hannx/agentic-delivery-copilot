@@ -155,6 +155,8 @@ class PackActionsStatePort(Protocol):
     def record_pack_actions(self, record: RunRecord, actions: Sequence[PreviousAction]) -> None:
         """Insert the action list of the run's pack, in order, in one go.
 
+        An empty list records nothing, so a later list can still be recorded for the run.
+
         Raises:
             StateError: If the run is not recorded or its actions are already recorded.
         """

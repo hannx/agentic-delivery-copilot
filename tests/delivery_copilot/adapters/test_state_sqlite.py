@@ -710,6 +710,8 @@ def test_pack_actions_are_recorded_once_and_only_for_a_recorded_run(tmp_path: Pa
     state = _state(tmp_path)
     with pytest.raises(StateError, match="03-20261127T090507Z"):
         state.record_pack_actions(_record(), ACTIONS)
+    with pytest.raises(StateError, match="03-20261127T090507Z"):
+        state.record_pack_actions(_record(), ())
     state.record_run(_record(), _history(), FACTS)
     state.record_pack_actions(_record(), ACTIONS)
     with pytest.raises(StateError, match="03-20261127T090507Z"):

@@ -7,7 +7,8 @@ is missing (its call failed or was skipped), Budget, Actions and Appendix get pl
 titles and notes and are named in ``cut_slides``; the core stands alone (stop rule).
 
 Everything the DM must still fill in is found by code (:func:`pack_open_items`, FR-19): every
-bracketed placeholder in the pack's text and notes, a missing Risk or decision owner, a fact
+bracketed placeholder in the pack's text and notes, a missing Risk, decision or previous
+action owner, a fact
 token that does not resolve, an ID that is not one of the run's Review Items, and an action
 title over 15 words. :func:`check_pack_fact_tokens` checks that every fact token names a fact
 in the run's Fact Registry (G-8).
@@ -42,6 +43,7 @@ from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.number_checks import FACT_TOKEN, FactRef, split_fact_tokens
 from delivery_copilot.domain.override_commands import OverrideKind
 from delivery_copilot.domain.overrides import EffectiveState
+from delivery_copilot.domain.pack_writer_inputs import dismissed_ids
 from delivery_copilot.domain.steerco_deck_values import (
     BRACKETED,
     MISSING_FIGURE,
@@ -294,7 +296,7 @@ def _id_items(value: object, path: str, kind: OverrideKind, known: _Known) -> It
 
 def _field_items(model: BaseModel, name: str, path: str, known: _Known) -> Iterator[OpenItem]:
     value = getattr(model, name)
-    if name == "owner" and value is None and isinstance(model, Decision | RiskRow):
+    if name == "owner" and value is None and isinstance(model, Decision | RiskRow | PreviousAction):
         yield OpenItem(path, OWNER_PLACEHOLDER)
     kind = _subject_kind(model, name)
     if kind is not None:
@@ -308,7 +310,7 @@ def _items(
     """The open items of ``value`` and everything in it, in field order."""
     if isinstance(value, str):
         yield from _token_items(_Text(path, value), known.registry)
-        if is_title and len(value.split()) > MAX_TITLE_WORDS:
+        if is_title and len(FACT_TOKEN.sub("fact", value).split()) > MAX_TITLE_WORDS:
             yield OpenItem(path, LONG_TITLE)
     elif isinstance(value, BaseModel):
         for name in type(value).model_fields:
@@ -327,11 +329,14 @@ def pack_open_items(
     """Return everything the DM must still fill in, in draft order: the pack, then notes.
 
     Found: each bracketed placeholder in the text and notes; each fact token that does not
-    resolve (as ``[Missing figure]``); each Risk or decision without an owner (``[Owner]``);
-    each RAG subject, Milestone, Risk or CR Candidate ID that is not a Review Item of the
-    run; each action title over 15 words.
+    resolve (as ``[Missing figure]``); each Risk, decision or previous action without an owner
+    (``[Owner]``); each RAG subject, Milestone, Risk or CR Candidate ID that is not a Review
+    Item of the run or whose Signal the DM dismissed as a false positive; each action title
+    over 15 words (a fact token counts as one word).
     """
-    known = _Known(registry, frozenset(entry.item.key for entry in state.items))
+    dismissed = dismissed_ids(state)
+    keys = (entry.item.key for entry in state.items if entry.item.target_id not in dismissed)
+    known = _Known(registry, frozenset(keys))
     in_notes = (item for text in _note_texts(notes) for item in _token_items(text, registry))
     return (*_items(pack, "", known), *in_notes)
 

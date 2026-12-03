@@ -444,12 +444,21 @@ class SqliteState:
     def record_pack_actions(self, record: RunRecord, actions: Sequence[PreviousAction]) -> None:
         """Insert the action list of the run's pack in order, in one transaction.
 
+        An empty list records nothing, so a later list can still be recorded for the run.
+
         Raises:
             StateError: If the run is not recorded or its actions are already recorded.
         """
         with self._connect(record.program_id) as connection:
             try:
                 with self._transaction(connection):
+                    recorded = connection.execute(
+                        "SELECT 1 FROM runs WHERE run_id = ? AND program_id = ?",
+                        (record.run_id, record.program_id),
+                    ).fetchone()
+                    if recorded is None:
+                        msg = f"pack actions of run {record.run_id} cannot be recorded: no such run"
+                        raise StateError(msg)
                     connection.executemany(
                         "INSERT INTO pack_actions (run_id, position, action_json) VALUES (?, ?, ?)",
                         [

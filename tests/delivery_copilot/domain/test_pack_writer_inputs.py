@@ -64,6 +64,11 @@ SIGNALS = (
 ACTION = PreviousAction(
     description="Sign off the data cleansing rules", due_date=date(2026, 11, 25)
 )
+OWNED = PreviousAction(
+    description="Confirm the cutover weekend",
+    owner="Programme sponsor",
+    due_date=date(2026, 11, 20),
+)
 
 
 def _inputs(**changes: Any) -> PackWriterInputs:
@@ -76,7 +81,7 @@ def _inputs(**changes: Any) -> PackWriterInputs:
         "registry": _registry(),
         "state": sample_state(),
         "signals": SIGNALS,
-        "previous_actions": (ACTION,),
+        "previous_actions": (ACTION, OWNED),
     }
     values.update(changes)
     return PackWriterInputs(**values)
@@ -145,12 +150,14 @@ def test_signals_are_sent_marked_with_citations_and_dismissed_ones_skipped() -> 
     ]
 
 
-def test_previous_actions_are_shown_as_data_with_their_description_marked() -> None:
-    (action,) = _document()["previous_actions"]
+def test_previous_actions_are_shown_as_data_with_description_and_owner_marked() -> None:
+    action, owned = _document()["previous_actions"]
     assert is_marked(action["description"])
     assert action["due_date"] == "2026-11-25"
     assert action["done"] is False
     assert action["owner"] is None
+    assert is_marked(owned["owner"])
+    assert "Programme sponsor" in owned["owner"]
 
 
 def test_the_core_part_has_no_core_and_the_rest_part_carries_it() -> None:

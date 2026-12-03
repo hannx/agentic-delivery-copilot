@@ -110,6 +110,7 @@ def test_a_full_draft_lists_only_the_real_gaps_and_passes_the_token_check() -> N
         OpenItem("decisions[1].options[0].cost.text", "[€__]"),
         OpenItem("decisions[1].owner", "[Owner]"),
         OpenItem("benefits.title", BENEFITS_TITLE_PLACEHOLDER),
+        OpenItem("previous_actions[1].owner", "[Owner]"),
     )
     assert draft.fact_check.passed
     assert draft.fact_check.check == PACK_FACT_TOKENS
@@ -137,6 +138,7 @@ def test_without_the_rest_the_non_core_slides_are_placeholders_listed_as_open_it
         OpenItem("budget.title", BUDGET_TITLE_PLACEHOLDER),
         OpenItem("benefits.title", BENEFITS_TITLE_PLACEHOLDER),
         OpenItem("actions_title", ACTIONS_TITLE_PLACEHOLDER),
+        OpenItem("previous_actions[1].owner", "[Owner]"),
         OpenItem("appendix.title", APPENDIX_TITLE_PLACEHOLDER),
         OpenItem("notes.budget[0]", NOTES_PLACEHOLDER),
         OpenItem("notes.actions[0]", NOTES_PLACEHOLDER),
@@ -153,7 +155,12 @@ def _pack(**changes: Any) -> SteercoPack:
 
 
 def _items(pack: SteercoPack, notes: tuple[SlideNotes, ...] = ()) -> tuple[OpenItem, ...]:
-    base = {"benefits.title", "decisions[1].owner", "decisions[1].options[0].cost.text"}
+    base = {
+        "benefits.title",
+        "decisions[1].owner",
+        "decisions[1].options[0].cost.text",
+        "previous_actions[1].owner",
+    }
     found = pack_open_items(pack, notes, sample_registry(), sample_state())
     return tuple(item for item in found if item.location not in base)
 
@@ -180,6 +187,28 @@ def test_a_missing_risk_owner_is_an_open_item() -> None:
     row = risks.rows[0].model_copy(update={"owner": None})
     assert _items(_pack(risks=risks.model_copy(update={"rows": (row,)}))) == (
         OpenItem("risks.rows[0].owner", "[Owner]"),
+    )
+
+
+def test_a_missing_previous_action_owner_is_an_open_item() -> None:
+    found = pack_open_items(_full().pack, (), sample_registry(), sample_state())
+    assert OpenItem("previous_actions[1].owner", "[Owner]") in found
+    assert not [item for item in found if item.location == "previous_actions[0].owner"]
+
+
+def test_a_risk_dismissed_as_a_false_positive_is_an_open_item() -> None:
+    risks = _full().pack.risks
+    row = RiskRow(risk_id="SIG-005-003", description=PackClaim(text="Duplicates"), owner="Lead")
+    changed = _pack(risks=risks.model_copy(update={"rows": (row,)}))
+    assert _items(changed) == (
+        OpenItem("risks.rows[0].risk_id", "SIG-005-003 is not a Review Item"),
+    )
+
+
+def test_a_malformed_fact_token_with_spaces_counts_as_one_title_word() -> None:
+    title = " ".join(["word"] * 14) + " [[fact:not a real fact]]"
+    assert _items(_pack(decisions_title=title)) == (
+        OpenItem("decisions_title", "[Missing figure] for a malformed fact token"),
     )
 
 

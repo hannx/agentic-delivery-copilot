@@ -6,7 +6,7 @@ the Review Items with their effective values after the DM's Overrides, the gated
 with their Citations, and the last final pack's previous actions as context. A Signal the
 DM dismissed as a false positive is left out, with every Review Item of the same ID (its
 Risk and CR Candidate). Text written by people or agents (Signal descriptions, the labels
-of Signal-based Review Items, previous action descriptions) is marked untrusted. The
+of Signal-based Review Items, previous action descriptions and owners) is marked untrusted. The
 ``rest`` part also carries the core already drafted, so the story stays consistent. The
 whole is one JSON document.
 """
@@ -116,7 +116,7 @@ def _signal(signal: Signal) -> Json:
 def _previous_action(action: PreviousAction) -> Json:
     return {
         "description": mark_untrusted(action.description),
-        "owner": action.owner,
+        "owner": None if action.owner is None else mark_untrusted(action.owner),
         "due_date": action.due_date.isoformat(),
         "done": action.done,
     }
