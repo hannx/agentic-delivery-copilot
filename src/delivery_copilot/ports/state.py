@@ -3,7 +3,7 @@
 It only inserts and queries; nothing recorded is ever changed or deleted. It also holds the
 Program's Error Log (AD-17), each run's Review Items and Overrides (FR-25) and its Follow-up
 Runs with the facts they added (Story 6.2), the errors the DM reports (Story 5.8) and each
-final SteerCo Pack's action list (Story 5.3). A
+final SteerCo Pack's action list (Story 5.3) and each run's pack edit log (Story 5.6). A
 run's status is ``final`` when a finalisation is recorded for it, else ``review``.
 """
 
@@ -19,6 +19,7 @@ from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
 from delivery_copilot.domain.overrides import Override, ReviewItem
+from delivery_copilot.domain.pack_versions import PackEditEntry, PackEditLog
 from delivery_copilot.domain.runs import RunRecord
 
 
@@ -168,4 +169,37 @@ class PackActionsStatePort(Protocol):
         None is returned as an empty tuple: no final run before the week, or one whose
         pack recorded no actions.
         """
+        ...
+
+
+class PackEditLogPort(Protocol):
+    """Appends a run's pack edit-log entries and reads its log (Story 5.6, AD-4, SM-7).
+
+    One entry per pack version, numbered 1, 2, 3 in order; entries are never changed or
+    deleted, so the log survives finalisation.
+    """
+
+    def record_pack_edit(self, entry: PackEditEntry) -> None:
+        """Append ``entry``: the next version of its run's pack.
+
+        Raises:
+            StateError: If the run is not recorded, or the entry's version is not the next
+                one (it is already logged, or a version would be skipped).
+        """
+        ...
+
+    def pack_edit_log(self, program_id: str, run_id: str) -> PackEditLog:
+        """Return the run's edit log in version order; empty if its pack has no version."""
+        ...
+
+
+class PackEditStatePort(ErrorLogPort, PackEditLogPort, Protocol):
+    """Reads a recorded run and its Follow-up facts; writes its edit log and Error Log."""
+
+    def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
+        """Return the recorded run ``run_id`` of the Program, or None if there is none."""
+        ...
+
+    def followup_facts(self, program_id: str, run_id: str) -> tuple[Fact, ...]:
+        """Return every fact the Follow-ups of run ``run_id`` added, in the order added."""
         ...

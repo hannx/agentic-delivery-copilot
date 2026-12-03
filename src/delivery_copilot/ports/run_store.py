@@ -10,6 +10,7 @@ from typing import Protocol
 from delivery_contracts.facts import Fact
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import TrackedSignal
+from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import RunRecord
 
 
@@ -100,5 +101,37 @@ class FollowupRunStorePort(Protocol):
         Raises:
             UnknownRunError: If the run has no folder.
             RunFolderExistsError: If the Follow-up's folder exists; it is never overwritten.
+        """
+        ...
+
+
+class PackVersionStorePort(Protocol):
+    """Writes and reads the numbered SteerCo Pack versions in ``review/pack/`` (Story 5.6)."""
+
+    def pack_version_path(self, record: RunRecord, version: int) -> Path:
+        """Return the JSON file of ``version`` of the run's pack, whether or not it exists."""
+        ...
+
+    def write_pack_version(
+        self, record: RunRecord, version: PackVersion, pptx: bytes | None = None
+    ) -> tuple[Path, ...]:
+        """Write ``version`` as ``steerco-pack-v<n>.json`` (and its .pptx when given).
+
+        Files are created exclusively: an existing version is never overwritten.
+
+        Returns:
+            The written files: the JSON first, then the .pptx if any.
+
+        Raises:
+            RunNotInReviewError: If the run has no ``review/`` folder.
+            RunFolderExistsError: If a file of the version already exists.
+        """
+        ...
+
+    def read_pack_version(self, record: RunRecord, version: int) -> PackVersion:
+        """Return ``version`` of the run's pack.
+
+        Raises:
+            NoPackDraftError: If the version's file does not exist.
         """
         ...

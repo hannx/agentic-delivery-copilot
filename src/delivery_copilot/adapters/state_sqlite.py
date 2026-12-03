@@ -5,7 +5,9 @@ briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations
 applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review
 Items and the DM's Overrides (``0003_overrides.sql``) and its Follow-up Runs with the facts
 they added (``0004_followups.sql``) and each run's SteerCo Pack action list
-(``0005_pack_actions.sql``); the Error Log also holds the misses the DM reports,
+(``0005_pack_actions.sql``) and the edit log of its SteerCo Pack versions
+(``0006_pack_edit_log.sql``, SQL in :mod:`~delivery_copilot.adapters.state_pack_edit_log`);
+the Error Log also holds the misses the DM reports,
 read Program-wide by :meth:`SqliteState.person_caught_errors`. Every table has triggers that
 abort any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
 the exact text of their ``Decimal``.
@@ -27,6 +29,7 @@ from delivery_contracts.facts import Fact, FactUnit
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_contracts.signals import Signal
 from delivery_contracts.steerco_pack import PreviousAction
+from delivery_copilot.adapters.state_pack_edit_log import insert_pack_edit, select_pack_edits
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import (
@@ -38,6 +41,7 @@ from delivery_copilot.domain.history import (
     TrackedSignal,
 )
 from delivery_copilot.domain.overrides import Override, ReviewItem
+from delivery_copilot.domain.pack_versions import PackEditEntry, PackEditLog
 from delivery_copilot.domain.runs import RunRecord
 
 STATE_FILE: Final = "state.sqlite3"
@@ -483,6 +487,27 @@ class SqliteState:
                 (run_id,),
             )
             return tuple(PreviousAction.model_validate_json(payload) for (payload,) in rows)
+
+    def record_pack_edit(self, entry: PackEditEntry) -> None:
+        """Append ``entry`` to its run's pack edit log, in one transaction.
+
+        Raises:
+            StateError: If the run is not recorded or the version is not the next one.
+        """
+        with self._connect(entry.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    insert_pack_edit(connection, entry)
+            except sqlite3.IntegrityError as error:  # pragma: no cover  # checked just before
+                msg = f"pack version {entry.version} of run {entry.run_id} cannot be logged"
+                raise StateError(msg) from error
+
+    def pack_edit_log(self, program_id: str, run_id: str) -> PackEditLog:
+        """Return the run's pack edit log; empty if the Program has no state or no version."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return PackEditLog(())
+            return PackEditLog(select_pack_edits(connection, program_id, run_id))
 
     @staticmethod
     def _signals(connection: sqlite3.Connection, run_id: str) -> tuple[TrackedSignal, ...]:
