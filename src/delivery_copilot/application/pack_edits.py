@@ -7,8 +7,9 @@ version yet, then makes one ``conversational_editor`` call through LLMPort (the 
 facts, the latest version's text marked as untrusted data, the DM's request in its markers).
 Code applies the returned replacements, checks the changed blocks, writes the next version
 into ``review/pack/`` (created exclusively, never overwritten) and only then appends its
-edit-log entry, so a crash in between leaves an orphan file the next edit fails on rather
-than overwrites. Each failed client-text check of a changed block writes one Error Log entry.
+edit-log entry. If the entry cannot be written, the files just written are removed again;
+only an actual crash in between can leave an orphan file, which the next edit then fails on
+rather than overwrites. Each failed client-text check of a changed block writes one Error Log entry.
 A refused edit or a failed call writes nothing.
 """
 
@@ -117,6 +118,24 @@ def build_pack_edit_request(
     )
 
 
+def _log_or_remove(
+    edit_log: PackEditLogPort,
+    store: PackVersionStorePort,
+    entry: PackEditEntry,
+    saved: tuple[RunRecord, tuple[Path, ...]],
+) -> None:
+    """Append ``entry``; if it cannot be written, remove the version's files and re-raise.
+
+    Raises:
+        StateError: If the entry cannot be written; the files are gone by then.
+    """
+    try:
+        edit_log.record_pack_edit(entry)
+    except StateError:
+        store.discard_pack_version(*saved)
+        raise
+
+
 @dataclass(frozen=True)
 class SavedVersion:
     """A version written and logged: the version, its files and its edit-log entry."""
@@ -151,7 +170,7 @@ def save_first_pack_version(  # noqa: PLR0913  # the draft, its run and every po
         record, version, None if renderer is None else renderer(version)
     )
     entry = first_version_entry(record.program_id, record.run_id, clock.now())
-    edit_log.record_pack_edit(entry)
+    _log_or_remove(edit_log, store, entry, (record, paths))
     return SavedVersion(version, paths, entry)
 
 
@@ -283,7 +302,7 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
     )
     pptx = None if renderer is None else renderer(applied.version)
     paths = store.write_pack_version(record, applied.version, pptx)
-    state.record_pack_edit(entry)
+    _log_or_remove(state, store, entry, (record, paths))
     _record_failures(state, check.failures, entry=entry)
     logger.info(  # locations and kinds only: never the pack's text or the DM's request
         "SteerCo Pack version %d of run %s written with %d warnings",

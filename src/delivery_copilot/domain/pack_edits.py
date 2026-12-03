@@ -38,6 +38,8 @@ from delivery_copilot.domain.steerco_deck_values import BRACKETED
 NOTES_PREFIX: Final = "notes."
 MAX_SUMMARY_WORDS: Final = 12
 QUOTE_WORDS: Final = 4
+MIN_SHORT_BLOCK_WORDS: Final = 2
+"""A whole block of 2 or 3 words (an owner, a short title) repeated in a summary quotes it."""
 """A summary sharing this many consecutive words with the pack may be quoting it."""
 CODE_SUMMARY: Final = "edited {locations}"
 _PATH_PART: Final = re.compile(r"([a-z_]+)|\[(\d+)\]")
@@ -301,16 +303,23 @@ def edit_warnings(applied: AppliedChanges, registry: FactRegistry) -> EditCheck:
 # --- the log's summary ---
 
 
-def _grams(text: str) -> set[tuple[str, ...]]:
-    words = _WORD.findall(text.lower())
-    return {tuple(words[i : i + QUOTE_WORDS]) for i in range(len(words) - QUOTE_WORDS + 1)}
+def _grams(words: list[str], size: int) -> set[tuple[str, ...]]:
+    return {tuple(words[i : i + size]) for i in range(len(words) - size + 1)}
 
 
-def _pack_grams(version: PackVersion) -> set[tuple[str, ...]]:
-    grams: set[tuple[str, ...]] = set()
+def _words(text: str) -> list[str]:
+    return _WORD.findall(text.lower())
+
+
+def _pack_phrases(version: PackVersion) -> set[tuple[str, ...]]:
+    """Every 4 consecutive words of a block, and the whole of each 2- or 3-word block."""
+    phrases: set[tuple[str, ...]] = set()
     for block in pack_text_blocks(version.pack, version.slide_notes):
-        grams |= _grams(block.text)
-    return grams
+        words = _words(block.text)
+        if MIN_SHORT_BLOCK_WORDS <= len(words) < QUOTE_WORDS:
+            phrases.add(tuple(words))
+        phrases |= _grams(words, QUOTE_WORDS)
+    return phrases
 
 
 def _may_quote(summary: str, before: PackVersion, applied: AppliedChanges) -> bool:
@@ -318,16 +327,20 @@ def _may_quote(summary: str, before: PackVersion, applied: AppliedChanges) -> bo
         return True
     if FACT_TOKEN.search(summary) or "[[" in summary:
         return True
-    grams = _grams(summary)
-    return bool(grams & (_pack_grams(before) | _pack_grams(applied.version)))
+    words = _words(summary)
+    grams = set().union(
+        *(_grams(words, size) for size in range(MIN_SHORT_BLOCK_WORDS, QUOTE_WORDS + 1))
+    )
+    return bool(grams & (_pack_phrases(before) | _pack_phrases(applied.version)))
 
 
 def edit_log_summary(summary: str, before: PackVersion, applied: AppliedChanges) -> str:
     """Return the edit log's summary of the edit: never text of the pack.
 
     The editor's summary is collapsed to at most 12 words. If it holds a digit, a fact
-    token, a quote mark, or any 4 consecutive words of the pack's text before or after the
-    edit, ``edited <locations>`` is returned instead.
+    token, a quote mark, any 4 consecutive words of the pack's text before or after the edit,
+    or the whole of a 2- or 3-word block as consecutive words, ``edited <locations>`` is
+    returned instead.
     """
     if _may_quote(summary, before, applied):
         return CODE_SUMMARY.format(locations=", ".join(applied.locations))

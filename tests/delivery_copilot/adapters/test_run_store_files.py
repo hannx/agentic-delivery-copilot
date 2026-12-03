@@ -390,3 +390,57 @@ def test_a_missing_pack_version_is_no_pack_draft(tmp_path: Path) -> None:
     store.create_run(_record())
     with pytest.raises(NoPackDraftError, match="version 3"):
         store.read_pack_version(_record(), 3)
+
+
+def test_a_failed_pptx_leaves_no_json_of_the_version(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    pptx = store.pack_version_path(_record(), 2).with_suffix(".pptx")
+    pptx.parent.mkdir()
+    pptx.write_bytes(b"orphan")
+    with pytest.raises(RunFolderExistsError, match=r"steerco-pack-v2\.pptx"):
+        store.write_pack_version(_record(), _pack_version(2), b"deck")
+    assert not store.pack_version_path(_record(), 2).exists()
+    assert pptx.read_bytes() == b"orphan"
+
+
+@pytest.mark.parametrize("content", [b"\xff\xfe not utf-8", b'{"version": "secret text"}'])
+def test_an_unreadable_pack_version_is_a_copilot_error_naming_run_and_version(
+    tmp_path: Path, content: bytes
+) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    path = store.pack_version_path(_record(), 1)
+    path.parent.mkdir()
+    path.write_bytes(content)
+    with pytest.raises(NoPackDraftError) as caught:
+        store.read_pack_version(_record(), 1)
+    message = str(caught.value)
+    assert "03-20261127T090507Z" in message
+    assert "version 1" in message
+    assert "secret" not in message
+
+
+def test_discarding_an_unlogged_version_removes_its_files_only(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    kept = store.write_pack_version(_record(), _pack_version())
+    paths = store.write_pack_version(
+        _record(),
+        _pack_version().next_version(_pack_version().pack, _pack_version().slide_notes),
+        b"deck",
+    )
+    store.discard_pack_version(_record(), paths)
+    assert not any(path.exists() for path in paths)
+    assert all(path.is_file() for path in kept)
+    store.discard_pack_version(_record(), paths)  # already gone: nothing to do
+
+
+def test_discarding_refuses_a_file_outside_the_runs_pack_folder(tmp_path: Path) -> None:
+    store = FileRunStore(tmp_path / "runs")
+    store.create_run(_record())
+    outside = tmp_path / "other.json"
+    outside.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a pack version file"):
+        store.discard_pack_version(_record(), (outside,))
+    assert outside.is_file()

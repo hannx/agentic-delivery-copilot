@@ -22,6 +22,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Final
 
+from pydantic import ValidationError
+
 from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_copilot.domain.errors import (
@@ -214,22 +216,44 @@ class FileRunStore:
         if pptx is not None:
             files[path.with_suffix(PPTX_SUFFIX)] = pptx
         written: list[Path] = []
-        for target, content in files.items():
-            try:
-                with target.open("xb") as file:
+        try:
+            for target, content in files.items():
+                try:
+                    file = target.open("xb")
+                except FileExistsError as error:
+                    msg = f"pack version file {target.name} already exists; it is never overwritten"
+                    raise RunFolderExistsError(msg) from error
+                written.append(target)
+                with file:
                     file.write(content)
-            except FileExistsError as error:
-                msg = f"pack version file {target.name} already exists; it is never overwritten"
-                raise RunFolderExistsError(msg) from error
-            written.append(target)
+        except BaseException:
+            for done in written:  # no half-written version is left behind
+                done.unlink(missing_ok=True)
+            raise
         return tuple(written)
+
+    def discard_pack_version(self, record: RunRecord, paths: Sequence[Path]) -> None:
+        """Remove the files of a version whose edit-log entry could not be written.
+
+        A file already gone is skipped.
+
+        Raises:
+            ValueError: If a path is not a file of the run's ``review/pack/`` folder.
+        """
+        folder = self._folder(record) / REVIEW_FOLDER / PACK_FOLDER
+        for path in paths:
+            if path.resolve().parent != folder:
+                msg = f"{path.name} is not a pack version file of run {record.run_id}"
+                raise ValueError(msg)
+        for path in paths:
+            path.unlink(missing_ok=True)
 
     def read_pack_version(self, record: RunRecord, version: int) -> PackVersion:
         """Return ``version`` of the run's pack.
 
         Raises:
             ValueError: If a name is not simple or the folder would lie outside the root.
-            NoPackDraftError: If the version's file does not exist.
+            NoPackDraftError: If the version's file does not exist or is not a valid version.
         """
         path = self.pack_version_path(record, version)
         try:
@@ -237,7 +261,12 @@ class FileRunStore:
         except FileNotFoundError as error:
             msg = f"run {record.run_id} has no SteerCo Pack version {version} in review"
             raise NoPackDraftError(msg) from error
-        return PackVersion.model_validate_json(content)
+        except UnicodeDecodeError as error:
+            raise NoPackDraftError(_unreadable(record, version)) from error
+        try:
+            return PackVersion.model_validate_json(content)
+        except ValidationError as error:
+            raise NoPackDraftError(_unreadable(record, version)) from error
 
     def finalise_run(
         self,
@@ -281,6 +310,11 @@ class FileRunStore:
             raise
         shutil.rmtree(review)
         return final
+
+
+def _unreadable(record: RunRecord, version: int) -> str:
+    """The message of a version file that cannot be read; its content is never echoed."""
+    return f"run {record.run_id} has an unreadable SteerCo Pack version {version} in review"
 
 
 def _json_bytes(payload: object) -> bytes:

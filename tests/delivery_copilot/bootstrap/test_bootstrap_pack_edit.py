@@ -13,6 +13,7 @@ from sample_pack_draft import sample_draft
 
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_editor import PackEditOutput, TextChange
+from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.state_sqlite import STATE_FILE, SqliteState
@@ -77,6 +78,8 @@ def test_an_edit_writes_v2_and_its_log_row_in_the_programs_state(tmp_path: Path)
     )
 
     assert len(editor.llm.requests) == 1
+    config = load_program_config(DEFAULT_CONFIG_DIR, "PRG-ERP")
+    assert editor.llm.requests[0].max_budget_usd == config.run_budget.max_budget_usd
     [context] = editor.contexts
     assert (context.program_id, context.run_id) == ("PRG-ERP", run_id)
     assert context.run_folder == FileRunStore(runs).run_folder(applied.record)

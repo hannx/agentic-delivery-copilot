@@ -117,7 +117,8 @@ class PackVersionStorePort(Protocol):
     ) -> tuple[Path, ...]:
         """Write ``version`` as ``steerco-pack-v<n>.json`` (and its .pptx when given).
 
-        Files are created exclusively: an existing version is never overwritten.
+        Files are created exclusively: an existing version is never overwritten, and a
+        failed write leaves none of the version's files behind.
 
         Returns:
             The written files: the JSON first, then the .pptx if any.
@@ -128,10 +129,18 @@ class PackVersionStorePort(Protocol):
         """
         ...
 
+    def discard_pack_version(self, record: RunRecord, paths: Sequence[Path]) -> None:
+        """Remove the files of a version whose edit-log entry could not be written.
+
+        Raises:
+            ValueError: If a path is not a file of the run's ``review/pack/`` folder.
+        """
+        ...
+
     def read_pack_version(self, record: RunRecord, version: int) -> PackVersion:
         """Return ``version`` of the run's pack.
 
         Raises:
-            NoPackDraftError: If the version's file does not exist.
+            NoPackDraftError: If the version's file does not exist or is not a valid version.
         """
         ...

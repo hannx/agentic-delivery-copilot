@@ -258,3 +258,20 @@ def test_the_code_summary_names_every_changed_location() -> None:
     assert _summary(
         "Ask the sponsor to escalate", ("decisions_title", "Two"), ("notes.risks[0]", "Ask.")
     ) == ("edited decisions_title, notes.risks[0]")
+
+
+@pytest.mark.parametrize(
+    "summary",
+    ["Now the Programme sponsor approves", "Cutover risk falls was reworded"],
+)
+def test_a_summary_repeating_a_short_block_is_replaced_by_code(summary: str) -> None:
+    # "Programme sponsor" (decisions[0].owner) and "Cutover risk falls" are whole blocks.
+    assert _summary(summary, ("decisions_title", "Two decisions today")) == (
+        "edited decisions_title"
+    )
+
+
+def test_a_summary_sharing_only_some_words_of_a_short_block_is_kept() -> None:
+    assert _summary("Sponsor wording made shorter", ("decisions_title", "Two decisions today")) == (
+        "Sponsor wording made shorter"
+    )

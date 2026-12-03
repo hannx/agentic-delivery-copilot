@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -32,6 +33,7 @@ from delivery_copilot.domain.errors import (
     PackEditCallError,
     PackEditRejectedError,
     RunAlreadyFinalError,
+    RunFolderExistsError,
     StateError,
     UnknownRunError,
 )
@@ -77,6 +79,8 @@ class _State:
     edits: list[PackEditEntry] = field(default_factory=list)
     errors: list[ErrorLogEntry] = field(default_factory=list)
     broken_error_log: bool = False
+    broken_edit_log: bool = False
+    followups: tuple[Fact, ...] = ()
 
     def stored_run(self, program_id: str, run_id: str) -> StoredRun | None:
         if not self.recorded or (program_id, run_id) != (PROGRAM, RUN):
@@ -91,9 +95,11 @@ class _State:
         )
 
     def followup_facts(self, program_id: str, run_id: str) -> tuple[Fact, ...]:
-        return ()
+        return self.followups
 
     def record_pack_edit(self, entry: PackEditEntry) -> None:
+        if self.broken_edit_log:
+            raise StateError("database is locked")
         PackEditLog((*self.edits, entry))  # refuses a version out of order
         self.edits.append(entry)
 
@@ -142,7 +148,13 @@ def _setup(tmp_path: Path, *outputs: PackEditOutput | BaseException, first: bool
     return _Setup(state, store, FakeLLM({AgentRole.CONVERSATIONAL_EDITOR: list(outputs)}))
 
 
-def _run(setup: _Setup, request: str = "Shorten the first decision title") -> AppliedEdit:
+def _run(
+    setup: _Setup,
+    request: str = "Shorten the first decision title",
+    *,
+    renderer: Callable[[PackVersion], bytes] | None = None,
+    max_budget_usd: Decimal | None = None,
+) -> AppliedEdit:
     async def edit() -> AppliedEdit:
         return await handle_pack_edit(
             PackEditCommand(run_id=RUN, request=request),
@@ -151,6 +163,8 @@ def _run(setup: _Setup, request: str = "Shorten the first decision title") -> Ap
             store=setup.store,
             llm_factory=setup.factory,
             clock=_Clock(),
+            renderer=renderer,
+            max_budget_usd=max_budget_usd,
         )
 
     return anyio.run(edit)
@@ -367,3 +381,82 @@ def test_an_unknown_run_is_refused(tmp_path: Path) -> None:
     setup.state.recorded = False
     with pytest.raises(UnknownRunError):
         _run(setup)
+
+
+# --- review follow-ups: orphans, Follow-up facts, cap, renderer ---
+
+
+def test_an_edit_log_that_cannot_be_written_leaves_no_version_file(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
+    setup.state.broken_edit_log = True
+    with pytest.raises(StateError, match="locked"):
+        _run(setup, renderer=lambda version: b"deck")
+    v2 = setup.store.pack_version_path(_record(), 2)
+    assert not v2.exists()
+    assert not v2.with_suffix(".pptx").exists()
+    assert setup.state.errors == []
+
+
+def test_a_first_version_whose_log_cannot_be_written_leaves_no_file(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, first=False)
+    setup.state.broken_edit_log = True
+    with pytest.raises(StateError):
+        save_first_pack_version(
+            sample_draft(),
+            record=_record(),
+            store=setup.store,
+            edit_log=setup.state,
+            clock=_Clock(),
+        )
+    assert not setup.store.pack_version_path(_record(), 1).exists()
+
+
+def test_an_orphan_next_version_file_refuses_the_edit_and_logs_nothing(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, _edit(("notes.risks[0]", "Say the margin is at risk.")))
+    orphan = setup.store.pack_version_path(_record(), 2)
+    orphan.write_bytes(b"orphan")
+    with pytest.raises(RunFolderExistsError):
+        _run(setup)
+    assert orphan.read_bytes() == b"orphan"
+    assert [e.version for e in setup.state.edits] == [1]
+    assert setup.state.errors == []
+
+
+def _followup_fact() -> Fact:
+    return Fact.model_validate(
+        {
+            "fact_id": "penalty_exposure.ws_int",
+            "value": Decimal(5000),
+            "unit": "money",
+            "currency": "EUR",
+            "sources": ({"dataset": "contract"},),
+        }
+    )
+
+
+def test_a_followup_fact_is_offered_and_may_be_cited_without_warning(tmp_path: Path) -> None:
+    note = "Say the integration penalty exposure is [[fact:penalty_exposure.ws_int]]."
+    setup = _setup(tmp_path, _edit(("notes.budget[0]", note)))
+    setup.state.followups = (_followup_fact(),)
+    applied = _run(setup)
+    sent = json.loads(setup.llm.requests[0].user_prompt.rsplit("\n\n", 1)[0])
+    assert "penalty_exposure.ws_int" in {fact["fact_id"] for fact in sent["facts"]}
+    assert applied.warnings == ()
+    assert setup.state.errors == []
+
+
+def test_the_spend_cap_reaches_the_editor_request(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
+    _run(setup, max_budget_usd=Decimal("0.75"))
+    assert setup.llm.requests[0].max_budget_usd == Decimal("0.75")
+
+
+def test_a_renderer_renders_the_new_version_beside_its_json(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
+    applied = _run(
+        setup,
+        renderer=lambda v: f"v{v.version}: {v.pack.decisions[0].title}".encode(),
+    )
+    pptx = setup.store.pack_version_path(_record(), 2).with_suffix(".pptx")
+    assert applied.paths[1] == pptx
+    assert pptx.read_bytes() == f"v2: {CLEAN_TITLE}".encode()
