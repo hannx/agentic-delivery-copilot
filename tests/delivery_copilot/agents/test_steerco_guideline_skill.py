@@ -18,10 +18,11 @@ def test_the_skill_names_itself_in_its_frontmatter() -> None:
     assert _skill().startswith("---\nname: steerco-guideline\ndescription: ")
 
 
-def test_the_skill_is_marked_as_a_draft_for_owner_review_at_the_top() -> None:
+def test_the_skill_is_marked_as_approved_by_the_owner_at_the_top() -> None:
     body = _skill().split("---\n", 2)[2]
     head = body.lstrip().splitlines()[:4]
-    assert any("Draft for owner review" in line for line in head)
+    assert any("Approved by the owner" in line for line in head)
+    assert not any("Draft for owner review" in line for line in head)
 
 
 @pytest.mark.parametrize("label", AGENDA_LABELS.values())
