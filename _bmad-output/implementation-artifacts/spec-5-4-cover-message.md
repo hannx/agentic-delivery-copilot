@@ -2,14 +2,28 @@
 title: 'Story 5.4: Cover message'
 type: 'feature'
 created: '2026-12-03'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '51cba54f760999d2562f338fa3fb036079b13fc2'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/engineering-guidelines.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Numbers written as words ("two weeks") pass the cover message check.
+    evidence: |-
+      The digit rule sees only decimal digits, like the analysts' no_literal_numbers check, whose documented limit is the same; the prompt forbids number words. Every numeric token in the cover message is Story 5.5's number check.
+    location: >-
+      src/delivery_copilot/domain/cover_message.py (_text_problems)
+    severity: medium
+  - summary: >-
+      Fact values show unrounded, e.g. "1.5000 weeks", in the client-facing plain text.
+    evidence: |-
+      The cover message reuses resolve_fact text, the same formatting the deck already shows; the rounding of duration facts is pre-existing and not caused by this story.
+    location: >-
+      src/delivery_copilot/domain/facts.py (format_value)
+    severity: medium
 ---
 
 <intent-contract>
@@ -75,6 +89,40 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-03 — Review pass
+- verdicts: 30 findings — high 0, medium 9, low 16, false 5, maybe-false 0
+- findings:
+  - `[low]` `[patch]` (verification gap) Decision values sent to the model never asserted — test now asserts the first decision's marked question and approval exactly.
+  - `[low]` `[patch]` (verification gap, other) Status comparison cannot fail inside assemble_cover_message — docstrings now say statuses are the slide's by construction; the check guards RAG words and caller-passed statuses.
+  - `[medium]` `[patch]` (blind) Internal or unregistered slide fact passes the figure check — allowed set is now the slide's registered client-safe facts, one helper shared with the inputs; tested.
+  - `[low]` `[patch]` (blind) Circular status check — same root as above; docstrings narrowed.
+  - `[medium]` `[defer]` (blind) Number words pass — documented limit of the digit checks; Story 5.5's number check; see frontmatter.
+  - `[low]` `[reject]` (blind) Names with digits (S/4HANA, Wave 2) fail — the DM edits the draft; an allow-list adds config surface for a rare case.
+  - `[low]` `[reject]` (blind) Every failure typed number_mismatch — ErrorType is the fixed AD-17 enum shared with 5.5; no closer type exists, adding one changes a contract.
+  - `[medium]` `[patch]` (blind) Deadline sent though digits are forbidden — deadline dropped from inputs and prompt.
+  - `[low]` `[patch]` (blind) No guidance with no decisions or asks — prompt now says what to write.
+  - `[low]` `[reject]` (blind) One sentence per bullet not enforced — a sentence counter adds code for a style rule the DM sees at review.
+  - `[low]` `[patch]` (blind) BULLET_LABELS not tied to the output model — test asserts keys equal the model fields in order.
+  - `[medium]` `[defer]` (blind) "1.5000 weeks" in client text — pre-existing fact formatting; see frontmatter.
+  - `[low]` `[patch]` (blind) README says only Workstreams; spec date and line anchor differ — README fixed; spec edits rejected (fix edits this build's spec).
+  - `[low]` `[patch]` (blind) README paragraph too long — cover message now its own paragraph.
+  - `[low]` `[patch]` (intent) Statuses not compared with the rendered slide — same root as the circular check; docstrings narrowed; subject_statuses mirrors DeckValues.label/rag.
+  - `[false]` `[reject]` (intent) Subset vs equality of fact tokens — the note "uses" the slide's figures; requiring all of them in three one-sentence bullets is not asked; no bad outcome.
+  - `[false]` `[reject]` (intent) "Action items" vs decisions — the items needing approval at the meeting are the decisions sought; previous actions need no approval.
+  - `[false]` `[reject]` (intent) Separate cap vs the Pack writer's split cap — the call takes its own cap on the Pack writer role as the intent asks; write_steerco_pack is left untouched for 5.5.
+  - `[low]` `[reject]` (intent) Failure paths tested only at domain level — write_cover_message only passes the output to assemble_cover_message, which is fully tested.
+  - `[false]` `[reject]` (intent) Failed check not consumed anywhere — wiring and gating are excluded by the intent (5.5, coordinator).
+  - `[medium]` `[patch]` (edge) Internal slide fact passes — same root as blind; patched.
+  - `[low]` `[reject]` (edge) Text still resolves an off-slide value when the check fails — the failure is reported on the message; blocking is the verification gate's job (5.5).
+  - `[medium]` `[patch]` (edge) Line break forges extra bullets — check fails on \n or \r; tested.
+  - `[medium]` `[defer]` (edge) Number words — same as blind; deferred.
+  - `[low]` `[patch]` (edge) Half-formed token passes the check — leftover `[[fact:` is malformed; tested.
+  - `[medium]` `[patch]` (edge) Unregistered slide token passes — same root as internal facts; patched and tested.
+  - `[medium]` `[patch]` (edge) Deadline copied fails the digit check — same as blind; patched.
+  - `[false]` `[reject]` (edge) Record IDs in status labels — the labels are exactly what the slide's status table shows; an unknown subject is also an open item.
+  - `[low]` `[reject]` (edge) RAG-word false positives ("green-field") — accepted: a flagged bullet only asks the DM to reword; narrowing needs a phrase grammar.
+  - `[low]` `[patch]` (edge) Status comparison circular — same root; docstrings narrowed.
+
 ## Design Notes
 
 Plain text shape (sample):
@@ -95,3 +143,26 @@ Statuses by construction, plus a RAG-word guard, make "same statuses" checkable.
 **Commands:**
 - `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports` -- clean.
 - `uv run pytest`, `GITHUB_ACTIONS=true uv run pytest`, `uv run pytest -m slow --no-cov` -- pass, coverage holds.
+
+## Auto Run Result
+
+Status: done
+
+**Summary:** The Pack writer drafts the cover message (FR-21) with a third call through LLMPort on the `pack_writer` role, its own spend cap, and a new `cover_message` prompt ending with the untrusted-data rule. Inputs come from the drafted pack: the Executive summary's client-safe facts, title and Claims, its statuses, each decision's question and approval, and the asks of non-dismissed Risks (pack text marked untrusted, no Citations). The model returns three bullets (on plan, business help, approvals). Code puts the slide's statuses (effective values after Overrides) at the start of bullet one, resolves fact tokens, and writes the whole note as one plain-text string `CoverMessage.text` for Story 5.5. It lists placeholders, unknown statuses and unresolved tokens as open items, and the check `cover_message_matches_summary` fails on a fact not among the slide's client-safe facts, a malformed token, a typed digit, a RAG word, a line break, or statuses other than the slide's. The sample script prints the note.
+
+**Files:**
+- `src/delivery_contracts/cover_message.py` -- the three-bullet output schema.
+- `src/delivery_copilot/agents/prompts/cover_message.md` -- the prompt.
+- `src/delivery_copilot/domain/cover_message_inputs.py` -- the model's JSON inputs from the pack.
+- `src/delivery_copilot/domain/cover_message.py` -- statuses, plain text, open items, check, assembly.
+- `src/delivery_copilot/application/cover_message_writer.py` -- request and `write_cover_message`.
+- `scripts/sample_pack_draft.py`, `README.md` -- the sample prints the cover message.
+- tests for each.
+
+**Review:** 30 findings (high 0, medium 9, low 16, false 5). Patched entries: medium 3 (client-safe allowed set, line breaks, deadline), low 6 (decision value test, status docstrings, no-input guidance, labels test, half token, README). Deferred 2 (medium): number words (5.5 number check), unrounded fact text (pre-existing formatting). Rejected the rest with reasons in the triage log.
+
+**Follow-up review recommended: true.** Three medium entries were patched in one pass. Unverified risk: the prompt has never met a real model, so whether Opus keeps to the slide's fact tokens, types no digit or RAG word and writes one line per bullet is untested until a real call or eval.
+
+**Verification:** ruff format/check clean; mypy strict clean (476 files); lint-imports 11 kept; pytest 4208 passed, 99.47% coverage; `GITHUB_ACTIONS=true` pytest 4208 passed; slow 2 passed; sample script ends with "Cover message check passed"; no local user paths in the tree.
+
+**Residual risks:** no real-model run; not wired into the Weekly Run; the client-safe and number checks on the note come with Story 5.5; the check is reported, not gating.
