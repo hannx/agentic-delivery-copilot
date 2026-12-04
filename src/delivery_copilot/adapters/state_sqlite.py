@@ -2,15 +2,15 @@
 
 One database per Program, in WAL mode, opened for each call and holding each transaction
 briefly. Its schema comes from numbered plain-SQL migrations (``state_migrations/NNNN_*.sql``)
-applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review
-Items and the DM's Overrides (``0003_overrides.sql``) and its Follow-up Runs with the facts
-they added (``0004_followups.sql``) and each run's SteerCo Pack action list
-(``0005_pack_actions.sql``) and the edit log of its SteerCo Pack versions
-(``0006_pack_edit_log.sql``, SQL in :mod:`~delivery_copilot.adapters.state_pack_edit_log`);
-the Error Log also holds the misses the DM reports,
-read Program-wide by :meth:`SqliteState.person_caught_errors`. Every table has triggers that
-abort any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as
-the exact text of their ``Decimal``.
+applied in order and counted by ``PRAGMA user_version``. It also holds each run's Review Items
+and the DM's Overrides (``0003_overrides.sql``) and its Follow-up Runs with the facts they added
+(``0004_followups.sql``) and each run's SteerCo Pack action list (``0005_pack_actions.sql``) and
+the edit log of its SteerCo Pack versions (``0006_pack_edit_log.sql``, SQL in
+:mod:`~delivery_copilot.adapters.state_pack_edit_log`) and the pack numbers the DM justified
+(``0007_number_justifications.sql``); the Error Log also holds the misses the DM reports, read
+Program-wide by :meth:`SqliteState.person_caught_errors`. Every table has triggers that abort
+any UPDATE or DELETE, and this adapter only inserts and selects. Fact values are stored as the
+exact text of their ``Decimal``.
 """
 
 from __future__ import annotations
@@ -29,6 +29,10 @@ from delivery_contracts.facts import Fact, FactUnit
 from delivery_contracts.program_config import SIMPLE_NAME_PATTERN
 from delivery_contracts.signals import Signal
 from delivery_contracts.steerco_pack import PreviousAction
+from delivery_copilot.adapters.state_number_justifications import (
+    insert_justification,
+    select_justifications,
+)
 from delivery_copilot.adapters.state_pack_edit_log import insert_pack_edit, select_pack_edits
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.followup import FollowupRecord
@@ -40,6 +44,7 @@ from delivery_copilot.domain.history import (
     StoredRun,
     TrackedSignal,
 )
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.pack_versions import PackEditEntry, PackEditLog
 from delivery_copilot.domain.runs import RunRecord
@@ -369,6 +374,29 @@ class SqliteState:
                 (program_id, run_id),
             )
             return tuple(Override.model_validate_json(payload) for (payload,) in rows)
+
+    def record_number_justification(self, justification: NumberJustification) -> None:
+        """Append ``justification`` to the Program's justified numbers.
+
+        Raises:
+            StateError: If its run is not recorded or it cannot be written.
+        """
+        with self._connect(justification.program_id) as connection:
+            try:
+                with self._transaction(connection):
+                    insert_justification(connection, justification)
+            except sqlite3.IntegrityError as error:
+                msg = f"justification on run {justification.run_id} cannot be recorded: {error}"
+                raise StateError(msg) from error
+
+    def number_justifications(
+        self, program_id: str, run_id: str
+    ) -> tuple[NumberJustification, ...]:
+        """Return the run's justified numbers in the order recorded; none without state."""
+        with self._existing(program_id) as connection:
+            if connection is None:
+                return ()
+            return select_justifications(connection, program_id, run_id)
 
     def record_followup(self, followup: FollowupRecord, facts: Sequence[Fact]) -> None:
         """Insert the Follow-up and the facts it added in one transaction.

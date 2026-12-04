@@ -30,6 +30,7 @@ from delivery_copilot.domain.history import (
     SignalStatus,
     TrackedSignal,
 )
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.override_commands import FalsePositiveOverride, OverrideKind
 from delivery_copilot.domain.overrides import Override, ReviewItem, make_override
 from delivery_copilot.domain.pack_versions import (
@@ -54,6 +55,7 @@ TABLES = (
     "finalisations",
     "followup_facts",
     "followups",
+    "number_justifications",
     "overrides",
     "pack_actions",
     "pack_edit_log",
@@ -205,7 +207,7 @@ def test_the_database_is_one_per_program_in_wal_mode_with_its_migrations(tmp_pat
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (7,)
         names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         assert tuple(sorted(name for (name,) in names)) == TABLES
 
@@ -214,7 +216,7 @@ def test_reopening_applies_no_migration_twice(tmp_path: Path) -> None:
     _state(tmp_path).record_run(_record(), _history(), FACTS)
     _state(tmp_path).record_run(_record(stamp="20261127T100000Z"), _history(), FACTS)
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (7,)
 
 
 def _filled(tmp_path: Path) -> None:
@@ -228,6 +230,31 @@ def _filled(tmp_path: Path) -> None:
     state.record_followup(_followup(record), (PARETO,))
     state.record_pack_actions(record, ACTIONS)
     state.record_pack_edit(first_version_entry("PRG-ERP", record.run_id, RECORDED))
+    state.record_number_justification(_justification(record, "EUR 5"))
+
+
+def _justification(record: RunRecord, value: str) -> NumberJustification:
+    return NumberJustification(
+        program_id=record.program_id,
+        run_id=record.run_id,
+        location="budget.title",
+        pack_value=value,
+        source_value=None,
+        reason="Agreed in the meeting",
+        recorded_at=RECORDED,
+    )
+
+
+def test_justified_numbers_are_kept_in_order_and_need_a_recorded_run(tmp_path: Path) -> None:
+    state, record = _state(tmp_path), _record()
+    assert state.number_justifications("PRG-ERP", record.run_id) == ()
+    entries = (_justification(record, "EUR 5"), _justification(record, "EUR 6"))
+    with pytest.raises(StateError, match="cannot be recorded"):
+        state.record_number_justification(entries[0])
+    state.record_run(record, _history(), FACTS)
+    for entry in entries:
+        state.record_number_justification(entry)
+    assert state.number_justifications("PRG-ERP", record.run_id) == entries
 
 
 @pytest.mark.parametrize("table", TABLES)
@@ -412,7 +439,7 @@ def test_a_migration_applied_by_another_process_meanwhile_is_skipped(
     assert stored is not None
     assert len(reads) == 2
     with closing(_connect(tmp_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (7,)
 
 
 # --- Error Log (Story 3.2) ---

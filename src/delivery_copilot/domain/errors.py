@@ -126,3 +126,15 @@ class NoPackDraftError(CopilotError):
 
 class PackEditCallError(CopilotError):
     """The conversational editor's call failed; nothing is written."""
+
+
+class InvalidJustificationError(CopilotError):
+    """A number justification is malformed, e.g. its location; nothing is recorded (FR-27)."""
+
+
+class UnjustifiableNumberError(CopilotError):
+    """The number is an internal figure or no current mismatch; nothing is recorded (FR-27)."""
+
+
+class PackNotReadyError(CopilotError):
+    """The SteerCo Pack fails a readiness check; the message lists every failure (FR-27)."""

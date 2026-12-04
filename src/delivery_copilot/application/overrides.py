@@ -16,7 +16,7 @@ its previous final week, walking the chain of previous final runs through the st
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from delivery_copilot.domain.errors import (
@@ -39,6 +39,7 @@ from delivery_copilot.domain.report_section_overrides import (
     overrides_report,
     replace_marked_region,
 )
+from delivery_copilot.domain.runs import RunRecord
 from delivery_copilot.ports.artifact import ArtifactPort
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.run_store import RunStorePort
@@ -103,10 +104,17 @@ def run_review(
         overrides=state.overrides(program_id, run_id),
         carried=carried,
         lapsed=lapsed,
+        justifications=state.number_justifications(program_id, run_id),
     )
 
 
-def _in_review(state: StatePort, program_id: str, run_id: str) -> StoredRun:
+def run_in_review(state: StatePort, program_id: str, run_id: str) -> StoredRun:
+    """Return the recorded run ``run_id``, which the DM can still change.
+
+    Raises:
+        UnknownRunError: If the Program's state has no such run.
+        RunAlreadyFinalError: If the run is already final.
+    """
     stored = state.stored_run(program_id, run_id)
     if stored is None:
         msg = f"run {run_id} is not recorded for Program {program_id}"
@@ -125,6 +133,16 @@ def _target(command: OverrideCommand, items: tuple[ReviewItem, ...]) -> ReviewIt
     valid = ", ".join(item.target_id for item in items if item.kind is kind) or "none"
     msg = f"{command.target_id} is not a {kind} Review Item of run {command.run_id}; valid: {valid}"
     raise UnknownOverrideTargetError(msg)
+
+
+def review_page(page: str, record: RunRecord, review: RunReview, renderer: ArtifactPort) -> str:
+    """Return the review ``page`` with its Overrides section rendered again from ``review``.
+
+    Raises:
+        RunReportRegenerationError: If the page has no Overrides section to update.
+    """
+    fresh = renderer.render_run_report(overrides_report(record, review))
+    return replace_marked_region(page, fresh)
 
 
 def handle_override(  # noqa: PLR0913  # the command and one keyword per port
@@ -147,7 +165,7 @@ def handle_override(  # noqa: PLR0913  # the command and one keyword per port
         RunReportRegenerationError: If the page has no Overrides section to update.
         StateError: If the state cannot be read or the Override cannot be recorded.
     """
-    stored = _in_review(state, program_id, command.run_id)
+    stored = run_in_review(state, program_id, command.run_id)
     record = stored.record
     page = run_store.read_run_report(record)
     check_marked_region(page)  # a page made before Overrides: refused before the target
@@ -166,14 +184,10 @@ def handle_override(  # noqa: PLR0913  # the command and one keyword per port
         previous_run_id=stored.previous_run_id,
         items=items,
     )
-    review = RunReview(
-        items=review.items,
-        overrides=(*review.overrides, override),
-        carried=review.carried,
-        lapsed=review.lapsed,
-    )
-    fresh = renderer.render_run_report(overrides_report(record, review))
-    updated = replace_marked_region(page, fresh)  # before recording: a refusal records nothing
+    review = replace(review, overrides=(*review.overrides, override))
+    updated = review_page(
+        page, record, review, renderer
+    )  # before recording: a refusal records nothing
     state.record_override(override)
     report_path = run_store.write_run_report(record, updated)
     logger.info(

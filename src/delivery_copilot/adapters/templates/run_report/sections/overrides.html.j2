@@ -22,6 +22,19 @@
 {% endfor %}
 </ul>
 {% endif %}
+{% if section.data.justifications %}
+<h3>Justified SteerCo Pack numbers</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Where</th><th>Source value &rarr; pack value</th><th>Reason</th><th>Recorded</th></tr></thead>
+<tbody>
+{% for row in section.data.justifications %}
+<tr><td><code>{{ row.location }}</code></td><td>{{ row.source_value }} → {{ row.pack_value }}</td><td>{{ row.reason }}</td><td>{{ row.recorded }}, {{ row.role }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
 {% if section.data.targets %}
 <h3>Can be overridden</h3>
 <ul>

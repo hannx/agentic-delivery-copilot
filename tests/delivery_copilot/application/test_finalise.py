@@ -28,6 +28,7 @@ from delivery_copilot.domain.history import (
     TrackedSignal,
     key_figures,
 )
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.runs import RunRecord
 
@@ -92,6 +93,14 @@ class _MemoryState:
 
     def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
         raise NotImplementedError  # pragma: no cover
+
+    def record_number_justification(self, justification: NumberJustification) -> None:
+        raise NotImplementedError  # pragma: no cover
+
+    def number_justifications(
+        self, program_id: str, run_id: str
+    ) -> tuple[NumberJustification, ...]:
+        return ()
 
     def record_finalisation(self, record: RunRecord, finalised_at: datetime) -> None:
         stored = self.runs[record.run_id]
