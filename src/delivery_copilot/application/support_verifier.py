@@ -2,10 +2,11 @@
 
 One :class:`SupportSession` serves the verification gate of a run and the command that
 compares the verifier with the author's labels, so both measure the same thing. Before each
-call the spend so far is checked against the cap. A Claim the model gave no single verdict on,
-for whatever reason, is returned as not checked with that reason: it is never taken as
-supported, and nothing here raises for a model failure (NFR-4). A verdict stays with its text:
-an unchanged Claim is never asked about again, so asking often cannot turn it.
+call the spend so far is checked against the cap; a call has its own small budget and time
+limit, so one that fails does not cost the run its other calls. A Claim the model gave no
+single verdict on, for whatever reason, is returned as not checked with that reason: it is
+never taken as supported, and nothing here raises for a model failure (NFR-4). A verdict stays
+with its text: an unchanged Claim is never asked about again, so asking often cannot turn it.
 """
 
 from __future__ import annotations
@@ -19,12 +20,15 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Final
 
+import anyio
+
 from delivery_contracts.model_roles import AgentRole, ModelRoleSettings
 from delivery_contracts.support_verifier import SupportAgreement, SupportFinding, SupportVerdicts
 from delivery_copilot.agents.support_verifier import build_support_request
 from delivery_copilot.application.agent_steps import AgentStep, CheckRecorder, call_step, step_label
 from delivery_copilot.domain.claim_support import SupportPair
 from delivery_copilot.domain.guards import check_spend
+from delivery_copilot.domain.tracing import SMALL_CALL_BUDGET_USD
 from delivery_copilot.ports.llm import LLMPort
 from delivery_copilot.ports.trace import TracePort
 
@@ -37,6 +41,9 @@ CAP_REASON: Final = "the run's spend cap was reached"
 UNKNOWN_SPEND_REASON: Final = "the run's spend could not be measured"
 CRASH_REASON: Final = "the call crashed"
 NO_VERDICT_REASON: Final = "its answer held no single verdict"
+TIMEOUT_REASON: Final = "the call was stopped because it took too long"
+CALL_TIMEOUT_SECONDS: Final = 120
+"""Wall time after which one verifier call is stopped."""
 VERSION_LENGTH: Final = 12
 _SAMPLE: Final = {"C1": SupportPair("Text", "Evidence")}
 
@@ -120,8 +127,12 @@ class SupportSession:
                 self.recorder.record(replace(spend, detail=detail))
                 self._cap_recorded = True
             return UNKNOWN_SPEND_REASON if cost.calls_without_cost else CAP_REASON
+        budget = min(SMALL_CALL_BUDGET_USD, self.max_budget_usd - cost.cost_usd)
         try:
-            return await self._call(batch, part, self.max_budget_usd - cost.cost_usd)
+            with anyio.move_on_after(CALL_TIMEOUT_SECONDS):
+                return await self._call(batch, part, budget)
+            logger.warning("support verifier call of %s timed out", part)
+            return TIMEOUT_REASON
         except Exception as error:  # a crashing call must not stop the run (NFR-4)
             # Type only: the message could hold source text or a local path.
             logger.warning("support verifier call of %s crashed: %s", part, type(error).__name__)

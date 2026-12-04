@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,12 +17,13 @@ from delivery_contracts.model_roles import DEFAULT_MODEL_ROLES, AgentRole
 from delivery_contracts.support_verifier import SupportFinding
 from delivery_copilot.adapters.llm_fake import FakeLLM, Responder
 from delivery_copilot.adapters.support_agreement_json import load_support_agreement
+from delivery_copilot.adapters.trace_run import InMemoryTraceSink
 from delivery_copilot.application.agent_steps import CheckRecorder
 from delivery_copilot.application.support_verifier import SupportSession, verifier_version
 from delivery_copilot.bootstrap.judge import build_judge_tracer
 from delivery_copilot.domain.errors import ProgramConfigError
 from delivery_copilot.domain.tracing import Usage
-from delivery_copilot.ports.llm import LLMCallError, LLMRequest
+from delivery_copilot.ports.llm import LLMCallError, LLMConfigError, LLMRequest
 from evals.judge.cli import JudgeCli, build_app
 from evals.judge.examples import Example, JudgeStore, Label
 from evals.judge.items import JudgeItem
@@ -37,6 +39,7 @@ class _World:
         self.agreement = root / "support_agreement.json"
         self.verdicts: Responder = FakeVerdicts(default=SUPPORTED)
         self.llms: list[FakeLLM] = []
+        self.sinks: list[InMemoryTraceSink] = []
         self.deps = JudgeCli(
             store=self.store,
             env={},
@@ -49,6 +52,8 @@ class _World:
         self, run_id: str, recorder: CheckRecorder, cap: Decimal, env: Mapping[str, str] | None
     ) -> SupportSession:
         tracer, _ = build_judge_tracer(run_id, env)
+        assert isinstance(tracer.sink, InMemoryTraceSink)
+        self.sinks.append(tracer.sink)
         llm = FakeLLM(
             {AgentRole.SUPPORT_VERIFIER: self.verdicts},
             tracer=tracer,
@@ -102,7 +107,8 @@ def test_the_agreement_is_printed_with_each_disagreement_and_saved(world: _World
     assert "21 labelled Claims" in result.output
     assert "spend cap $0.50" in result.output
     assert "agreed with you on 19 of 21 Claims (kappa 0.77)" in result.output
-    assert "You found 6 not supported; it caught 5 of them." in result.output
+    assert "You found 6 not supported; it caught 5 of them" in result.output
+    assert "some examples were chosen because this verifier had rejected them" in result.output
     assert "Claim text 0" in result.output
     assert "Claim text 20" in result.output
     assert "Claim text 16" not in result.output
@@ -111,6 +117,29 @@ def test_the_agreement_is_printed_with_each_disagreement_and_saved(world: _World
     assert stored.verifier_version == verifier_version(SETTINGS)
     assert (stored.compared, stored.agreed, stored.unsupported, stored.caught) == (21, 19, 6, 5)
     assert len(world.llms[0].requests) == 2  # at most 20 Claims in one call
+
+
+def test_the_commands_trace_is_flushed_also_after_too_few_verdicts(world: _World) -> None:
+    world.label([5] * 20)
+
+    assert world.run("--yes").exit_code == 0
+    world.verdicts = FakeVerdicts()
+    assert world.run("--yes").exit_code == 1
+
+    assert [sink.flushes for sink in world.sinks] == [1, 1]
+
+
+def test_a_verifier_that_cannot_be_connected_is_one_error_line(world: _World) -> None:
+    def broken(*_: object) -> SupportSession:
+        raise LLMConfigError("a role names a missing tool")
+
+    world.label([5] * 20)
+    world.deps = replace(world.deps, connect_verifier=broken)
+
+    result = world.run("--yes")
+
+    assert result.exit_code == 1
+    assert result.output.splitlines()[-1] == "Error: a role names a missing tool"
 
 
 def test_labels_that_do_not_vary_have_no_kappa(world: _World) -> None:

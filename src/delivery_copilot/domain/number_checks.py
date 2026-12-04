@@ -17,8 +17,9 @@ Both return a :class:`CheckResult` whose detail is written by code: locations an
 unknown fact IDs of a known namespace only, never the offending text.
 
 Limit: the check sees only decimal digits. Number words ("forty") and other numerals ("½",
-"²") pass it; the prompts forbid them, and the support verifier (Story 3.10) rejects an amount
-the text a Claim cites does not give.
+"²") pass it; the prompts forbid them, and the support verifier (Story 3.10) reads only
+the Claims :func:`~delivery_copilot.domain.claim_support.support_pair` selects, so it is no
+full backstop.
 """
 
 from __future__ import annotations

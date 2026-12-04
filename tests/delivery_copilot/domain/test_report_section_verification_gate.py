@@ -211,7 +211,21 @@ def test_a_measured_agreement_replaces_provisional(config: ProgramConfig) -> Non
 
     assert "agreed with the author on 20 of 24 labelled Claims" in html
     assert "caught 4 of the 6 the author found not supported" in html
+    assert "some examples were chosen because this verifier had rejected them" in html
     assert "provisional" not in html
+
+
+def test_an_agreement_without_unsupported_claims_says_what_it_does_not_show(
+    config: ProgramConfig,
+) -> None:
+    agreement = SupportAgreement(
+        verifier_version="v", compared=24, agreed=24, unsupported=0, caught=0
+    )
+
+    _, html = _with_support(config, agreement)
+
+    assert "does not show whether it would catch one" in html
+    assert "caught" not in html
 
 
 def test_a_claim_nobody_checked_does_not_read_as_failed(config: ProgramConfig) -> None:

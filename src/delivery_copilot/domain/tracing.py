@@ -2,8 +2,10 @@
 
 Every agent call, tool call, hook decision and revision is one :class:`TraceEvent`.
 Tokens and cost are summed by :func:`summarize_cost` from ``agent_call`` events only: the
-cost of a run is the SDK-reported cost of each call, summed by code; no cost is estimated
-here. A call that reported no cost is counted, so the summary can say it is incomplete.
+cost of a run is the SDK-reported cost of each call, summed by code. A call that reported no
+cost is counted, so the summary can say it is incomplete. The one exception is a call whose own
+budget was at most :data:`SMALL_CALL_BUDGET_USD`: it is taken to have cost that budget, so a
+cent-sized call that timed out does not make the whole run's spend unknown.
 """
 
 from __future__ import annotations
@@ -12,8 +14,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, fields
 from decimal import Decimal
 from enum import StrEnum
+from typing import Final
 
 from delivery_copilot.domain.redaction import JsonLike
+
+SMALL_CALL_BUDGET_USD: Final = Decimal("0.05")
+"""Budget in US dollars up to which a call that reported no cost is counted at its budget."""
 
 
 class TraceKind(StrEnum):
@@ -81,6 +87,7 @@ class TraceEvent:
         metadata: Extra fields, e.g. durations, turns, session ID.
         usage: Token counts, for agent calls that reported them.
         cost_usd: Cost in US dollars, for agent calls that reported it.
+        budget_usd: The call's own budget in US dollars, for agent calls that had one.
         is_error: Whether the step failed.
         error: Short description of the failure.
     """
@@ -94,6 +101,7 @@ class TraceEvent:
     metadata: Mapping[str, JsonLike] = field(default_factory=dict)
     usage: Usage | None = None
     cost_usd: Decimal | None = None
+    budget_usd: Decimal | None = None
     is_error: bool = False
     error: str | None = None
 
@@ -104,7 +112,7 @@ class RunCost:
 
     Attributes:
         calls: Number of agent calls.
-        calls_without_cost: Agent calls that reported no cost.
+        calls_without_cost: Agent calls that reported no cost and had no small budget.
         usage: Summed token counts.
         cost_usd: Summed cost in US dollars, unrounded.
     """
@@ -132,8 +140,10 @@ def summarize_cost(events: Iterable[TraceEvent]) -> RunCost:
         calls += 1
         if event.usage is not None:
             usage += event.usage
-        if event.cost_usd is None:
-            without_cost += 1
-        else:
+        if event.cost_usd is not None:
             cost += event.cost_usd
+        elif event.budget_usd is not None and event.budget_usd <= SMALL_CALL_BUDGET_USD:
+            cost += event.budget_usd
+        else:
+            without_cost += 1
     return RunCost(calls=calls, calls_without_cost=without_cost, usage=usage, cost_usd=cost)

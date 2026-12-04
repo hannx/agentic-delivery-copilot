@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -13,6 +13,7 @@ from delivery_contracts.base import ContractModel
 from delivery_contracts.boundary import ValidationResult
 from delivery_contracts.context import Dependency
 from delivery_contracts.error_log import ErrorType
+from delivery_contracts.program import Program
 from delivery_contracts.signals import Citation, FactCitation, UtteranceCitation, WorkItemCitation
 from delivery_contracts.support_verifier import SupportFinding
 from delivery_contracts.transcripts import Participant, Transcript, Utterance
@@ -92,6 +93,20 @@ def test_other_claims_need_no_support_verdict(claim: Claim) -> None:
 def test_a_quote_with_own_words_needs_a_verdict() -> None:
     claim = _claim('Cutover is at risk: "We are stuck without the gateway."', SAID)
     assert support_pair(claim, TEXTS) is not None
+
+
+def test_a_work_items_text_names_the_last_day_of_the_reporting_week(
+    work_item: Callable[..., WorkItem],
+) -> None:
+    # Without it nobody could say whether a date in the text has passed.
+    program = Program(program_id="PRG-ERP", name="P", start_date=date(2026, 3, 2), weeks=10)
+    items = ValidationResult[ContractModel](valid=(work_item("WI-1"),), quarantined=())
+    programs = ValidationResult[ContractModel](valid=(program,), quarantined=())
+    without = replace(SNAPSHOT, datasets={"work_items": items})
+    given = replace(SNAPSHOT, datasets={"work_items": items, "program": programs})
+
+    assert "Last day of the reporting week: 2026-04-19" in cited_texts(given)["WI-1"]
+    assert "reporting week" not in cited_texts(without)["WI-1"]
 
 
 def test_each_finding_gives_one_fixed_result_without_claim_or_source_text() -> None:

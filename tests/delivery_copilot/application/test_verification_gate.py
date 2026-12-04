@@ -27,14 +27,23 @@ from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig, RunBudget
 from delivery_contracts.raid import RiskAnalystOutput
 from delivery_contracts.scope import ScopeAnalystOutput
-from delivery_contracts.signals import Citation, UtteranceCitation, WorkItemCitation
-from delivery_contracts.support_verifier import SupportAgreement, SupportFinding
+from delivery_contracts.signals import Citation, FactCitation, UtteranceCitation, WorkItemCitation
+from delivery_contracts.support_verifier import (
+    ClaimVerdict,
+    SupportAgreement,
+    SupportFinding,
+    SupportVerdicts,
+)
 from delivery_contracts.transcripts import Transcript
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.agents.claim_revision import CLAIM_REVISION_RULE
 from delivery_copilot.application import verification_gate
 from delivery_copilot.application.agent_steps import AgentInputs, AgentRunContext, AgentStep
-from delivery_copilot.application.support_verifier import SupportVerifier
+from delivery_copilot.application.support_verifier import (
+    SupportAnswers,
+    SupportSession,
+    SupportVerifier,
+)
 from delivery_copilot.application.verification_gate import (
     CAP_NOTE,
     MAX_REVISIONS,
@@ -48,6 +57,7 @@ from delivery_copilot.domain.agent_run import (
 )
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.claim_checks import ClaimRecords, ClaimRules, check_claim
+from delivery_copilot.domain.claim_support import SupportPair
 from delivery_copilot.domain.claims import Claim
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
@@ -572,6 +582,108 @@ def test_a_claim_fixed_after_a_support_verdict_is_verified(config: ProgramConfig
     ]
 
 
+@pytest.mark.parametrize(
+    "escape",
+    [
+        _revision(RIGHT, FactCitation(fact_id="margin.x"), text=OWN_WORDS),
+        _revision(RIGHT, text=f"{OWN_WORDS} [[fact:margin.x]]"),
+    ],
+    ids=["fact citation", "fact token"],
+)
+def test_a_rejected_claim_cannot_escape_the_model_by_citing_a_fact(
+    config: ProgramConfig, monkeypatch: pytest.MonkeyPatch, escape: ClaimRevisionOutput
+) -> None:
+    def passed(*_: object) -> tuple[CheckResult, ...]:
+        return (CheckResult.ok("code"),)  # the fact is known: code has nothing to object
+
+    monkeypatch.setattr(verification_gate, "check_claim", passed)
+    gate = _Gate(
+        config,
+        canned={
+            AgentRole.RISK_ANALYST: [escape],
+            **_verifier(own=SupportFinding.OTHER_SUBJECT),
+        },
+        verifier=SupportVerifier(),
+    )
+
+    [part] = gate.run(_part(_risk(RIGHT, text=OWN_WORDS))).parts
+
+    assert part.revisions == 1
+    [unverified] = part.unverified_claims
+    assert unverified.failed == ()
+    assert unverified.reason == (
+        "not checked by the model: it rejected the Claim, and the revised Claim is one it"
+        " cannot judge"
+    )
+
+
+def test_a_rejected_claim_revised_to_a_quote_is_verified_by_code(config: ProgramConfig) -> None:
+    gate = _Gate(
+        config,
+        canned={
+            AgentRole.RISK_ANALYST: [_revision(RIGHT)],
+            **_verifier(own=SupportFinding.OTHER_SUBJECT),
+        },
+        verifier=SupportVerifier(),
+    )
+
+    [part] = gate.run(_part(_risk(RIGHT, text=OWN_WORDS))).parts
+
+    assert (part.revisions, part.unverified_claims) == (1, ())
+
+
+def test_a_revised_claim_whose_second_verdict_fails_is_not_checked_and_not_sent_back(
+    config: ProgramConfig,
+) -> None:
+    rejected = SupportVerdicts(
+        verdicts=(ClaimVerdict(claim_id="C1", finding=SupportFinding.SAYS_LESS),)
+    )
+    gate = _Gate(
+        config,
+        canned={
+            AgentRole.RISK_ANALYST: [_revision(RIGHT, text="Work waits")] * 2,
+            AgentRole.SUPPORT_VERIFIER: [rejected, LLMCallError("down")],
+        },
+        verifier=SupportVerifier(),
+    )
+
+    [part] = gate.run(_part(_risk(RIGHT, text=OWN_WORDS))).parts
+
+    assert part.revisions == 1
+    [unverified] = part.unverified_claims
+    assert (unverified.claim.text, unverified.failed) == ("Work waits", ())
+    assert unverified.reason.startswith("not checked by the model: the call ended")
+
+
+def test_analysts_revised_together_are_rechecked_one_after_the_other(
+    config: ProgramConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+
+    async def judge(
+        session: SupportSession, pairs: Sequence[SupportPair], part: str
+    ) -> SupportAnswers:
+        steps.append(f"{part} starts")
+        await anyio.sleep(0.001)
+        steps.append(f"{part} ends")
+        return SupportAnswers(dict.fromkeys(pairs, SupportFinding.SUPPORTED), {})
+
+    monkeypatch.setattr(SupportSession, "judge", judge)
+    twin = _step("twin", AgentRole.RISK_ANALYST, RiskAnalystOutput)
+    gate = _Gate(
+        config,
+        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT, text=OWN_WORDS)] * 2},
+        verifier=SupportVerifier(),
+    )
+
+    summary = gate.run(
+        _part(_risk(MISATTRIBUTED)), _part(_risk(MISATTRIBUTED), twin), steps=(RISK_STEP, twin)
+    )
+
+    assert [part.revisions for part in summary.parts] == [1, 1]
+    assert steps == ["risk starts", "risk ends", "twin starts", "twin ends"] * 2
+
+
 def test_claims_code_settles_never_reach_the_model(config: ProgramConfig) -> None:
     gate = _Gate(
         config,
@@ -654,6 +766,18 @@ def test_a_crash_in_the_first_check_keeps_every_claim_unchecked_not_passed(
     assert [u.claim.location for u in part.unverified_claims] == [LOCATION, *REASONS]
     assert all(u.failed == () for u in part.unverified_claims)
     assert {u.reason for u in part.unverified_claims} == {"not checked: the gate crashed"}
+
+
+def test_a_claim_naming_a_person_is_masked_even_when_the_gate_crashed(
+    config: ProgramConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _crash_on(monkeypatch, 1)
+
+    [part] = _Gate(config).run(_part(_risk(RIGHT, text="Nell disagrees"))).parts
+
+    unverified = part.unverified_claims[0]
+    assert unverified.claim.text == "[PERSON] disagrees"
+    assert unverified.reason == "not checked: the gate crashed; names masked"
 
 
 def test_a_crash_in_the_recheck_keeps_the_text_and_its_verdict_together(

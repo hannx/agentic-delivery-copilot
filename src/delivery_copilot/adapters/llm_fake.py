@@ -101,6 +101,7 @@ class FakeLLM:
                 output=None if output is None else output.model_dump(mode="json"),
                 usage=self._usage,
                 cost_usd=self._cost,
+                budget_usd=request.max_budget_usd,
                 is_error=error is not None,
                 error=error,
             )

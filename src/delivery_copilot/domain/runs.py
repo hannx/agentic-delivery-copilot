@@ -133,6 +133,11 @@ class AgentBudgetRecord(ContractModel):
         )
 
 
+def last_day_of_week(program: Program, week: int) -> date:
+    """Return the last day of ``program``'s reporting ``week``; its data is as of that day."""
+    return program.start_date + timedelta(weeks=week, days=-1)
+
+
 class PackContext(ContractModel):
     """What the run's SteerCo Pack shows besides its content: the Program's name and dates.
 
@@ -149,7 +154,7 @@ class PackContext(ContractModel):
     @classmethod
     def of_week(cls, program: Program, week: int, config: ProgramConfig) -> PackContext:
         """Return the pack context of ``program``'s ``week``."""
-        as_of = program.start_date + timedelta(weeks=week, days=-1)
+        as_of = last_day_of_week(program, week)
         days = config.steerco.meeting_days_after_week_end
         return cls(
             program_name=program.name, as_of=as_of, meeting_date=as_of + timedelta(days=days)

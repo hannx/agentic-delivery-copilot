@@ -85,7 +85,7 @@ def _canned(*outputs: BaseModel | BaseException) -> Canned:
     return {AgentRole.SUPPORT_VERIFIER: outputs}
 
 
-def test_claims_are_judged_in_batches_each_with_what_is_left_of_the_cap() -> None:
+def test_claims_are_judged_in_batches_each_with_its_own_small_budget() -> None:
     world = _World({AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED})
     pairs = _pairs(MAX_PAIRS + 1)
 
@@ -95,7 +95,32 @@ def test_claims_are_judged_in_batches_each_with_what_is_left_of_the_cap() -> Non
     assert answers.findings == dict.fromkeys(pairs, SupportFinding.SUPPORTED)
     assert answers.not_checked == {}
     assert [len(claims_of(request)) for request in world.llm.requests] == [20, 1]
-    assert [r.max_budget_usd for r in world.llm.requests] == [Decimal("0.90"), Decimal("0.80")]
+    assert [r.max_budget_usd for r in world.llm.requests] == [Decimal("0.05")] * 2
+
+
+def test_a_call_never_gets_more_than_what_is_left_of_the_cap() -> None:
+    world = _World({AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED}, spent="0.98")
+
+    world.judge(_pairs(1))
+
+    assert [r.max_budget_usd for r in world.llm.requests] == [Decimal("0.02")]
+
+
+def test_a_call_that_takes_too_long_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert support_verifier.CALL_TIMEOUT_SECONDS == 120
+    monkeypatch.setattr(support_verifier, "CALL_TIMEOUT_SECONDS", 0.01)
+    world = _World({AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED})
+
+    async def hang(request: object) -> None:
+        await anyio.sleep_forever()
+
+    monkeypatch.setattr(world.llm, "call", hang)
+
+    answers = world.judge(_pairs(1))
+
+    assert answers.not_checked == {
+        _pairs(1)[0]: "not checked by the model: the call was stopped because it took too long"
+    }
 
 
 def test_the_same_claim_on_the_same_text_keeps_its_verdict() -> None:

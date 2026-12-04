@@ -30,6 +30,7 @@ from delivery_copilot.bootstrap.judge import (
     support_verifier_settings,
 )
 from delivery_copilot.domain.errors import CopilotError
+from delivery_copilot.ports.llm import LLMConfigError
 from evals.errors import EvalError, EvalUsageError
 from evals.judge.calibration import Calibration, calibrate, threshold_block
 from evals.judge.collecting import eval_candidates, pack_candidates, rejected_candidates
@@ -367,7 +368,7 @@ def build_app(deps: JudgeCli | None = None) -> typer.Typer:
         cli.configure_logging(cli.env)
         try:
             code = command()
-        except (EvalError, CopilotError) as error:
+        except (EvalError, CopilotError, LLMConfigError) as error:
             typer.echo(f"Error: {error}", err=True)
             raise typer.Exit(getattr(error, "exit_code", 1)) from error
         raise typer.Exit(code or 0)

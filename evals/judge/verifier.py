@@ -17,7 +17,7 @@ from delivery_contracts.model_roles import ModelRoleSettings
 from delivery_contracts.support_verifier import SupportAgreement, SupportFinding
 from delivery_copilot.application.support_verifier import SupportSession, verifier_version
 from delivery_copilot.domain.checks import CheckResult
-from delivery_copilot.domain.claim_support import FINDING_TEXTS, SupportPair
+from delivery_copilot.domain.claim_support import CAUGHT_CAVEAT, FINDING_TEXTS, SupportPair
 from evals.errors import EvalError
 from evals.judge.calibration import NOT_MEASURABLE, quadratic_weighted_kappa, shown
 from evals.judge.examples import JudgeData
@@ -93,7 +93,7 @@ class Comparison:
             [(int(c.supported), int(f.supports)) for c, f in self.pairs]
         )
         text = NOT_MEASURABLE if kappa is None else shown(kappa, settings.min_kappa)
-        caught = f"it caught {agreement.caught} of them."
+        caught = f"it caught {agreement.caught} of them ({CAUGHT_CAVEAT})."
         lines = [
             f"The support verifier agreed with you on {agreement.agreed} of "
             f"{agreement.compared} Claims (kappa {text}).",

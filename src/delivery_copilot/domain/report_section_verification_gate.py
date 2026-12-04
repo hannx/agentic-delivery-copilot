@@ -16,7 +16,7 @@ from typing import Final
 
 from delivery_contracts.analyst_output import AnalystOutput
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, SupportStatus
-from delivery_copilot.domain.claim_support import CITATION_SUPPORT
+from delivery_copilot.domain.claim_support import CAUGHT_CAVEAT, CITATION_SUPPORT
 from delivery_copilot.domain.claims import analyst_claims
 from delivery_copilot.domain.run_report import ReportInputs, SectionData, SectionSpec
 
@@ -36,6 +36,10 @@ MODEL_TEXT: Final = (
 PROVISIONAL_TEXT: Final = (
     "Its verdicts are provisional: how far it agrees with the author is not measured yet for"
     " this version of it."
+)
+NONE_UNSUPPORTED: Final = (
+    "the author found no labelled Claim unsupported, so this does not show whether it would"
+    " catch one"
 )
 PACK_TEXT: Final = "The text of the SteerCo Pack is checked by code only."
 ALL_VERIFIED_TEXT: Final = "Every Claim passed."
@@ -103,10 +107,15 @@ def _support_text(support: SupportStatus | None) -> str:
     found = support.agreement
     if found is None:
         return f"{MODEL_TEXT} {PROVISIONAL_TEXT}"
+    caught = (
+        f"it caught {found.caught} of the {found.unsupported} the author found not supported"
+        f" ({CAUGHT_CAVEAT})"
+        if found.unsupported
+        else NONE_UNSUPPORTED
+    )
     return (
         f"{MODEL_TEXT} Measured once on labelled examples, it agreed with the author on"
-        f" {found.agreed} of {found.compared} labelled Claims and caught {found.caught} of the"
-        f" {found.unsupported} the author found not supported."
+        f" {found.agreed} of {found.compared} labelled Claims; {caught}."
     )
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -129,6 +130,16 @@ def test_with_a_tracer_every_call_records_an_agent_call_with_usage_and_cost() ->
     assert second.is_error
     assert second.error == "LLMTurnLimitError"
     assert tracer.cost_summary().cost_usd == Decimal("1.2")
+
+
+def test_a_traced_call_carries_its_budget() -> None:
+    sink = InMemoryTraceSink()
+    fake = FakeLLM(
+        {AgentRole.RISK_ANALYST: [Answer(text="a")]},
+        tracer=RunTracer(sink, Redactor.from_name_pools()),
+    )
+    asyncio.run(fake.call(replace(_request(Answer), max_budget_usd=Decimal("0.05"))))
+    assert sink.events[0].budget_usd == Decimal("0.05")
 
 
 def test_an_exhausted_role_is_not_traced() -> None:

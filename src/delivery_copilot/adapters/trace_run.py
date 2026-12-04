@@ -64,7 +64,7 @@ class RunTracer:
     def record(self, event: TraceEvent) -> None:
         """Redact ``event``, keep it and send it; never raises.
 
-        If redaction fails, only the event's kind, usage, cost and error flag are kept, so
+        If redaction fails, only the event's kind, usage, cost, budget and error flag are kept, so
         the cost summary stays right and no unredacted text leaves. Failures are logged by
         error type only: a message could echo unredacted text.
         """
@@ -78,6 +78,7 @@ class RunTracer:
                     name=REDACTION_FAILED,
                     usage=event.usage,
                     cost_usd=event.cost_usd,
+                    budget_usd=event.budget_usd,
                     is_error=event.is_error,
                     error=REDACTION_FAILED,
                 )

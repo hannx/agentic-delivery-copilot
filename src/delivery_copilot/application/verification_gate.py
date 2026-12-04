@@ -47,7 +47,11 @@ from delivery_copilot.application.agent_steps import (
     call_step,
     step_label,
 )
-from delivery_copilot.application.support_verifier import SupportSession, SupportVerifier
+from delivery_copilot.application.support_verifier import (
+    NOT_CHECKED,
+    SupportSession,
+    SupportVerifier,
+)
 from delivery_copilot.domain.agent_run import (
     AgentPartResult,
     AgentPartStatus,
@@ -61,6 +65,7 @@ from delivery_copilot.domain.claim_support import (
     CITATION_SUPPORT,
     JudgedClaim,
     cited_texts,
+    is_only_quote,
     support_pair,
     support_result,
 )
@@ -90,6 +95,9 @@ MASKED_NOTE: Final = "names masked"
 """Added to the note of an unverified Claim whose person names were masked (G-1)."""
 PROVISIONAL_NOTE: Final = "provisional: the model's agreement with the author is not measured yet"
 """Added to the note of a Claim the support verifier rejected, until its agreement is measured."""
+ESCAPED_NOTE: Final = (
+    f"{NOT_CHECKED}it rejected the Claim, and the revised Claim is one it cannot judge"
+)
 CALL_NOTE_PREFIX: Final = "not revised further: the revision call ended ("
 REVISION_EVENT: Final = "claim_revision"
 """The name of a revision round's trace event."""
@@ -193,6 +201,7 @@ class _Gate:
             found[claim.location] = tuple(result for result in results if not result.passed)
         passed = [claim for claim in claims if not found[claim.location]]
         judged, not_checked = await self.judge(part, passed)
+        not_checked.update(self.escaped(analyst, passed))
         by_location = {claim.location: claim for claim in claims}
         for verdict in judged:
             result = support_result(verdict.finding, by_location[verdict.location])
@@ -204,6 +213,20 @@ class _Gate:
                 detail = f"{part} {location}, attempt {analyst.attempt}: {result.detail}"
                 self.recorder.record(replace(result, detail=detail))
         return _Checked(failing, not_checked, judged)
+
+    def escaped(self, analyst: _Analyst, claims: Sequence[Claim]) -> dict[str, str]:
+        """Why each Claim the model rejected, and can no longer judge as revised, is unverified.
+
+        A Claim revised to only a quote is left out: code checked the quote.
+        """
+        rejected = {judged.location for judged in analyst.judged if not judged.finding.supports}
+        return {
+            claim.location: ESCAPED_NOTE
+            for claim in claims
+            if claim.location in rejected
+            and support_pair(claim, self.texts) is None
+            and not is_only_quote(claim.text)
+        }
 
     async def judge(
         self, part: str, claims: Sequence[Claim]

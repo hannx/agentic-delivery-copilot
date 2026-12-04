@@ -170,6 +170,7 @@ def _agent_call_event(
             role=role,
             model=model,
             input=prompts,
+            budget_usd=request.max_budget_usd,
             is_error=True,
             error=error,
         )
@@ -182,6 +183,7 @@ def _agent_call_event(
         model=model,
         input=prompts,
         output=result.structured_output,
+        budget_usd=request.max_budget_usd,
         metadata={
             "subtype": result.subtype,
             "num_turns": result.num_turns,

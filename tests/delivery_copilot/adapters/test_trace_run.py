@@ -114,6 +114,7 @@ def test_redaction_failure_is_logged_not_raised_and_keeps_only_numbers(
         input=loop,  # type: ignore[arg-type]  # a self-referencing dict is not JsonLike
         usage=Usage(input_tokens=3),
         cost_usd=Decimal("0.5"),
+        budget_usd=Decimal("0.7"),
     )
     with caplog.at_level(logging.WARNING):
         tracer.record(event)
@@ -124,6 +125,7 @@ def test_redaction_failure_is_logged_not_raised_and_keeps_only_numbers(
             name="[redaction failed]",
             usage=Usage(input_tokens=3),
             cost_usd=Decimal("0.5"),
+            budget_usd=Decimal("0.7"),
             error="[redaction failed]",
         )
     ]
