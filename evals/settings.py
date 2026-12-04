@@ -61,6 +61,39 @@ class RepeatSettings(ContractModel):
     """A score from fewer runs within this share of its threshold is flagged."""
 
 
+Count = Annotated[int, Field(strict=True, ge=1)]
+Seconds = Annotated[ExactDecimal, Field(ge=0)]
+
+
+class JudgeSettings(ContractModel):
+    """The cross-family judge: its model, price, limits and calibration rule (Story 4.3)."""
+
+    model: SourceId = "mistral-large-4-0"
+    input_usd_per_million: PositiveMoney = Decimal("0.70")
+    output_usd_per_million: PositiveMoney = Decimal("2.10")
+    max_usd: PositiveMoney = Decimal(1)
+    """Spend cap of one ``calibrate`` or ``score`` command."""
+    min_kappa: Rate = Decimal("0.6")
+    """Agreement with the author a rubric needs before its scores may pass or fail."""
+    min_examples: Count = 15
+    """Labelled examples a rubric needs before its scores may pass or fail."""
+    pass_score: Annotated[int, Field(strict=True, ge=1, le=5)] = 4
+    examples_per_rubric: Count = 16
+    items_per_rubric_and_repeat: Count = 30
+    """Items of an eval the judge scores, at most, per rubric and repeat."""
+    pause_seconds: Seconds = Decimal("1.5")
+    """Shortest time between two calls."""
+    retries: Annotated[int, Field(strict=True, ge=0)] = 5
+    first_wait_seconds: Seconds = Decimal(2)
+    """Wait before the first retry when the API names none; it doubles each time."""
+    max_wait_seconds: Seconds = Decimal(60)
+    timeout_seconds: Annotated[Seconds, Field(gt=0)] = Decimal(60)
+    max_tokens: Count = 500
+    """Longest reply, in tokens."""
+    week_run_usd: PositiveMoney = Decimal("0.1743")
+    """Measured cost of one Weekly Run (spec 3-8), until a stored eval gives a newer one."""
+
+
 class EvalSettings(ContractModel):
     """The validated eval settings file."""
 
@@ -69,6 +102,7 @@ class EvalSettings(ContractModel):
     traps: TrapSettings = TrapSettings()
     smoke: SmokeSettings = SmokeSettings()
     repeats: RepeatSettings = RepeatSettings()
+    judge: JudgeSettings = JudgeSettings()
 
 
 def load_eval_settings(path: Path = DEFAULT_SETTINGS_PATH) -> EvalSettings:

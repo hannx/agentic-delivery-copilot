@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from delivery_contracts.analyst_output import AnalystSignal, Basis, Statement, SuspectedInjection
 from delivery_contracts.answer_key import (
     CRSourceType,
@@ -57,6 +59,7 @@ from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.scope_assessment import CRCandidate, ScopeAssessment
 from delivery_copilot.domain.tracing import RunCost, Usage
 from delivery_copilot.domain.untrusted_text import mark_untrusted
+from evals.judge.items import JudgeItem
 from evals.outputs import (
     CitedUtterance,
     CRCandidateOutput,
@@ -383,3 +386,30 @@ def test_run_outputs_round_trip_through_json() -> None:
     assert RunOutputs() == RunOutputs.model_validate({})
     assert isinstance(outputs.risk_ranges[0], RiskRangeOutput)
     assert isinstance(outputs.cr_candidates[0], CRCandidateOutput)
+
+
+def test_capture_stores_the_judge_items_of_the_run() -> None:
+    outputs = capture_run(_started(), _key_week())
+
+    assert {item.rubric.value for item in outputs.judge_items} == {
+        "claim_support",
+        "risk_description",
+        "run_report_tone",
+    }
+    assert capture_run(_started(with_agents=False), _key_week()).judge_items == ()
+
+
+def test_a_failing_judge_item_extraction_never_loses_the_run(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(started: StartedRun) -> tuple[JudgeItem, ...]:
+        raise RuntimeError("secret text")
+
+    monkeypatch.setattr("evals.outputs.run_judge_items", broken)
+
+    outputs = capture_run(_started(), _key_week())
+
+    assert outputs.judge_items == ()
+    assert outputs.completed_parts == ("risk", "scope")
+    assert "RuntimeError" in caplog.text
+    assert "secret text" not in caplog.text

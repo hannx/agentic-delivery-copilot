@@ -30,3 +30,23 @@ scope_creep_storyline_id = "SL-3"        # three new reports and a reopened Work
 [repeats]
 quoted_runs = 3
 near_threshold_share = "0.1"
+
+# The cross-family judge (Story 4.3): `copilot-judge`, never part of the product.
+# Prices: docs.mistral.ai, read 2026-12-04, in US dollars per million tokens.
+[judge]
+model = "mistral-large-4-0"        # cheaper: mistral-small-4-0-26-03 at 0.15 and 0.60
+input_usd_per_million = "0.70"
+output_usd_per_million = "2.10"
+max_usd = "1"                      # spend cap of one calibrate or score command
+min_kappa = "0.6"                  # agreement needed before a score may pass or fail
+min_examples = 15                  # labelled examples needed before a score may pass or fail
+pass_score = 4                     # the judge threshold, of 5
+examples_per_rubric = 16           # examples the author labels, per rubric
+items_per_rubric_and_repeat = 30   # items of an eval the judge scores, at most
+pause_seconds = "1.5"              # shortest time between two calls
+retries = 5                        # tries after a rate limit or a connection error
+first_wait_seconds = "2"           # doubles each time, unless the API names a wait
+max_wait_seconds = "60"
+timeout_seconds = "60"
+max_tokens = 500                   # longest reply
+week_run_usd = "0.1743"            # measured cost of one Weekly Run (spec 3-8)
