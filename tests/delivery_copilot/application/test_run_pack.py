@@ -153,3 +153,13 @@ def test_the_cli_names_the_pack_and_how_to_change_it_or_what_is_missing(tmp_path
     assert "steerco-pack-v1.pptx" in drafted
     assert f'copilot edit --run {run_id} "<request>"' in drafted
     assert "Notice: SteerCo Pack: Failed" in printed(LLMCallError("x"))
+
+
+def test_when_the_pack_spends_the_cap_the_cover_message_is_not_called(tmp_path: Path) -> None:
+    model = _Model(run_core_output(), run_rest_output(), run_cover_output(), cost=Decimal(1))
+    started = _run(tmp_path, model)  # three analysts and two pack calls spend the whole cap
+    assert len(model.pack_caps) == 2
+    assert _version(tmp_path, started).cover_message == PLACEHOLDER_BULLETS
+    [entry] = _entries(tmp_path, started)
+    assert entry.error_type is ErrorType.BUDGET_EXHAUSTED
+    assert entry.detail.startswith("Cover message not drafted")

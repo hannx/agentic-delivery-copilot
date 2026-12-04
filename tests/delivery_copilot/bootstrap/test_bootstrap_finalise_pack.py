@@ -24,9 +24,11 @@ from typer.testing import CliRunner
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.bootstrap.justify_number import justify_number_weekly
 from delivery_copilot.bootstrap.weekly_run import finalise_weekly
 from delivery_copilot.cli.main import create_app
-from delivery_copilot.domain.errors import SourceChangedError
+from delivery_copilot.domain.errors import NoPackDraftError, SourceChangedError
+from delivery_copilot.domain.number_justifications import JustifyNumberCommand
 from delivery_copilot.ports.source import SourcePort
 
 INTERNAL = re.compile(r"\b(?:(?:FIN|INT|SCM|TST)-\d{3}|P-\d{3}|TR-\d\d|SIG-\d{3})")
@@ -215,3 +217,12 @@ def test_every_removed_citation_is_in_its_slides_notes_after_the_presenting_sent
 def test_finalising_is_deterministic(tmp_path: Path) -> None:
     first, second = (_fixed(tmp_path / name).finalise() for name in ("one", "two"))
     assert _files(first.final_folder) == _files(second.final_folder)
+
+
+def test_a_run_without_a_pack_has_no_number_to_justify(tmp_path: Path) -> None:
+    started = run_demo_week(week=5, runs_dir=tmp_path)
+    command = JustifyNumberCommand(
+        run_id=started.record.run_id, location=SUPPORT_LOCATION, value="EUR 1", reason="x"
+    )
+    with pytest.raises(NoPackDraftError, match="nothing was recorded"):
+        justify_number_weekly(command=command, program_id="PRG-ERP", runs_dir=tmp_path)

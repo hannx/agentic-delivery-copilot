@@ -4,8 +4,8 @@ How a delivery team runs with the copilot: who decides, the weekly rhythm, how a
 
 **Numbers** are a cited study result (no eval report exists yet, Stories 4.5 and 7.2), `[ASSUMPTION]` (owner to confirm or measure), `[PLACEHOLDER: source]` (outside benchmark, context only), or `[PRD cap]` / `[config]` (design limit, not a result: [PRD][prd], [Program config](../config/programs/PRG-ERP.toml)).
 
-**What exists today.** Built: Weekly Run, Run Report, analysts, Follow-up Run, read-only MCP server, verification gate, Overrides, Error Log, guard hooks, DM-reported misses (Story 5.8), eval runner and eval report (Epic 4). SteerCo Pack: template, Pack writer, cover message, client-safe and number checks, DM edits with versions and an edit log (Stories 5.2–5.6), tested with a faked model and not yet part of the Weekly Run.
-To build (Phase 1): readiness checks, finalisation and the send copy (Story 5.7); the Pack in the Weekly Run; the cross-family judge (Story 4.3); the Citation support verifier (Story 3.10).
+**What exists today.** Built: Weekly Run, Run Report, analysts, Follow-up Run, read-only MCP server, verification gate, Overrides, Error Log, guard hooks, DM-reported misses (Story 5.8), eval runner and eval report (Epic 4). SteerCo Pack: template, Pack writer, cover message, client-safe and number checks, DM edits with versions and an edit log (Stories 5.2–5.6), part of the Weekly Run, with readiness checks, finalisation and the send copy (Story 5.7), tested with a faked model.
+To build (Phase 1): the cross-family judge (Story 4.3); the Citation support verifier (Story 3.10).
 Phase 2: Slack and Tech Lead Digest (Epic 8), Standing Rules (Epic 9), Critic agent (Epic 10). Vision: technical telemetry.
 
 ## 1. Who decides what
@@ -19,7 +19,7 @@ The copilot proposes; people decide. A Signal's Signal Category fixes the copilo
 | 3 | Systemic overspend | Analysis for DM only; never sent to the Tech Lead directly | Delivery Manager | Copilot | DM | Tech Lead (by the DM) | — | Built |
 | 4 | Hidden Scope Creep | Candidate collection (draft CR register) | Delivery Manager | Copilot | DM | — | Stakeholders (approve the CR at SteerCo) | Built |
 | 5 | Risk Scores, RAG Statuses and RAID | Advisory: proposes, never sets | Delivery Manager | Copilot | DM | — | — | Built |
-| 6 | Escalation to the client | None: drafts only | Stakeholders, sent by the DM | Copilot (Draft), DM (send) | DM | — | Stakeholders | Draft and checks built; finalisation Story 5.7 |
+| 6 | Escalation to the client | None: drafts only | Stakeholders, sent by the DM | Copilot (Draft), DM (send) | DM | — | Stakeholders | Built (Stories 5.2–5.7) |
 | 7 | Data quality and integrity | Full (flag only; never corrects source data) | Delivery Manager | Copilot | DM | Data owner | — | Built |
 
 Channel: Run Report for rows 3–5 and 7; Slack for rows 1–2 (Phase 2); SteerCo Pack for row 6. This table is the source for the README autonomy diagram (Story 7.7).
@@ -38,7 +38,7 @@ Channel: Run Report for rows 3–5 and 7; Slack for rows 1–2 (Phase 2); SteerC
 |---|---|---|---|
 | G-1 | Work Items, not people | Rating workers is high-risk AI (AI Act Annex III 4(b)) | [`people_checks.py`](../src/delivery_copilot/domain/people_checks.py) |
 | G-2 | Financial Barrier: no money to engineers | Tech Leads own quality and timing, not margin | Phase 2 (Epic 8, FR-48) |
-| G-3 | Two Keys for external communication | A wrong quote or date sent to the client cannot be taken back | Speaker ID and quote checks ([`claim_checks.py`](../src/delivery_copilot/domain/claim_checks.py)); SOW/date checks and DM finalisation: Story 5.7 (to build) |
+| G-3 | Two Keys for external communication | A wrong quote or date sent to the client cannot be taken back | Speaker ID and quote checks ([`claim_checks.py`](../src/delivery_copilot/domain/claim_checks.py)); DM finalisation ([`final_pack.py`](../src/delivery_copilot/application/final_pack.py)); SOW/date checks to build |
 | G-4 | Visible Overrides | Status reports are biased about 60% of the time, mostly toward optimism (Keil et al. 2014) | [`overrides.py`](../src/delivery_copilot/domain/overrides.py) |
 | G-5 | Automated checks first, human review second | Reviewers miss AI errors (automation bias) | [`claim_checks.py`](../src/delivery_copilot/domain/claim_checks.py), [`error_log.py`](../src/delivery_contracts/error_log.py) |
 | G-6 | Alert discipline | Alert overload makes people ignore alerts | Phase 2 (Epic 8, FR-29) |
