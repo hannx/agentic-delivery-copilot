@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 from sample_pack_draft import sample_cover_message_output, sample_draft
-from sample_steerco_pack import sample_registry, sample_state
+from sample_steerco_pack import sample_records, sample_state
 
 from delivery_contracts.signals import UtteranceCitation, WorkItemCitation
 from delivery_contracts.steerco_pack import PackClaim, SteercoPack
@@ -20,16 +20,7 @@ from delivery_copilot.domain.pack_text_checks import (
     unverified_pack_claims,
 )
 
-SAID = "Honestly we just want one more small export format before the go live weekend"
-RECORDS = ClaimRecords(
-    utterances={"TR-07-3-U06": SpokenText("SPK-01", claim_words(SAID))},
-    work_items={
-        "WI-142": (claim_words("Run the second data migration rehearsal for the finance team"),),
-        "WI-207": (claim_words("Vendor API"),),
-    },
-    registry=sample_registry(),
-    change_request_ids=frozenset({"CR-007"}),
-)
+RECORDS = sample_records()
 
 
 def _found(
@@ -129,7 +120,7 @@ def test_a_transcript_quote_is_found_with_or_without_quote_marks(text: str) -> N
 
 
 def test_a_work_item_title_read_out_in_a_meeting_is_not_a_quote() -> None:
-    title = "run the second data migration rehearsal for the finance team"
+    title = "run the second data migration rehearsal"
     said = {**RECORDS.utterances, "TR-07-3-U07": SpokenText("SPK-01", claim_words(f"We {title}"))}
     assert _found(_with_text(f"Next: {title}"), replace(RECORDS, utterances=said)) == []
 
