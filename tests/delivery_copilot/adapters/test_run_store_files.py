@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import stat
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -167,8 +168,32 @@ def _in_review(tmp_path: Path) -> tuple[FileRunStore, RunRecord, Path]:
     return store, record, folder
 
 
-def _finalise(store: FileRunStore, record: RunRecord) -> Path:
-    return store.finalise_run(record, signals=SIGNALS, facts=FACTS, finalised_at=FINALISED)
+def _finalise(
+    store: FileRunStore, record: RunRecord, pack_files: Mapping[str, bytes] | None = None
+) -> Path:
+    return store.finalise_run(
+        record,
+        signals=SIGNALS,
+        facts=FACTS,
+        finalised_at=FINALISED,
+        pack_files=pack_files or {},
+    )
+
+
+def test_the_packs_files_are_final_with_their_hashes(tmp_path: Path) -> None:
+    store, record, _ = _in_review(tmp_path)
+    final = _finalise(store, record, {"steerco-pack.pptx": b"deck"})
+    assert (final / "steerco-pack.pptx").read_bytes() == b"deck"
+    manifest = json.loads((final / MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert manifest["files"]["steerco-pack.pptx"] == hashlib.sha256(b"deck").hexdigest()
+
+
+def test_a_pack_file_never_leaves_the_final_folder(tmp_path: Path) -> None:
+    store, record, folder = _in_review(tmp_path)
+    with pytest.raises(ValueError, match="not a file name"):
+        _finalise(store, record, {"../steerco-pack.pptx": b"deck"})
+    assert (folder / "review").is_dir()
+    assert not (folder / FINAL_FOLDER).exists()
 
 
 def test_finalising_writes_final_with_four_files_and_removes_review(tmp_path: Path) -> None:

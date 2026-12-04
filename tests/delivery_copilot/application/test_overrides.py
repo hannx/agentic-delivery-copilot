@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -182,6 +182,7 @@ class _MemoryRunStore:
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         raise NotImplementedError  # pragma: no cover
 

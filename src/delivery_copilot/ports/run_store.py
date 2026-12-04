@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -59,11 +59,13 @@ class RunStorePort(Protocol):
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         """Write the run's immutable ``final/`` folder and remove its ``review/`` folder.
 
         ``final/`` holds the Run Report page from review, the run's Fact Registry (every fact
-        in full), the Signals and a manifest with the SHA-256 of each file; its files are read-only.
+        in full), the Signals, the SteerCo Pack's ``pack_files`` by name (none without a pack) and
+        a manifest with the SHA-256 of each file; its files are read-only.
 
         Returns:
             The ``final/`` folder.

@@ -1,30 +1,30 @@
 """The ``copilot`` command line (AD-13): run, finalise, override, ask, edit, eval, eval-report.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it was
-compared with; ``copilot finalise --run <run_id>`` makes a run final; ``copilot override
-<kind>`` records the DM's Override on a run in review (``cli/override.py``); ``copilot ask --run
-<run_id> "<question>"`` asks a Follow-up question on a recorded run (Story 6.2), prints the
-answer with its values filled in by code and the Follow-up Run Report page, and exits with 1
-when the orchestrator gave no answer. The CLI parses arguments, configures logging and calls the
-composition root; it never builds adapters itself. Known failures end with one message on stderr
-and exit code 1. ``--disable-source <operation>`` (repeatable) turns a week operation off for
-this run, so its data becomes a data gap; any other value is a usage error (exit code 2).
-``copilot eval --seed <dev|heldout> --weeks <a-b> --repeats <n>`` runs a seed's weeks in fresh
-state scopes and scores them against the answer key, then asks the key's Follow-up question once
-(the Follow-up case), and ends with the scores to quote (median and min-max over the repeats);
-``--code-only`` leaves the agent steps and the Follow-up out, so no model is called; ``--smoke``
-runs once on the one answer-key week that holds the Scope Creep storyline, the misattribution
-trap and a seeded injection, against its own spend cap, and prints catalogue evals 1, 4, 5 and
-7; ``--runs-dir`` names where the DM's state is read (no entry written, no state created) to
-count the errors people caught that checks missed (SM-C3). ``copilot report-miss`` logs such an
-error on a recorded run (``cli/report_miss.py``, Story 5.8). ``copilot edit --run <run_id>
-"<request>"`` changes the run's SteerCo Pack draft in plain language and writes its next version
-(``cli/edit.py``, Story 5.6); ``copilot justify-number`` keeps a pack number that differs from
-its source (``cli/justify_number.py``, Story 5.7). ``copilot eval-report`` writes
-``evals/report.md`` from the stored eval results, with no model call (Story 4.5). This module is
-the one declared place where product code imports ``evals`` (``evals.command`` and
-``evals.report_command``): it wires the composition root's week runner into the eval, so
-``evals`` never imports adapters.
+compared with; ``copilot finalise --run <run_id>`` makes a run final once its SteerCo Pack is
+ready; ``copilot override <kind>`` records the DM's Override on a run in review
+(``cli/override.py``); ``copilot ask --run <run_id> "<question>"`` asks a Follow-up question on
+a recorded run (Story 6.2), prints the answer with its values filled in by code and the
+Follow-up Run Report page, and exits with 1 when the orchestrator gave no answer. The CLI parses
+arguments, configures logging and calls the composition root; it never builds adapters itself.
+Known failures end with one message on stderr and exit code 1. ``--disable-source <operation>``
+(repeatable) turns a week operation off for this run, so its data becomes a data gap; any other
+value is a usage error (exit code 2). ``copilot eval --seed <dev|heldout> --weeks <a-b>
+--repeats <n>`` runs a seed's weeks in fresh state scopes and scores them against the answer
+key, then asks the key's Follow-up question once (the Follow-up case), and ends with the scores
+to quote (median and min-max over the repeats); ``--code-only`` leaves the agent steps and the
+Follow-up out, so no model is called; ``--smoke`` runs once on the one answer-key week that
+holds the Scope Creep storyline, the misattribution trap and a seeded injection, against its own
+spend cap, and prints catalogue evals 1, 4, 5 and 7; ``--runs-dir`` names where the DM's state
+is read (no entry written, no state created) to count the errors people caught that checks
+missed (SM-C3). ``copilot report-miss`` logs such an error on a recorded run
+(``cli/report_miss.py``, Story 5.8). ``copilot edit --run <run_id> "<request>"`` changes the
+run's SteerCo Pack draft in plain language and writes its next version (``cli/edit.py``, Story
+5.6); ``copilot justify-number`` keeps a pack number that differs from its source
+(``cli/justify_number.py``, Story 5.7). ``copilot eval-report`` writes ``evals/report.md`` from
+the stored eval results, with no model call (Story 4.5). This module is the one declared place
+where product code imports ``evals`` (``evals.command`` and ``evals.report_command``): it wires
+the composition root's week runner into the eval, so ``evals`` never imports adapters.
 """
 
 from __future__ import annotations
@@ -429,7 +429,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             Path | None, typer.Option("--runs-dir", help="Root of the run folders.")
         ] = None,
     ) -> None:
-        """Finalise a run in review: write its final/ folder and record it as final."""
+        """Finalise a run in review once its SteerCo Pack is ready; the copilot sends nothing."""
         configure(env)
         options: dict[str, object] = {"run_id": run}
         if program is not None:
@@ -442,6 +442,8 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             typer.echo(f"Error: {error}", err=True)
             raise typer.Exit(EXIT_FAILED) from error
         typer.echo(f"Run {finalised.record.run_id} finalised: {finalised.final_folder}")
+        for name in finalised.pack_files:
+            typer.echo(f"- {finalised.final_folder / name}")
 
     return app
 

@@ -17,7 +17,7 @@ import re
 import shutil
 import stat
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Final
@@ -278,6 +278,7 @@ class FileRunStore:
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         """Write ``final/`` through a temporary folder renamed into place; delete ``review/``.
 
@@ -306,6 +307,7 @@ class FileRunStore:
                 signals=signals,
                 facts=facts,
                 finalised_at=finalised_at,
+                pack_files=pack_files,
             )
             temporary.rename(final)
         except BaseException:
@@ -313,6 +315,15 @@ class FileRunStore:
             raise
         shutil.rmtree(review)
         return final
+
+
+def _checked_file(name: str) -> str:
+    """``name`` if it is one plain file name, e.g. ``steerco-pack.pptx``."""
+    _checked_name(Path(name).stem)
+    if Path(name).name != name:
+        msg = f"{name!r} is not a file name"
+        raise ValueError(msg)
+    return name
 
 
 def _unreadable(record: RunRecord, version: int) -> str:
@@ -332,8 +343,10 @@ def _write_final_files(  # noqa: PLR0913  # the run and each part of its final r
     signals: Sequence[TrackedSignal],
     facts: Sequence[Fact],
     finalised_at: datetime,
+    pack_files: Mapping[str, bytes],
 ) -> None:
     files = {
+        **{_checked_file(name): content for name, content in pack_files.items()},
         RUN_REPORT_FILE: page,
         FACT_REGISTRY_FILE: _json_bytes(
             {

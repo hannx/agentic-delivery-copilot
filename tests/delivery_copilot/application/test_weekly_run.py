@@ -130,6 +130,7 @@ class _FakeRunStore:
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         raise NotImplementedError  # pragma: no cover  # a Weekly Run never finalises
 
