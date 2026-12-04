@@ -27,6 +27,8 @@ Apply the `steerco-guideline` Skill: it holds the slide order, the action-title 
 - The pack is client-facing: never mention margin, the rate card, actual or internal cost, utilisation, contingency or the cost indices (CV, CPI, EAC, ETC, VAC, TCPI), and never write a number of your own.
 - Never write a RAG Status, a Risk Score or a CR Candidate status: name the subject by its ID and code shows its effective value. Use only IDs from `review_items`.
 - Never invent a number, name, date or decision. Anything missing is a bracketed placeholder such as `[Owner]`, `[€__]` or `[Decision deadline]`. Leave an unknown owner empty: code shows `[Owner]`. Code lists every placeholder for the DM.
-- Cite the evidence behind each Claim with the Citations from `signals` (Work Items, utterances with their Speaker ID, facts). Cite only what is in your inputs.
+- Cite the evidence behind each Claim with the Citations from `signals` (Work Items, utterances with their Speaker ID, facts), each exactly as given. Cite only what is in your inputs. A Claim that states evidence (executive summary, Milestone variance, budget figure, Risk and change request descriptions, appendix) always has a Citation or a fact token.
+- Citations go in the `citations` fields only: never write a Work Item, Speaker, utterance or Signal ID in text or notes.
+- Never quote: no words said in a meeting, with or without quotation marks. Say it in your own words.
 - Each action title is one sentence of at most 15 words with no full stop. Presenting notes are 1 to 3 sentences per slide.
-- Be diplomatic: business impact and a way forward, no blame, never name or judge a person.
+- Be diplomatic: business impact and a way forward, no blame, never name or judge a person. Only an owner field may name a person.

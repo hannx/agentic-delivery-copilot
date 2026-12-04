@@ -15,7 +15,9 @@ failing blocks go back to the call that wrote them, with the ``pack_revision`` r
 marked block of failures, for at most :data:`MAX_REVISIONS` rounds; each round re-checks the
 whole draft. Each failed check of each attempt writes one Error Log entry. Text written by
 code is never sent to the model. What still fails stays in the draft as an ``unverified``
-open item.
+open item. Given the run's :class:`ClaimRecords`, each block gets every text check
+(:func:`check_pack_text`: Citations, people, internal IDs, quotes too). A rest or revision
+call that fails writes one Error Log entry.
 """
 
 from __future__ import annotations
@@ -28,13 +30,16 @@ from typing import Final
 
 from pydantic import BaseModel
 
+from delivery_contracts.error_log import ErrorType
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_writer import PackCoreOutput, PackRestOutput
 from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.agents.prompts import load_prompt
 from delivery_copilot.agents.untrusted_data import with_untrusted_data_rule
+from delivery_copilot.application.agent_steps import AGENT_CALL_CHECK
 from delivery_copilot.application.verification_gate import MAX_REVISIONS
-from delivery_copilot.domain.checks import error_log_entry
+from delivery_copilot.domain.checks import CheckResult, error_log_entry
+from delivery_copilot.domain.claim_checks import ClaimRecords
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.pack_checks import (
     CheckedPackDraft,
@@ -45,13 +50,14 @@ from delivery_copilot.domain.pack_checks import (
 )
 from delivery_copilot.domain.pack_draft import PackDraft, assemble_pack_draft
 from delivery_copilot.domain.pack_revision import mark_pack_revision
+from delivery_copilot.domain.pack_text_checks import check_pack_text
 from delivery_copilot.domain.pack_writer_inputs import (
     PackPart,
     PackWriterInputs,
     render_pack_writer_inputs,
 )
 from delivery_copilot.ports.clock import Clock
-from delivery_copilot.ports.llm import LLMCallError, LLMPort, LLMRequest
+from delivery_copilot.ports.llm import LLMCallError, LLMError, LLMPort, LLMRequest
 from delivery_copilot.ports.state import ErrorLogPort, PackActionsStatePort
 
 PACK_WRITER_PROMPT: Final = "pack_writer"
@@ -130,7 +136,12 @@ class _Parts:
 
 
 async def _draft_parts(
-    llm: LLMPort, inputs: PackWriterInputs, *, core_only: bool, cap: Decimal | None
+    llm: LLMPort,
+    inputs: PackWriterInputs,
+    *,
+    core_only: bool,
+    cap: Decimal | None,
+    recorder: _Recorder | None = None,
 ) -> _Parts:
     core = await llm.call(build_pack_core_request(inputs, max_budget_usd=cap))
     rest: PackRestOutput | None = None
@@ -138,6 +149,8 @@ async def _draft_parts(
         try:
             rest = await llm.call(build_pack_rest_request(inputs, core, max_budget_usd=cap))
         except LLMCallError as error:
+            if recorder is not None:
+                recorder.call_failed("rest", error)
             logger.warning(
                 "Pack writer rest call failed (%s); Budget, Actions and Appendix are placeholders",
                 type(error).__name__,
@@ -191,17 +204,25 @@ class _Recorder:
         for failure in failures:
             result = failure.result
             detail = f"Pack writer attempt {attempt}: {result.detail}"
-            entry = error_log_entry(
-                replace(result, detail=detail),
-                program_id=self.program_id,
-                run_id=self.run_id,
-                recorded_at=self.clock.now(),
-            )
-            try:
-                self.error_log.record_error(entry)
-            except StateError as error:
-                # Error type only: the message could hold a local path.
-                logger.error("could not write the Error Log: %s", type(error).__name__)
+            self._write(replace(result, detail=detail))
+
+    def call_failed(self, call: str, error: LLMError) -> None:
+        """Write one entry for a failed ``call`` (rest or revision), with its redacted reason."""
+        detail = f"Pack writer {call} call failed: {error.detail or type(error).__name__}"
+        self._write(CheckResult.failed(AGENT_CALL_CHECK, ErrorType.AGENT_CALL_FAILED, detail))
+
+    def _write(self, result: CheckResult) -> None:
+        entry = error_log_entry(
+            result,
+            program_id=self.program_id,
+            run_id=self.run_id,
+            recorded_at=self.clock.now(),
+        )
+        try:
+            self.error_log.record_error(entry)
+        except StateError as error:
+            # Error type only: the message could hold a local path.
+            logger.error("could not write the Error Log: %s", type(error).__name__)
 
 
 def _model_part(location: str, parts: _Parts) -> PackPart | None:
@@ -221,6 +242,15 @@ def _by_part(
     return {part: tuple(found) for part, found in grouped.items()}
 
 
+def _check(
+    draft: PackDraft, inputs: PackWriterInputs, records: ClaimRecords | None
+) -> tuple[TextFailure, ...]:
+    """Every text check with the run's records, else the client-text checks alone."""
+    if records is None:
+        return check_pack_draft(draft, inputs.registry)
+    return check_pack_text(draft.pack, draft.notes, None, inputs.state, records)
+
+
 async def _revise(  # noqa: PLR0913  # the round: model, inputs, parts, failures, attempt, cap
     llm: LLMPort,
     inputs: PackWriterInputs,
@@ -229,6 +259,7 @@ async def _revise(  # noqa: PLR0913  # the round: model, inputs, parts, failures
     *,
     attempt: int,
     cap: Decimal | None,
+    recorder: _Recorder,
 ) -> _Round:
     """One revision round: the failing core first, then the failing rest given that core.
 
@@ -251,6 +282,7 @@ async def _revise(  # noqa: PLR0913  # the round: model, inputs, parts, failures
             )
             revised = True
     except LLMCallError as error:
+        recorder.call_failed("revision", error)
         logger.warning(
             "Pack writer revision call failed (%s); failing text stays unverified",
             type(error).__name__,
@@ -297,6 +329,7 @@ async def write_checked_steerco_pack(  # noqa: PLR0913  # the inputs and every p
     run_id: str,
     core_only: bool = False,
     max_budget_usd: Decimal | None = None,
+    records: ClaimRecords | None = None,
 ) -> CheckedPackDraft:
     """Draft the SteerCo Pack, check its client text, revise at most twice (FR-42).
 
@@ -309,6 +342,7 @@ async def write_checked_steerco_pack(  # noqa: PLR0913  # the inputs and every p
         core_only: Skip the rest call; its slides become placeholders.
         max_budget_usd: The spend cap for the draft and both revision rounds; each call
             gets an equal share (:data:`CHECKED_CALLS`), so together they never exceed it.
+        records: The run's records, to check Citations, people, IDs and quotes too.
 
     Raises:
         LLMError: As :func:`write_steerco_pack`; and a revision call failing with anything
@@ -318,18 +352,20 @@ async def write_checked_steerco_pack(  # noqa: PLR0913  # the inputs and every p
     """
     cap = None if max_budget_usd is None else max_budget_usd / CHECKED_CALLS
     recorder = _Recorder(error_log, clock, inputs.program_id, run_id)
-    parts = await _draft_parts(llm, inputs, core_only=core_only, cap=cap)
+    parts = await _draft_parts(llm, inputs, core_only=core_only, cap=cap, recorder=recorder)
     draft = _assemble(inputs, parts)
-    attempts: tuple[tuple[TextFailure, ...], ...] = (check_pack_draft(draft, inputs.registry),)
+    attempts: tuple[tuple[TextFailure, ...], ...] = (_check(draft, inputs, records),)
     recorder.record(attempts[-1], attempt=1)
     revisions, note = 0, None
     while note is None and revisions < MAX_REVISIONS and (failing := _by_part(attempts[-1], parts)):
-        done = await _revise(llm, inputs, parts, failing, attempt=revisions + 2, cap=cap)
+        done = await _revise(
+            llm, inputs, parts, failing, attempt=revisions + 2, cap=cap, recorder=recorder
+        )
         note = done.note
         if done.revised:
             revisions, parts = revisions + 1, done.parts
             draft = _assemble(inputs, parts)
-            attempts = (*attempts, check_pack_draft(draft, inputs.registry))
+            attempts = (*attempts, _check(draft, inputs, records))
             recorder.record(attempts[-1], attempt=revisions + 1)
     if attempts[-1]:
         logger.warning(
