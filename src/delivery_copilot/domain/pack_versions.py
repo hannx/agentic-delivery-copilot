@@ -51,6 +51,8 @@ class EditWarningKind(StrEnum):
     NUMBER_NOT_FROM_SOURCE = "number_not_from_source"
     UNCITED_CLAIM = "uncited_claim"
     PLACEHOLDER = "placeholder"
+    TEXT_CHECK = "text_check"
+    """A Citation, person, internal ID or quote check failed."""
 
 
 class VersionNotes(ContractModel):

@@ -121,6 +121,7 @@ def test_warning_kinds_are_named_for_the_dm() -> None:
         "number_not_from_source",
         "uncited_claim",
         "placeholder",
+        "text_check",
     ]
     assert _entry(2, warnings=(EditWarningKind.PLACEHOLDER,)).warnings == (
         EditWarningKind.PLACEHOLDER,

@@ -19,7 +19,7 @@ import typer
 
 from delivery_copilot.application.pack_edits import AppliedEdit
 from delivery_copilot.domain.errors import CopilotError
-from delivery_copilot.domain.pack_edits import parse_pack_edit_command
+from delivery_copilot.domain.pack_edits import ChangedText, parse_pack_edit_command
 
 EXIT_FAILED: Final = 1
 
@@ -31,12 +31,19 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def _changed(change: ChangedText) -> str:
+    line = f'- {change.location}: "{change.old}" → "{change.new}"'
+    if change.citations is None:
+        return line
+    return f"{line}; cites {change.citations[0]} → {change.citations[1]}"
+
+
 def edit_text(applied: AppliedEdit) -> str:
     """Return what ``copilot edit`` prints for ``applied``."""
     lines = [
         f"SteerCo Pack version {applied.version.version} of run {applied.record.run_id} written.",
         "Changed:",
-        *(f'- {c.location}: "{c.old}" → "{c.new}"' for c in applied.changes),
+        *(_changed(change) for change in applied.changes),
     ]
     if applied.warnings:
         lines.append("Warnings:")

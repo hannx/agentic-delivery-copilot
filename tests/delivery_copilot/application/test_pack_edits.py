@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -12,6 +12,7 @@ import anyio
 import pytest
 from sample_pack_checks import MARGIN_FACT, leak_registry
 from sample_pack_draft import sample_draft
+from sample_steerco_pack import CONTEXT, sample_records, sample_state
 
 from delivery_contracts.error_log import ErrorLogEntry, ErrorType
 from delivery_contracts.facts import Fact
@@ -22,11 +23,11 @@ from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.application.pack_edits import (
     AppliedEdit,
-    PackRenderer,
     build_pack_edit_request,
     handle_pack_edit,
     save_first_pack_version,
 )
+from delivery_copilot.application.pack_review import PackReview
 from delivery_copilot.domain.dm_request import DM_REQUEST_OPEN
 from delivery_copilot.domain.errors import (
     NoPackDraftError,
@@ -39,6 +40,7 @@ from delivery_copilot.domain.errors import (
 )
 from delivery_copilot.domain.history import StoredRun
 from delivery_copilot.domain.pack_edits import PackEditCommand
+from delivery_copilot.domain.pack_review import PackReviewInputs
 from delivery_copilot.domain.pack_versions import (
     EditWarningKind,
     PackEditEntry,
@@ -47,6 +49,7 @@ from delivery_copilot.domain.pack_versions import (
     RenderedPack,
 )
 from delivery_copilot.domain.runs import RunRecord
+from delivery_copilot.domain.steerco_deck_view import SlideKind, SteercoDeck
 from delivery_copilot.domain.untrusted_text import OPEN_MARKER
 from delivery_copilot.ports.llm import LLMCallError, LLMPort
 
@@ -153,9 +156,13 @@ def _run(
     setup: _Setup,
     request: str = "Shorten the first decision title",
     *,
-    renderer: PackRenderer | None = None,
+    review: PackReview | None = None,
     max_budget_usd: Decimal | None = None,
 ) -> AppliedEdit:
+    async def load(stored: StoredRun) -> PackReview | None:
+        assert stored.record == _record()
+        return review
+
     async def edit() -> AppliedEdit:
         return await handle_pack_edit(
             PackEditCommand(run_id=RUN, request=request),
@@ -164,11 +171,24 @@ def _run(
             store=setup.store,
             llm_factory=setup.factory,
             clock=_Clock(),
-            renderer=renderer,
+            review_loader=load,
             max_budget_usd=max_budget_usd,
         )
 
     return anyio.run(edit)
+
+
+class _Artifact:
+    """Draws a deck as its first decision's title."""
+
+    def render_steerco_pack(self, deck: SteercoDeck) -> bytes:
+        details = [s for s in deck.slides if s.kind is SlideKind.DECISION_DETAIL]
+        return details[0].title_text.encode()
+
+
+def _review() -> PackReview:
+    records = replace(sample_records(), registry=leak_registry())
+    return PackReview(PackReviewInputs(sample_state(), records, CONTEXT), _Artifact())
 
 
 # --- the request ---
@@ -395,7 +415,7 @@ def test_an_edit_log_that_cannot_be_written_leaves_no_version_file(tmp_path: Pat
     setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
     setup.state.broken_edit_log = True
     with pytest.raises(StateError, match="locked"):
-        _run(setup, renderer=lambda version: RenderedPack(b"deck", "note"))
+        _run(setup, review=_review())
     v2 = setup.store.pack_version_path(_record(), 2)
     assert not v2.exists()
     assert not v2.with_suffix(".pptx").exists()
@@ -456,12 +476,20 @@ def test_the_spend_cap_reaches_the_editor_request(tmp_path: Path) -> None:
     assert setup.llm.requests[0].max_budget_usd == Decimal("0.75")
 
 
-def test_a_renderer_renders_the_new_version_beside_its_json(tmp_path: Path) -> None:
+def test_with_a_review_an_edit_gets_its_deck_cover_text_and_slides(
+    tmp_path: Path,
+) -> None:
     setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
-    applied = _run(
-        setup,
-        renderer=lambda v: RenderedPack(f"v{v.version}: {v.pack.decisions[0].title}".encode(), "n"),
+    applied = _run(setup, review=_review())
+    v2 = setup.store.pack_version_path(_record(), 2)
+    assert applied.paths == (
+        v2,
+        v2.with_suffix(".pptx"),
+        v2.with_name("cover-message-v2.txt"),
     )
-    pptx = setup.store.pack_version_path(_record(), 2).with_suffix(".pptx")
-    assert applied.paths[1] == pptx
-    assert pptx.read_bytes() == f"v2: {CLEAN_TITLE}".encode()
+    assert applied.paths[1].read_bytes() == CLEAN_TITLE.encode()
+    sent = json.loads(setup.llm.requests[0].user_prompt.rsplit("\n\n", 1)[0])
+    slides = {block["location"]: block["slide"] for block in sent["blocks"]}
+    assert slides["decisions[0].title"] == 6
+    claim = next(b for b in sent["blocks"] if b["location"] == "milestones.rows[1].variance.text")
+    assert claim["citations"] == [{"kind": "work_item", "work_item_id": "WI-142"}]

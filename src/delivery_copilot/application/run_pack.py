@@ -26,6 +26,7 @@ from delivery_copilot.application.agent_steps import (
 )
 from delivery_copilot.application.cover_message_writer import write_cover_message
 from delivery_copilot.application.pack_edits import save_first_pack_version
+from delivery_copilot.application.pack_review import PackReview
 from delivery_copilot.application.pack_writer import (
     CHECKED_CALLS,
     previous_pack_actions,
@@ -45,12 +46,7 @@ from delivery_copilot.domain.guards import check_spend
 from delivery_copilot.domain.overrides import effective_state
 from delivery_copilot.domain.pack_checks import unverified_item
 from delivery_copilot.domain.pack_draft import OpenItem, PackDraft
-from delivery_copilot.domain.pack_review import (
-    PackReviewInputs,
-    cover_text,
-    deck_context,
-    review_deck,
-)
+from delivery_copilot.domain.pack_review import PackReviewInputs, deck_context
 from delivery_copilot.domain.pack_versions import FIRST_VERSION, PackVersion, RenderedPack
 from delivery_copilot.domain.pack_writer_inputs import PackWriterInputs
 from delivery_copilot.domain.run_pack import PACK_LABEL, PackNotice, RunPack
@@ -254,10 +250,7 @@ class PackDrafter:
             *checked.draft.open_items,
             *_cover_items(cover, version, review, run.recorder),
         )
-        rendered = RenderedPack(
-            self.artifact.render_steerco_pack(review_deck(version, review)),
-            cover_text(version, review),
-        )
+        rendered = PackReview(review, self.artifact).render(version)
         outcome = RunPack(version, items, notices, review.slides(version))
         return DraftedPack(outcome, checked.draft, rendered, pack_context)
 

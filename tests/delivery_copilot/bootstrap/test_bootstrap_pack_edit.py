@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from demo_fake_run import run_demo_week
+from demo_fake_run import CALL_COST, CALL_USAGE, FakeAnalysts, in_process_source, run_demo_week
+from pydantic import BaseModel
 from sample_pack_draft import sample_draft
+from sample_run_pack import run_core_output, run_cover_output, run_rest_output
 
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_editor import PackEditOutput, TextChange
@@ -119,3 +122,37 @@ def test_an_unknown_run_is_refused(tmp_path: Path) -> None:
             env={},
             llm_factory=_Editor(),
         )
+
+
+class _Week5(FakeAnalysts):
+    """The demo's analysts and a Pack writer that answers with the sample week 5 pack."""
+
+    def __call__(self, context: AgentRunContext) -> LLMPort:
+        canned: dict[AgentRole, list[BaseModel]] = {r: [o] for r, o in self.outputs.items()}
+        canned[AgentRole.PACK_WRITER] = [run_core_output(), run_rest_output(), run_cover_output()]
+        return FakeLLM(canned, tracer=context.tracer, usage=CALL_USAGE, cost_usd=CALL_COST)
+
+
+def test_a_weekly_runs_pack_can_be_edited_with_no_other_step(tmp_path: Path) -> None:
+    started = run_demo_week(week=5, runs_dir=tmp_path, analysts=_Week5(), draft_pack=True)
+    change = TextChange(location="decisions[0].owner", new_text="Client sponsor")
+    llm = FakeLLM(
+        {AgentRole.CONVERSATIONAL_EDITOR: [PackEditOutput(summary="Owner set", changes=(change,))]}
+    )
+    applied = edit_pack_weekly(
+        command=PackEditCommand(run_id=started.record.run_id, request="Set the owner"),
+        runs_dir=tmp_path,
+        env={},
+        source_factory=in_process_source,
+        llm_factory=lambda _context: llm,
+    )
+    assert applied.warnings == ()
+    assert [path.name for path in applied.paths] == [
+        "steerco-pack-v2.json",
+        "steerco-pack-v2.pptx",
+        "cover-message-v2.txt",
+    ]
+    sent = json.loads(llm.requests[0].user_prompt.rsplit("\n\n", 1)[0])
+    cited = [c for evidence in sent["evidence"] for c in evidence["citations"]]
+    assert {"kind": "work_item", "work_item_id": "INT-819"} in cited
+    assert not [c for c in cited if str(c.get("fact_id", "")).startswith("actual_cost")]
