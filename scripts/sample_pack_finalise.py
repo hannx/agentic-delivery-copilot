@@ -179,6 +179,7 @@ def fixing_edits() -> tuple[tuple[str, PackEditOutput], ...]:
         _change("decisions_title", core.decisions_title),
         _change("decisions[0].owner", "Client sponsor"),
         _change("benefits.title", "Benefits tracking starts after go-live"),
+        _change("notes.benefits[0]", "Say that tracking starts after go-live."),
         _change("notes.budget[0]", "Say that nothing changed."),
         _change("cover_message.approvals", run_cover_output().approvals),
     )

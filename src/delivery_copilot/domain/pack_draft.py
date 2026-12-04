@@ -58,9 +58,8 @@ ACTIONS_TITLE_PLACEHOLDER: Final = "[Previous actions and next period title]"
 APPENDIX_TITLE_PLACEHOLDER: Final = "[Appendix title]"
 BENEFITS_TITLE_PLACEHOLDER: Final = "[Benefits and KPIs: no source data yet]"
 NOTES_PLACEHOLDER: Final = "[Presenting notes]"
-BENEFITS_NOTE: Final = (
-    "No benefits or KPI data is in the sources yet, so add it here or say when tracking starts."
-)
+BENEFITS_NOTE: Final = "[Say when benefits tracking starts: no source data yet]"
+"""A placeholder, so it can never reach the client: notes travel with the send copy."""
 LONG_TITLE: Final = f"action title over {MAX_TITLE_WORDS} words"
 _FACT_ID: Final = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
 """A well-formed fact ID, as the ``FactId`` contract pattern."""

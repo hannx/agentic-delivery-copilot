@@ -44,7 +44,7 @@ from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
 from delivery_copilot.application.cover_message_writer import write_cover_message
 from delivery_copilot.application.pack_writer import write_steerco_pack
 from delivery_copilot.domain.cover_message import CoverMessage
-from delivery_copilot.domain.pack_draft import PackDraft
+from delivery_copilot.domain.pack_draft import PackDraft, SlideKey
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.pack_writer_inputs import PackWriterInputs
 from delivery_copilot.domain.steerco_deck import build_deck
@@ -221,7 +221,14 @@ def ready_version() -> PackVersion:
             ),
         }
     )
-    return PackVersion.from_draft(replace(draft, pack=filled), 1, sample_cover_message_output())
+    notes = tuple(
+        replace(slide, sentences=("Say that tracking starts after go-live.",))
+        if slide.slide is SlideKey.BENEFITS
+        else slide
+        for slide in draft.notes
+    )
+    ready = replace(draft, pack=filled, notes=notes)
+    return PackVersion.from_draft(ready, 1, sample_cover_message_output())
 
 
 def _cover_report(message: CoverMessage) -> list[str]:

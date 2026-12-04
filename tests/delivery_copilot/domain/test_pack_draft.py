@@ -111,6 +111,7 @@ def test_a_full_draft_lists_only_the_real_gaps_and_passes_the_token_check() -> N
         OpenItem("decisions[1].owner", "[Owner]"),
         OpenItem("benefits.title", BENEFITS_TITLE_PLACEHOLDER),
         OpenItem("previous_actions[1].owner", "[Owner]"),
+        OpenItem("notes.benefits[0]", BENEFITS_NOTE),  # code's own hint never reaches the client
     )
     assert draft.fact_check.passed
     assert draft.fact_check.check == PACK_FACT_TOKENS
@@ -141,6 +142,7 @@ def test_without_the_rest_the_non_core_slides_are_placeholders_listed_as_open_it
         OpenItem("previous_actions[1].owner", "[Owner]"),
         OpenItem("appendix.title", APPENDIX_TITLE_PLACEHOLDER),
         OpenItem("notes.budget[0]", NOTES_PLACEHOLDER),
+        OpenItem("notes.benefits[0]", BENEFITS_NOTE),
         OpenItem("notes.actions[0]", NOTES_PLACEHOLDER),
         OpenItem("notes.appendix[0]", NOTES_PLACEHOLDER),
     )

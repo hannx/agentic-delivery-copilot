@@ -108,7 +108,7 @@ def test_the_core_call_goes_first_then_the_rest() -> None:
     assert pack.benefits.title == BENEFITS_TITLE_PLACEHOLDER
     assert draft.fact_check.passed
     assert draft.cut_slides == ()
-    assert len(draft.open_items) == 4
+    assert len(draft.open_items) == 5
 
 
 def test_core_only_makes_one_call_and_placeholders_for_the_rest() -> None:

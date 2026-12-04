@@ -14,7 +14,7 @@ def test_the_demo_is_refused_then_fixed_then_final_and_can_run_again(
     assert main(["--out", str(tmp_path)]) == 0
     first = capsys.readouterr().out
     refusal, fixed = first.split("$ copilot edit", 1)
-    assert "10 readiness checks failed" in refusal
+    assert "11 readiness checks failed" in refusal
     assert "steerco-pack-send-copy.pptx" in fixed
     assert "Nothing was sent" in fixed
     assert main(["--out", str(tmp_path)]) == 0

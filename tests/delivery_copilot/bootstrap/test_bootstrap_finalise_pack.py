@@ -83,7 +83,7 @@ def test_finalise_lists_every_failure_with_its_fix_and_changes_nothing(tmp_path:
     before = _files(folder)
     code, output = _cli(demo, "finalise")
     assert code == 1
-    assert "10 readiness checks failed; nothing was written or deleted" in output
+    assert "11 readiness checks failed; nothing was written or deleted" in output
     for found in (
         "decisions[0].owner: placeholder",
         "benefits.title: placeholder",
@@ -96,7 +96,7 @@ def test_finalise_lists_every_failure_with_its_fix_and_changes_nothing(tmp_path:
         "cover_message: cover message",
     ):
         assert found in output
-    assert output.count("Fix: copilot ") == 10
+    assert output.count("Fix: copilot ") == 11
     assert _files(folder) == before
 
 
