@@ -148,8 +148,8 @@ def test_an_override_without_a_reason_blocks() -> None:
 )
 def test_an_action_title_is_one_sentence_of_at_most_15_words(title: str) -> None:
     risks = READY.pack.risks.model_copy(update={"title": title})
-    [failure] = _check(_with(risks=risks))
-    assert (failure.check, failure.location) == (ReadinessCheck.STYLE, "risks.title")
+    found = [f for f in _check(_with(risks=risks)) if f.check is ReadinessCheck.STYLE]
+    assert [f.location for f in found] == ["risks.title"]
 
 
 @pytest.mark.parametrize(

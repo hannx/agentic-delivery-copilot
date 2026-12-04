@@ -248,3 +248,6 @@ def test_the_pack_context_counts_the_meeting_from_the_last_day_of_the_week(
     assert context.program_name == "Test"
     assert context.as_of == date(2026, 4, 5)  # the Sunday of week 5
     assert context.meeting_date == date(2026, 4, 8)
+    steerco = config.steerco.model_copy(update={"meeting_days_after_week_end": 5})
+    later = config.model_copy(update={"steerco": steerco})
+    assert PackContext.of_week(program, 5, later).meeting_date == date(2026, 4, 10)

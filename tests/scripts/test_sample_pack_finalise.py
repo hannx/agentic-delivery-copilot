@@ -17,5 +17,6 @@ def test_the_demo_is_refused_then_fixed_then_final_and_can_run_again(
     assert "11 readiness checks failed" in refusal
     assert "steerco-pack-send-copy.pptx" in fixed
     assert "Nothing was sent" in fixed
+    assert "cites [INT-999] → [INT-819]" in fixed
     assert main(["--out", str(tmp_path)]) == 0
     assert capsys.readouterr().out == first

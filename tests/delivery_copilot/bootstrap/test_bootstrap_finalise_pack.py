@@ -9,6 +9,7 @@ import zipfile
 from functools import partial
 from pathlib import Path
 
+import anyio
 import pytest
 from demo_fake_run import in_process_source, run_demo_week
 from pptx import Presentation
@@ -21,20 +22,33 @@ from sample_pack_finalise import (
 )
 from typer.testing import CliRunner
 
+from delivery_contracts.facts import FactRegistry
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.bootstrap.justify_number import justify_number_weekly
 from delivery_copilot.bootstrap.weekly_run import finalise_weekly
 from delivery_copilot.cli.main import create_app
+from delivery_copilot.domain.claim_checks import ClaimRecords, claim_words
 from delivery_copilot.domain.errors import NoPackDraftError, SourceChangedError
 from delivery_copilot.domain.number_justifications import JustifyNumberCommand
 from delivery_copilot.ports.source import SourcePort
 
 INTERNAL = re.compile(r"\b(?:(?:FIN|INT|SCM|TST)-\d{3}|P-\d{3}|TR-\d\d|SIG-\d{3})")
 """A Work Item, Speaker, utterance or Signal ID of the synthetic Program."""
-SAID = "one more"
-"""Words of the cited utterance that no text of the pack repeats."""
+QUOTE_WORDS = 4
+
+
+def _quotes() -> tuple[str, ...]:
+    """Every four consecutive words of the utterance the pack cites."""
+    source = in_process_source(SourceConfig(module="mcp_delivery_data.server"))
+    snapshot = anyio.run(source.load_week, "PRG-ERP", 5)
+    said = ClaimRecords.from_snapshot(snapshot, (), FactRegistry()).utterances["TR-05-2-U02"].words
+    return tuple(" ".join(said[i : i + QUOTE_WORDS]) for i in range(len(said) - QUOTE_WORDS + 1))
+
+
+def _plain(xml: str) -> str:
+    return " ".join(claim_words(re.sub(r"<[^>]+>", " ", xml)))
 
 
 def _cli(demo: FinaliseDemo, *args: str) -> tuple[int, str]:
@@ -180,12 +194,15 @@ def test_a_fixed_pack_is_final_with_its_files_and_review_is_gone(tmp_path: Path)
 def test_nothing_internal_is_on_a_final_slide_or_anywhere_in_the_send_copy(tmp_path: Path) -> None:
     demo = _fixed(tmp_path)
     final = demo.finalise().final_folder
+    quotes = _quotes()
+    assert quotes
     for name, xml in _xml(final / "steerco-pack-send-copy.pptx").items():
         assert not INTERNAL.search(xml), name
-        assert SAID not in xml.lower(), name
+        assert not [quote for quote in quotes if quote in _plain(xml)], name
     for name, xml in _xml(final / "steerco-pack.pptx").items():
         if "notesSlides" not in name:
             assert not INTERNAL.search(xml), name
+        assert not [quote for quote in quotes if quote in _plain(xml)], name
         assert "comment" not in name.lower()
     assert not INTERNAL.search((final / "cover-message.txt").read_text(encoding="utf-8"))
 

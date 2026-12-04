@@ -493,3 +493,28 @@ def test_with_a_review_an_edit_gets_its_deck_cover_text_and_slides(
     assert slides["decisions[0].title"] == 6
     claim = next(b for b in sent["blocks"] if b["location"] == "milestones.rows[1].variance.text")
     assert claim["citations"] == [{"kind": "work_item", "work_item_id": "WI-142"}]
+
+
+def test_with_a_review_an_edit_that_names_a_person_is_warned_about(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, _edit(("notes.risks[0]", "Thank Rosalind for the help.")))
+    applied = _run(setup, review=_review())
+    assert [warning.kind for warning in applied.warnings] == [EditWarningKind.TEXT_CHECK]
+
+
+def test_the_editor_gets_the_valid_ids_of_an_unknown_one_and_can_set_it(tmp_path: Path) -> None:
+    setup = _setup(tmp_path, _edit(("risks.rows[0].risk_id", "SIG-004-001")), first=False)
+    draft = sample_draft()
+    rows = (draft.pack.risks.rows[0].model_copy(update={"risk_id": "SIG-009-009"}),)
+    risks = draft.pack.risks.model_copy(update={"rows": rows})
+    save_first_pack_version(
+        replace(draft, pack=draft.pack.model_copy(update={"risks": risks})),
+        record=_record(),
+        store=setup.store,
+        edit_log=setup.state,
+        clock=_Clock(),
+    )
+    applied = _run(setup, review=_review())
+    assert applied.version.pack.risks.rows[0].risk_id == "SIG-004-001"
+    sent = json.loads(setup.llm.requests[0].user_prompt.rsplit("\n\n", 1)[0])
+    [block] = [b for b in sent["blocks"] if "valid_ids" in b]
+    assert (block["location"], block["valid_ids"]) == ("risks.rows[0].risk_id", ["SIG-004-001"])

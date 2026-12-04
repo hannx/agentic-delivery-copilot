@@ -14,6 +14,7 @@ from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.application.final_pack import FinalPack
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.domain.errors import (
     RunAlreadyFinalError,
@@ -281,3 +282,19 @@ def test_weeks_are_finalised_in_order_in_the_sqlite_state(tmp_path: Path) -> Non
     stored = state.stored_run("PRG-ERP", week_3.run_id)
     assert stored is not None
     assert stored.status == "review"
+
+
+def test_the_packs_files_and_open_actions_are_final_with_the_run() -> None:
+    harness = _Harness()
+    record = harness.add(_record(3))
+    action = PreviousAction(description="Confirm the date", due_date=CREATED.date())
+    finalised = finalise_run(
+        program_id="PRG-ERP",
+        run_id=record.run_id,
+        state=harness.state,
+        run_store=harness.store,
+        clock=_FixedClock(),
+        pack_builder=lambda _stored: FinalPack({"steerco-pack.pptx": b"deck"}, (action,)),
+    )
+    assert finalised.pack_files == ("steerco-pack.pptx",)
+    assert harness.state.actions == [(record.run_id, (action,))]

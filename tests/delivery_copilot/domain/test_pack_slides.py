@@ -50,3 +50,12 @@ def test_a_dropped_slide_shows_nothing(location: str) -> None:
     slides = PackSlides.of(draft.pack, sample_state(), CONTEXT)
     assert not slides.shows(location)
     assert slides.number(location) is None
+
+
+def test_a_dismissed_cr_candidate_is_on_no_slide() -> None:
+    pack = sample_pack()
+    dismissed = pack.change_requests[0].model_copy(update={"change_request_id": "SIG-005-003"})
+    pack = pack.model_copy(update={"change_requests": (dismissed, pack.change_requests[1])})
+    slides = PackSlides.of(pack, sample_state(), CONTEXT)
+    assert not slides.shows("change_requests[0].description.text")
+    assert slides.shows("change_requests[1].description.text")
