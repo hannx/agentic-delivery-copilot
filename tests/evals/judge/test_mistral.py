@@ -204,7 +204,9 @@ def test_other_refusals_are_not_retried(status: int, error: type[JudgeError], te
     assert "\x1b" not in message
 
 
-@pytest.mark.parametrize("key", ["", "two words", "smart”quote", "line\nbreak"])
+@pytest.mark.parametrize(
+    "key", ["", "two words", "smart\N{RIGHT DOUBLE QUOTATION MARK}quote", "line\nbreak"]
+)
 def test_a_key_that_cannot_be_a_key_is_refused_without_showing_it(key: str) -> None:
     with pytest.raises(JudgeAccountError, match="MISTRAL_API_KEY") as caught:
         MistralJudge(key, SETTINGS, transport=_Transport())
