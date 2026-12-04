@@ -70,7 +70,7 @@ async def build_final_pack(
 
     Raises:
         PackNotReadyError: If any readiness check fails; the message lists every failure.
-        NoPackDraftError: If the pack's latest version cannot be read or rebuilt.
+        NoPackDraftError: If a drafted pack was never saved, or cannot be read or rebuilt.
         SourceUnavailableError: If the run's source cannot be reached.
         SourceChangedError: If the reloaded week differs from the run's record.
         StateError: If the state cannot be read.
@@ -78,7 +78,13 @@ async def build_final_pack(
     record = stored.record
     log = state.pack_edit_log(record.program_id, record.run_id)
     if log.latest_version is None:
-        return None
+        if record.pack_context is None:
+            return None
+        msg = (
+            f"run {record.run_id} drafted a SteerCo Pack but its first version was never saved: "
+            f"start a new run of week {record.week}"
+        )
+        raise NoPackDraftError(msg)
     version = store.read_pack_version(record, log.latest_version)
     review = await review_loader(stored)
     if review is None:

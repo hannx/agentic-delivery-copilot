@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from delivery_copilot.domain.history import StoredRun
 from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.pack_review import PackReviewInputs
 from delivery_copilot.domain.pack_versions import PackEditEntry, PackEditLog, first_version_entry
+from delivery_copilot.domain.runs import PackContext
 
 RECORD = demo_record()
 STORED = StoredRun(record=RECORD, previous_run_id=None, signals=(), figures=())
@@ -45,7 +47,9 @@ class _State:
         return ()
 
 
-def _build(tmp_path: Path, state: _State, review: PackReview | None) -> FinalPack | None:
+def _build(
+    tmp_path: Path, state: _State, review: PackReview | None, run: StoredRun = STORED
+) -> FinalPack | None:
     store = FileRunStore(tmp_path)
     store.create_run(RECORD)
     store.write_pack_version(RECORD, ready_version())
@@ -54,7 +58,7 @@ def _build(tmp_path: Path, state: _State, review: PackReview | None) -> FinalPac
         return review
 
     async def build() -> FinalPack | None:
-        return await build_final_pack(STORED, state=state, store=store, review_loader=load)
+        return await build_final_pack(run, state=state, store=store, review_loader=load)
 
     return anyio.run(build)
 
@@ -83,3 +87,10 @@ def test_a_run_without_a_pack_has_nothing_to_build(tmp_path: Path) -> None:
 def test_a_pack_without_its_context_cannot_be_checked(tmp_path: Path) -> None:
     with pytest.raises(NoPackDraftError, match="start a new run of week 5"):
         _build(tmp_path, _State(), None)
+
+
+def test_a_drafted_pack_whose_first_version_was_never_saved_is_refused(tmp_path: Path) -> None:
+    context = PackContext(program_name="P", as_of=CONTEXT.as_of, meeting_date=CONTEXT.meeting_date)
+    stored = replace(STORED, record=RECORD.model_copy(update={"pack_context": context}))
+    with pytest.raises(NoPackDraftError, match="start a new run of week 5"):
+        _build(tmp_path, _State(versions=0), None, stored)
