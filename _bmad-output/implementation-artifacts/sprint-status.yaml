@@ -69,7 +69,7 @@ development_status:
   3-7-scope-analyst-proposes-cr-candidates: done
   3-8-analysts-run-in-parallel-and-their-signals-are-merged: done
   3-9-verification-gate-with-revise-then-unverified: done
-  3-10-citation-support-verifier-for-non-quote-claims: backlog
+  3-10-citation-support-verifier-for-non-quote-claims: in-progress
   epic-3-retrospective: optional
 
   epic-4: in-progress
@@ -87,7 +87,7 @@ development_status:
   5-4-cover-message: done  # merged 31b31f5; client-text checks wired in after 5.5
   5-5-client-safe-and-number-checks-on-the-pack: done  # merged a2f5e04; judge-scored tone eval waits for 4.3
   5-6-conversational-edits-with-versions-and-an-edit-log: done  # merged 2c3c69c; wiring the Pack writer into the Weekly Run, slide-number requests and a .pptx per version deferred
-  5-7-readiness-checks-speaker-notes-and-the-send-copy: in-progress
+  5-7-readiness-checks-speaker-notes-and-the-send-copy: done  # merged 3bf2e25; owner to open the two .pptx files once
   5-8-the-dm-reports-misses-from-the-cli: done
   epic-5-retrospective: optional
 
