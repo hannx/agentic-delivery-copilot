@@ -84,3 +84,48 @@ def test_with_the_runs_records_a_changed_block_is_warned_of_every_failed_text_ch
         "citations_exist",
         "no_person_named",
     ]
+
+
+def _unknown_risk() -> PackVersion:
+    rows = (V1.pack.risks.rows[0].model_copy(update={"risk_id": "SIG-009-009"}),)
+    risks = V1.pack.risks.model_copy(update={"rows": rows})
+    return V1.next_version(V1.pack.model_copy(update={"risks": risks}), V1.slide_notes)
+
+
+def test_an_id_that_is_no_review_item_can_be_changed_to_a_valid_one() -> None:
+    version, where = _unknown_risk(), "risks.rows[0].risk_id"
+    [unknown] = REVIEW.unknown_ids(version)
+    assert (unknown.location, unknown.valid) == (where, ("SIG-004-001",))  # none dismissed
+    applied = apply_pack_edit(version, _edit(where, "SIG-004-001"), (unknown,))
+    assert applied.version.pack.risks.rows[0].risk_id == "SIG-004-001"
+    assert REVIEW.unknown_ids(applied.version) == ()
+    with pytest.raises(PackEditRejectedError, match="SIG-004-001"):
+        apply_pack_edit(version, _edit(where, "SIG-005-003"), (unknown,))
+    with pytest.raises(PackEditRejectedError, match="names no client text"):
+        apply_pack_edit(V1, _edit(where, "SIG-004-001"))  # a known ID is not editable
+
+
+def test_valid_ids_are_of_the_fields_own_kind() -> None:
+    pack = V1.pack
+    changes = (
+        pack.change_requests[0].model_copy(update={"change_request_id": "SIG-009-009"}),
+        pack.change_requests[1].model_copy(update={"change_request_id": "CR-999"}),
+    )
+    milestone = pack.milestones.rows[0].model_copy(update={"milestone_id": "MS-99"})
+    summary = pack.executive_summary.model_copy(update={"rag_subject_ids": ("WS-INT", "WS-99")})
+    version = V1.next_version(
+        pack.model_copy(
+            update={
+                "executive_summary": summary,
+                "milestones": pack.milestones.model_copy(update={"rows": (milestone,)}),
+                "change_requests": changes,
+            }
+        ),
+        (),
+    )
+    assert [(u.location, u.valid) for u in REVIEW.unknown_ids(version)] == [
+        ("executive_summary.rag_subject_ids[1]", ("WS-FIN", "WS-TST", "MS-03", "MS-04")),
+        ("milestones.rows[0].milestone_id", ("MS-03", "MS-04")),
+        ("change_requests[0].change_request_id", ("SIG-005-002",)),
+        ("change_requests[1].change_request_id", ("CR-007",)),
+    ]

@@ -20,7 +20,12 @@ from delivery_copilot.domain.cover_message import (
 from delivery_copilot.domain.overrides import EffectiveState
 from delivery_copilot.domain.pack_checks import TextFailure
 from delivery_copilot.domain.pack_slides import PackSlides
-from delivery_copilot.domain.pack_text_checks import check_pack_text, unverified_pack_claims
+from delivery_copilot.domain.pack_text_checks import (
+    UnknownId,
+    check_pack_text,
+    unknown_ids,
+    unverified_pack_claims,
+)
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import PackContext, RunRecord
 from delivery_copilot.domain.steerco_deck import DeckContext, build_deck
@@ -60,6 +65,10 @@ class PackReviewInputs:
     def slides(self, version: PackVersion) -> PackSlides:
         """The slides ``version`` has."""
         return PackSlides.of(version.pack, self.state, self.context)
+
+    def unknown_ids(self, version: PackVersion) -> tuple[UnknownId, ...]:
+        """The IDs of ``version`` that name nothing of the run, with the valid ones."""
+        return unknown_ids(version.pack, self.state, self.records)
 
     def text_failures(self, version: PackVersion) -> tuple[TextFailure, ...]:
         """Every failed text check of ``version``, its notes and its cover message."""

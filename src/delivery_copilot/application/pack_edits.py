@@ -59,6 +59,7 @@ from delivery_copilot.domain.pack_edits import (
     editable_blocks,
 )
 from delivery_copilot.domain.pack_slides import PackSlides
+from delivery_copilot.domain.pack_text_checks import UnknownId
 from delivery_copilot.domain.pack_versions import (
     FIRST_VERSION,
     PackEditEntry,
@@ -98,11 +99,17 @@ def _client_safe(citations: Iterable[Citation], registry: FactRegistry) -> list[
     ]
 
 
-def _blocks(version: PackVersion, slides: PackSlides | None) -> list[dict[str, object]]:
-    """Every editable block: its location, slide and marked text; a Claim's Citations too."""
+def _blocks(
+    version: PackVersion, slides: PackSlides | None, unknown: tuple[UnknownId, ...]
+) -> list[dict[str, object]]:
+    """Every editable block: its location, slide and marked text; a Claim's Citations too.
+
+    An ID that names nothing of the run carries the valid IDs it may be changed to.
+    """
     claims = dict(pack_claims(version.pack))
+    valid = {entry.location: list(entry.valid) for entry in unknown}
     blocks: list[dict[str, object]] = []
-    for block in editable_blocks(version):
+    for block in editable_blocks(version, unknown):
         document: dict[str, object] = {
             "location": block.location,
             "slide": None if slides is None else slides.number(block.location),
@@ -111,6 +118,8 @@ def _blocks(version: PackVersion, slides: PackSlides | None) -> list[dict[str, o
         if block.location in claims:
             cited = claims[block.location].citations
             document["citations"] = [citation.model_dump(mode="json") for citation in cited]
+        if block.location in valid:
+            document["valid_ids"] = valid[block.location]
         blocks.append(document)
     return blocks
 
@@ -122,6 +131,7 @@ def build_pack_edit_request(  # noqa: PLR0913  # each input of the call
     *,
     slides: PackSlides | None = None,
     signals: Iterable[Signal] = (),
+    unknown: tuple[UnknownId, ...] = (),
     max_budget_usd: Decimal | None = None,
 ) -> LLMRequest[PackEditOutput]:
     """Return the editor's call: client-safe facts, the marked pack text, the DM's request.
@@ -132,6 +142,7 @@ def build_pack_edit_request(  # noqa: PLR0913  # each input of the call
         registry: The run's Fact Registry; only its client-safe facts are sent.
         slides: The version's slides, to number each block's; None when unknown.
         signals: The run's Signals: the evidence a Claim can cite.
+        unknown: The version's IDs that name nothing of the run.
         max_budget_usd: The call's spend cap; None for no cap.
     """
     document = {
@@ -151,7 +162,7 @@ def build_pack_edit_request(  # noqa: PLR0913  # each input of the call
             }
             for signal in signals
         ],
-        "blocks": _blocks(version, slides),
+        "blocks": _blocks(version, slides, unknown),
     }
     user_prompt = (
         f"{json.dumps(document, indent=2, ensure_ascii=False)}\n\n{mark_dm_request(request)}"
@@ -337,16 +348,18 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
     current = store.read_pack_version(record, log.latest_version)
     registry = followup_registry(stored.facts, state.followup_facts(program_id, command.run_id))
     review = None if review_loader is None else await review_loader(stored)
+    unknown = () if review is None else review.inputs.unknown_ids(current)
     request = build_pack_edit_request(
         current,
         command.request,
         registry,
         slides=None if review is None else review.inputs.slides(current),
         signals=(tracked.signal for tracked in stored.signals),
+        unknown=unknown,
         max_budget_usd=max_budget_usd,
     )
     output = await _call_editor(llm_factory(record), request)
-    applied = apply_pack_edit(current, output)
+    applied = apply_pack_edit(current, output, unknown)
     check = edit_warnings(applied, registry, None if review is None else review.inputs)
     entry = PackEditEntry(
         program_id=program_id,

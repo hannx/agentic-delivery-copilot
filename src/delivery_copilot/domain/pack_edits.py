@@ -4,7 +4,8 @@
 structured change (:class:`~delivery_contracts.pack_editor.PackEditOutput`) is applied by
 :func:`apply_pack_edit`: it may only replace the text of existing client-text blocks
 (:func:`editable_blocks`: slide text, table cells, Claims, notes, an empty owner, the cover
-message) and a Claim's Citations. An unknown location, or an edit that changes nothing,
+message), a Claim's Citations, and an ID that names nothing of the run (to a valid one). An
+unknown location, or an edit that changes nothing,
 refuses the whole edit. The changed blocks are checked in
 :mod:`~delivery_copilot.domain.pack_edit_warnings`. :func:`edit_log_summary` keeps the
 editor's summary for the edit log only when it cannot be quoting the pack.
@@ -36,6 +37,7 @@ from delivery_copilot.domain.pack_checks import (
     pack_text_blocks,
 )
 from delivery_copilot.domain.pack_draft import SlideNotes
+from delivery_copilot.domain.pack_text_checks import UnknownId
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.steerco_deck_values import (
     OWNER_PLACEHOLDER,
@@ -105,8 +107,12 @@ def _empty_owners(pack: SteercoPack) -> Iterator[ProseText]:
             yield ProseText(f"{row}.owner", OWNER_PLACEHOLDER)
 
 
-def editable_blocks(version: PackVersion) -> tuple[ProseText, ...]:
+def editable_blocks(
+    version: PackVersion, unknown: Iterable[UnknownId] = ()
+) -> tuple[ProseText, ...]:
     """Return every text the DM can edit: pack, notes, empty owners, cover message.
+
+    Each ``unknown`` ID that can be changed to a valid one is a block too.
 
     An empty owner is the ``[Owner]`` placeholder; a cover message that was never drafted is
     its placeholder bullets.
@@ -115,6 +121,7 @@ def editable_blocks(version: PackVersion) -> tuple[ProseText, ...]:
         *pack_text_blocks(version.pack, version.slide_notes),
         *_empty_owners(version.pack),
         *cover_message_blocks(version.cover_message or PLACEHOLDER_BULLETS),
+        *(ProseText(entry.location, entry.identifier) for entry in unknown if entry.valid),
     )
 
 
@@ -165,7 +172,11 @@ def _replaced_pack(
     for location, citations in cited.items():
         dumped = [citation.model_dump(mode="json") for citation in citations]
         _set(data, [*_path(location)[:-1], "citations"], dumped)
-    return SteercoPack.model_validate(data)
+    try:
+        return SteercoPack.model_validate(data)
+    except ValidationError as error:  # e.g. one RAG subject listed twice
+        msg = "the edit leaves an invalid pack; nothing was written"
+        raise PackEditRejectedError(msg) from error
 
 
 def _replaced_cover(
@@ -235,24 +246,39 @@ def _split(changes: Iterable[ChangedText]) -> tuple[dict[str, str], dict[str, st
     return pack, notes, cover
 
 
-def apply_pack_edit(current: PackVersion, output: PackEditOutput) -> AppliedChanges:
+def _check_ids(output: PackEditOutput, unknown: Iterable[UnknownId]) -> None:
+    valid = {entry.location: entry.valid for entry in unknown}
+    for change in output.changes:
+        ids = valid.get(change.location)
+        if ids is not None and change.new_text not in ids:
+            msg = f"{change.location} can only be one of {', '.join(ids)}; nothing was written"
+            raise PackEditRejectedError(msg)
+
+
+def apply_pack_edit(
+    current: PackVersion, output: PackEditOutput, unknown: tuple[UnknownId, ...] = ()
+) -> AppliedChanges:
     """Apply the editor's replacements to ``current`` and return the next version.
+
+    ``unknown`` holds the version's IDs that name nothing of the run: editable, to a valid one.
 
     A replacement equal to the current text, with no new Citations, is left out.
 
     Raises:
         PackEditRejectedError: If a location is not an editable block of the pack, Citations
-            are given for a block that is not a Claim, or nothing changes; nothing is applied.
+            are given for a block that is not a Claim, an ID is not a valid one, or nothing
+            changes; nothing is applied.
     """
-    texts = {block.location: block.text for block in editable_blocks(current)}
-    unknown = [change.location for change in output.changes if change.location not in texts]
-    if unknown:
+    texts = {block.location: block.text for block in editable_blocks(current, unknown)}
+    nowhere = [change.location for change in output.changes if change.location not in texts]
+    if nowhere:
         msg = (
-            f"the edit names no client text at {', '.join(unknown)}: only the text of existing "
+            f"the edit names no client text at {', '.join(nowhere)}: only the text of existing "
             "slide text, table cells, Claims, notes, owners and the cover message can change; "
             "nothing was written"
         )
         raise PackEditRejectedError(msg)
+    _check_ids(output, unknown)
     cited = _new_citations(output, current.pack)
     changes = tuple(
         ChangedText(

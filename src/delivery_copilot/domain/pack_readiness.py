@@ -45,7 +45,6 @@ from delivery_copilot.domain.pack_draft import (
     LONG_TITLE,
     OpenItem,
     pack_open_items,
-    unknown_subject_ids,
 )
 from delivery_copilot.domain.pack_numbers import NUMBER_CHECK
 from delivery_copilot.domain.pack_review import PackReviewInputs, review_deck
@@ -70,7 +69,14 @@ _EVIDENCE: Final = re.compile(
     r"|(?:risks\.rows|change_requests)\[\d+\]\.description)\.text"
 )
 _TITLE: Final = re.compile(r"(?:^|[._])title$")
-_SENTENCE_END: Final = re.compile(r"[.!?][\"')]*\s+(?=[A-Z\[])|[\r\n]+(?=\S)")
+_ABBREVIATION: Final = re.compile(
+    r"\b(?:vs|approx|incl|e\.g|i\.e)\.|\bno\.(?=\s*\d)", re.IGNORECASE
+)
+"""A full stop that ends no sentence."""
+_SENTENCE_END: Final = re.compile(
+    "[.!?][\"')\N{RIGHT DOUBLE QUOTATION MARK}\N{RIGHT SINGLE QUOTATION MARK}]*"
+    r"\s+(?=[\"'(\u201c\u2018]*[A-Z\u00c0-\u00de\d\[$\u20ac\u00a3])|[\r\n]+(?=\S)"
+)
 """Where one sentence ends and another starts."""
 
 
@@ -105,6 +111,11 @@ class ReadinessFailure:
     fix: str
 
 
+def _sentence_ends(text: str) -> int:
+    """How many sentences end in ``text`` with another one after them."""
+    return len(_SENTENCE_END.findall(_ABBREVIATION.sub(" ", text)))
+
+
 def _edit_fix(context: DeckContext, location: str) -> str:
     return f'copilot edit --run {context.run_id} "<what to change> at {location}"'
 
@@ -133,7 +144,7 @@ class _Checker:
     def open_items(self) -> Iterator[OpenItem]:
         """What is open in the shown text; IDs are left to the text checks."""
         version, inputs = self.version, self.inputs
-        ids = {where for where, _ in unknown_subject_ids(version.pack, inputs.state)}
+        ids = {unknown.location for unknown in inputs.unknown_ids(version)}
         for item in pack_open_items(
             version.pack, version.slide_notes, inputs.registry, inputs.state
         ):
@@ -156,12 +167,21 @@ class _Checker:
             if self.slides.shows(block.location) and ("[" in rest or "]" in rest):
                 yield self.failure(ReadinessCheck.PLACEHOLDER, block.location, STRAY_BRACKET)
 
+    def id_fix(self, location: str) -> str:
+        """The edit to a valid ID; a new run when the run has none of that kind."""
+        context = self.inputs.context
+        for unknown in self.inputs.unknown_ids(self.version):
+            if unknown.location == location and unknown.valid:
+                ids = ", ".join(unknown.valid)
+                return f'copilot edit --run {context.run_id} "<one of {ids}> at {location}"'
+        return _new_run_fix(context)
+
     def text(self) -> Iterator[ReadinessFailure]:
         for failure in self.inputs.text_failures(self.version):
             result = failure.result
             if result.check == NUMBER_CHECK or not self.slides.shows(failure.location):
                 continue
-            fix = _new_run_fix(self.inputs.context) if result.check == KNOWN_IDS else None
+            fix = self.id_fix(failure.location) if result.check == KNOWN_IDS else None
             detail = f"{result.check}: {result.detail.removeprefix(f'{failure.location}: ')}"
             yield self.failure(ReadinessCheck.TEXT, failure.location, detail, fix)
 
@@ -189,11 +209,11 @@ class _Checker:
                 yield self.failure(ReadinessCheck.STYLE, item.location, item.text)
         for block in pack_text_blocks(self.version.pack, ()):
             title = _TITLE.search(block.location) and self.slides.shows(block.location)
-            if title and _SENTENCE_END.search(block.text):
+            if title and _sentence_ends(block.text):
                 detail = "the action title is more than one sentence"
                 yield self.failure(ReadinessCheck.STYLE, block.location, detail)
         for notes in self.version.slide_notes:
-            count = sum(len(_SENTENCE_END.findall(text)) + 1 for text in notes.sentences)
+            count = sum(_sentence_ends(text) + 1 for text in notes.sentences)
             if count > MAX_NOTE_SENTENCES and self.slides.shows(notes.location):
                 detail = f"{count} presenting sentences, at most {MAX_NOTE_SENTENCES}"
                 yield self.failure(ReadinessCheck.STYLE, notes.location, detail)

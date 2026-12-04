@@ -11,6 +11,7 @@ from sample_pack_draft import ready_version, sample_cover_message_output
 from sample_steerco_pack import CONTEXT, PROGRAM_ID, RUN_ID, sample_records, sample_state
 
 from delivery_contracts.steerco_pack import PackClaim, SteercoPack
+from delivery_copilot.domain.cover_message import PLACEHOLDER_BULLETS
 from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import EffectiveState
 from delivery_copilot.domain.pack_readiness import (
@@ -87,14 +88,14 @@ def test_a_failed_text_check_is_a_failure_and_a_client_safe_leak_names_no_justif
     assert "justify" not in failure.fix
 
 
-def test_an_unknown_id_is_fixed_by_a_new_run() -> None:
+def test_an_unknown_id_is_fixed_by_an_edit_to_a_valid_one() -> None:
     row = READY.pack.risks.rows[0].model_copy(update={"risk_id": "SIG-009-009"})
     risks = READY.pack.risks.model_copy(update={"rows": (row,)})
     [failure] = _check(_with(risks=risks))
     assert failure.check is ReadinessCheck.TEXT
-    assert f"copilot run --program {PROGRAM_ID} --week 5" in readiness_message(
-        RUN_ID, (failure,)
-    ).replace("<program>", PROGRAM_ID)
+    assert failure.fix == (
+        f'copilot edit --run {RUN_ID} "<one of SIG-004-001> at risks.rows[0].risk_id"'
+    )
 
 
 def test_evidence_needs_a_citation_or_a_fact_and_a_proposal_does_not() -> None:
@@ -140,12 +141,28 @@ def test_an_override_without_a_reason_blocks() -> None:
         " fifteen sixteen",
         "The plan holds. The budget does too",
         "The plan holds! Nothing to do",
+        "It is \N{LEFT DOUBLE QUOTATION MARK}done.\N{RIGHT DOUBLE QUOTATION MARK} Next is testing",
+        "The plan holds. 3 steps remain",
+        "The plan holds. \N{EURO SIGN}5 remain",
     ],
 )
 def test_an_action_title_is_one_sentence_of_at_most_15_words(title: str) -> None:
     risks = READY.pack.risks.model_copy(update={"title": title})
     [failure] = _check(_with(risks=risks))
     assert (failure.check, failure.location) == (ReadinessCheck.STYLE, "risks.title")
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Custom build vs. SAP standard",
+        "Costs incl. VAT hold, approx. One week, e.g. Testing, i.e. Finance",
+        "Milestone no. 3 holds",
+    ],
+)
+def test_an_abbreviation_ends_no_sentence(title: str) -> None:
+    risks = READY.pack.risks.model_copy(update={"title": title})
+    assert ReadinessCheck.STYLE not in {f.check for f in _check(_with(risks=risks))}
 
 
 def test_the_notes_of_a_slide_are_at_most_three_sentences() -> None:
@@ -217,3 +234,24 @@ def test_the_message_lists_every_failure_with_its_place_and_fix() -> None:
     assert message.count("\n- ") == 2
     assert message.count("Fix: ") == 2
     assert "slide 10, risks.title" in message
+
+
+def test_a_missing_or_placeholder_cover_message_and_a_leak_in_a_bullet_block() -> None:
+    for version in (
+        READY.model_copy(update={"cover_message": None}),
+        READY.model_copy(update={"cover_message": PLACEHOLDER_BULLETS}),
+    ):
+        assert [(f.check, f.location) for f in _check(version)] == [
+            (ReadinessCheck.PLACEHOLDER, f"cover_message.{bullet}")
+            for bullet in ("on_plan", "business_help", "approvals")
+        ]
+    leak = sample_cover_message_output().model_copy(update={"approvals": "The margin is thin"})
+    [failure] = _check(READY.model_copy(update={"cover_message": leak}))
+    assert (failure.check, failure.location) == (ReadinessCheck.TEXT, "cover_message.approvals")
+
+
+def test_a_dismissed_row_that_fails_a_text_check_does_not_block() -> None:
+    risks = READY.pack.risks
+    leak = PackClaim(text="The margin is thin")
+    hidden = risks.rows[0].model_copy(update={"risk_id": "SIG-005-003", "description": leak})
+    assert _check(_with(risks=risks.model_copy(update={"rows": (*risks.rows, hidden)}))) == ()

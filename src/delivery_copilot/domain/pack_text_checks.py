@@ -9,8 +9,8 @@ message bullets) gets, in this order:
 - the people checks: no person named (an owner field may name one) and none evaluated;
 - :func:`no_internal_ids`: no Work Item, Speaker, utterance or Signal ID, nor anything shaped
   like one of the run's;
-- :func:`no_transcript_quote`: no quoted words said in a meeting, and no
-  :data:`QUOTE_RUN` consecutive words of an utterance, unless a Work Item says them too.
+- :func:`no_transcript_quote`: no quoted words said in a meeting and no :data:`QUOTE_RUN`
+  consecutive words of an utterance, unless a Work Item says them too.
 
 Then every ID the pack names must be one of the run's Review Items (an approved Change
 Request: one of the Program's). Details are code-written and echo no record's text.
@@ -41,6 +41,7 @@ from delivery_copilot.domain.claims import Claim, ClaimIndex, ClaimKey
 from delivery_copilot.domain.cover_message import cover_message_blocks
 from delivery_copilot.domain.followup import resolve_text
 from delivery_copilot.domain.number_checks import ProseText
+from delivery_copilot.domain.override_commands import OverrideKind
 from delivery_copilot.domain.overrides import EffectiveState
 from delivery_copilot.domain.pack_checks import (
     TextFailure,
@@ -49,6 +50,7 @@ from delivery_copilot.domain.pack_checks import (
     pack_text_blocks,
 )
 from delivery_copilot.domain.pack_draft import SlideNotes, unknown_subject_ids
+from delivery_copilot.domain.pack_writer_inputs import dismissed_ids
 from delivery_copilot.domain.people_checks import no_person_evaluated, no_person_named
 
 NO_INTERNAL_IDS: Final = "no_internal_ids"
@@ -125,7 +127,13 @@ def no_transcript_quote(block: ProseText, internal: _Internal) -> CheckResult:
     text = resolve_text(block.text, internal.records.registry)
     spans = (claim_words(next(filter(None, m.groups()))) for m in _QUOTE_MARKS.finditer(text))
     spoken = tuple(said.words for said in internal.records.utterances.values())
-    quoted = any(span and any(holds_words(said, span) for said in spoken) for span in spans)
+    written = tuple(words for texts in internal.records.work_items.values() for words in texts)
+    quoted = any(
+        span
+        and any(holds_words(said, span) for said in spoken)
+        and not any(holds_words(words, span) for words in written)
+        for span in spans
+    )
     if not quoted and not _phrases((claim_words(text),)) & internal.said:
         return CheckResult.ok(NO_TRANSCRIPT_QUOTE)
     return CheckResult.failed(
@@ -161,20 +169,69 @@ def located_failure(location: str, result: CheckResult) -> TextFailure:
     return TextFailure(location, replace(result, detail=f"{location}: {result.detail}"))
 
 
+@dataclass(frozen=True)
+class UnknownId:
+    """An ID of the pack that names nothing of the run, and the IDs it may be changed to.
+
+    Attributes:
+        location: The ID's field.
+        identifier: The ID as written.
+        what: What it should be, for the failure's detail.
+        valid: The run's IDs of that kind; a dismissed one would hide its row, so it is left out.
+    """
+
+    location: str
+    identifier: str
+    what: str
+    valid: tuple[str, ...]
+
+
+def _valid_ids(
+    location: str, kind: OverrideKind, pack: SteercoPack, state: EffectiveState
+) -> tuple[str, ...]:
+    excluded = set(dismissed_ids(state))
+    if location.startswith("executive_summary"):  # a subject is listed once
+        excluded.update(pack.executive_summary.rag_subject_ids)
+    return tuple(
+        entry.item.target_id
+        for entry in state.items
+        if entry.item.kind is kind
+        and entry.item.target_id not in excluded
+        and (not location.startswith("milestones") or entry.item.label.startswith("Milestone "))
+    )
+
+
+def unknown_ids(
+    pack: SteercoPack, state: EffectiveState, records: ClaimRecords
+) -> tuple[UnknownId, ...]:
+    """Return each ID that is no Review Item or approved Change Request, with the valid ones."""
+    subjects = (
+        UnknownId(where, i, "a Review Item", _valid_ids(where, kind, pack, state))
+        for where, i, kind in unknown_subject_ids(pack, state)
+    )
+    approved = tuple(sorted(records.change_request_ids))
+    return (
+        *subjects,
+        *(
+            UnknownId(
+                f"change_requests[{index}].change_request_id",
+                row.change_request_id,
+                "an approved CR",
+                approved,
+            )
+            for index, row in enumerate(pack.change_requests)
+            if row.kind is ChangeRequestKind.APPROVED and row.change_request_id not in approved
+        ),
+    )
+
+
 def _id_failures(
     pack: SteercoPack, state: EffectiveState, records: ClaimRecords
 ) -> Iterator[TextFailure]:
-    unknown = [(where, i, "a Review Item") for where, i in unknown_subject_ids(pack, state)]
-    unknown += [
-        (f"change_requests[{index}].change_request_id", row.change_request_id, "an approved CR")
-        for index, row in enumerate(pack.change_requests)
-        if row.kind is ChangeRequestKind.APPROVED
-        and row.change_request_id not in records.change_request_ids
-    ]
-    for location, identifier, what in unknown:
-        detail = f"{shown_id(identifier)} is not {what} of the run"
+    for unknown in unknown_ids(pack, state, records):
+        detail = f"{shown_id(unknown.identifier)} is not {unknown.what} of the run"
         result = CheckResult.failed(KNOWN_IDS, ErrorType.WRONG_CITATION, detail)
-        yield located_failure(location, result)
+        yield located_failure(unknown.location, result)
 
 
 def check_pack_text(

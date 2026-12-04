@@ -323,8 +323,10 @@ def _items(
             yield from _items(item, f"{path}[{index}]", known)
 
 
-def unknown_subject_ids(pack: SteercoPack, state: EffectiveState) -> tuple[tuple[str, str], ...]:
-    """Return each RAG subject, Risk or CR Candidate ID that is no Review Item, with its place.
+def unknown_subject_ids(
+    pack: SteercoPack, state: EffectiveState
+) -> tuple[tuple[str, str, OverrideKind], ...]:
+    """Return the place, ID and kind of each ID that is no Review Item.
 
     A Review Item whose Signal the DM dismissed as a false positive still counts as known: no
     slide shows its row.
@@ -334,12 +336,13 @@ def unknown_subject_ids(pack: SteercoPack, state: EffectiveState) -> tuple[tuple
 
 def _subject_ids(
     value: object, path: str, items: frozenset[tuple[OverrideKind, str]]
-) -> Iterator[tuple[str, str]]:
+) -> Iterator[tuple[str, str, OverrideKind]]:
     if isinstance(value, BaseModel):
         for name in type(value).model_fields:
             kind = _subject_kind(value, name)
             if kind is not None:
-                yield from _unknown_ids(getattr(value, name), _join(path, name), kind, items)
+                for where, i in _unknown_ids(getattr(value, name), _join(path, name), kind, items):
+                    yield where, i, kind
             yield from _subject_ids(getattr(value, name), _join(path, name), items)
     elif isinstance(value, tuple):
         for index, item in enumerate(value):

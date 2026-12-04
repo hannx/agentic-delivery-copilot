@@ -125,6 +125,13 @@ def test_a_work_item_title_read_out_in_a_meeting_is_not_a_quote() -> None:
     assert _found(_with_text(f"Next: {title}"), replace(RECORDS, utterances=said)) == []
 
 
+def test_quoted_words_a_work_item_also_says_are_not_a_quote() -> None:
+    said = {**RECORDS.utterances, "TR-07-3-U07": SpokenText("SPK-01", claim_words("The go-live"))}
+    written = {**RECORDS.work_items, "WI-142": (claim_words("Prepare the go-live"),)}
+    records = replace(RECORDS, utterances=said, work_items=written)
+    assert _found(_with_text("The 'go-live' date holds"), records) == []
+
+
 def test_an_owner_may_be_a_person_but_never_an_internal_id() -> None:
     pack = sample_draft().pack
 
