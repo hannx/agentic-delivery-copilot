@@ -8,7 +8,7 @@ repeats (FR-52). It passes or fails only where calibration allows it
 from __future__ import annotations
 
 import statistics
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -16,15 +16,31 @@ from pathlib import Path
 from typing import Final
 
 from evals.judge.calibration import Calibration, shown, threshold_block
-from evals.judge.examples import RecordFile, ScoreRecord, item_id, spread
+from evals.judge.examples import JudgeData, RecordFile, ScoreRecord, item_id, spread
 from evals.judge.items import JudgeItem
 from evals.judge.prompting import judge_version
 from evals.judge.rubrics import Rubric, RubricId
 from evals.judge.scoring import ScoreTask
 from evals.result import EvalResult
-from evals.settings import JudgeSettings, RepeatSettings
+from evals.settings import EvalSettings, JudgeSettings, RepeatSettings
 
 JUDGE_FILE: Final = "judge.json"
+
+
+@dataclass(frozen=True)
+class JudgeResults:
+    """Everything the eval report reads about the judge."""
+
+    settings: EvalSettings
+    rubrics: Mapping[RubricId, Rubric]
+    data: JudgeData
+    eval_scores: Mapping[str, tuple[ScoreRecord, ...]]
+    """The judge's scores of each stored eval that has some, by eval ID."""
+
+    @property
+    def has_run(self) -> bool:
+        """Whether there is anything to report: a label or a judge score."""
+        return bool(self.data.labels or self.data.scores or any(self.eval_scores.values()))
 
 
 def judge_file(eval_dir: Path) -> RecordFile[ScoreRecord]:

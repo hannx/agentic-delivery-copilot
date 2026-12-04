@@ -4,8 +4,8 @@ How a delivery team runs with the copilot: who decides, the weekly rhythm, how a
 
 **Numbers** are a cited study result (no eval report exists yet, Stories 4.5 and 7.2), `[ASSUMPTION]` (owner to confirm or measure), `[PLACEHOLDER: source]` (outside benchmark, context only), or `[PRD cap]` / `[config]` (design limit, not a result: [PRD][prd], [Program config](../config/programs/PRG-ERP.toml)).
 
-**What exists today.** Built: Weekly Run, Run Report, analysts, Follow-up Run, read-only MCP server, verification gate, Overrides, Error Log, guard hooks, DM-reported misses (Story 5.8), eval runner and eval report (Epic 4). SteerCo Pack: template, Pack writer, cover message, client-safe and number checks, DM edits with versions and an edit log (Stories 5.2–5.6), tested with a faked model and not yet part of the Weekly Run.
-To build (Phase 1): readiness checks, finalisation and the send copy (Story 5.7); the Pack in the Weekly Run; the cross-family judge (Story 4.3); the Citation support verifier (Story 3.10).
+**What exists today.** Built: Weekly Run, Run Report, analysts, Follow-up Run, read-only MCP server, verification gate, Overrides, Error Log, guard hooks, DM-reported misses (Story 5.8), eval runner and eval report (Epic 4), and the cross-family eval judge (Story 4.3: not yet calibrated or run). SteerCo Pack: template, Pack writer, cover message, client-safe and number checks, DM edits with versions and an edit log (Stories 5.2–5.6), tested with a faked model and not yet part of the Weekly Run.
+To build (Phase 1): readiness checks, finalisation and the send copy (Story 5.7); the Pack in the Weekly Run; the Citation support verifier (Story 3.10).
 Phase 2: Slack and Tech Lead Digest (Epic 8), Standing Rules (Epic 9), Critic agent (Epic 10). Vision: technical telemetry.
 
 ## 1. Who decides what

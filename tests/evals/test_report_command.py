@@ -38,6 +38,7 @@ def _collaborators(tmp_path: Path, console: _Console, **overrides: Path) -> Repo
     options: dict[str, Path] = {
         "answer_keys_dir": DEFAULT_ANSWER_KEYS_DIR,
         "changelog_path": changelog,
+        "judge_dir": tmp_path / "judge",
     } | overrides
     return ReportCollaborators(
         echo=console.lines.append, echo_error=console.errors.append, **options
