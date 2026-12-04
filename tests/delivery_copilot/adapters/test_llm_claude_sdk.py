@@ -6,6 +6,7 @@ import asyncio
 import dataclasses
 import json
 from collections.abc import AsyncIterator, Awaitable, Sequence
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -446,6 +447,19 @@ def test_result_without_cost_is_traced_without_cost(runtime_dir: Path) -> None:
     assert sink.events[0].cost_usd is None
     assert sink.events[0].usage is None
     assert not tracer.cost_summary().complete
+
+
+def test_a_call_is_traced_with_its_budget_with_or_without_a_result(runtime_dir: Path) -> None:
+    request = replace(_request(), max_budget_usd=Decimal("0.05"))
+    answered, with_result, _ = _traced(runtime_dir, [_result()])
+    silent, without_result, _ = _traced(runtime_dir)
+
+    asyncio.run(answered.call(request))
+    with pytest.raises(LLMCallError):
+        asyncio.run(silent.call(request))
+
+    for sink in (with_result, without_result):
+        assert [event.budget_usd for event in sink.events] == [Decimal("0.05")]
 
 
 def test_sdk_raise_is_traced_without_usage_then_raises(runtime_dir: Path) -> None:

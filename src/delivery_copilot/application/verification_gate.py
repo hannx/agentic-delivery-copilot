@@ -3,23 +3,25 @@
 Runs in the Weekly Run once every analyst call has ended and the Signals were merged (AD-1,
 AD-7, Story 3.9). For each completed analyst, every Claim of its output (each Statement and
 each suspected-injection reason, :func:`analyst_claims`) is checked by the pure domain checks
-(:func:`check_claim`, with the step's :class:`ClaimRules`), and by the optional
-:class:`SupportVerifier` (Story 3.10) for the Claims that passed them. Each failed check of
-each attempt writes one Error Log entry, its detail naming the part, the Claim's location and
-the attempt.
+(:func:`check_claim`, with the step's :class:`ClaimRules`). The Claims that passed and that
+code cannot settle (:func:`support_pair`) then go to the support verifier, a model that judges
+whether the cited text supports them (Story 3.10). Each failed check of each attempt writes
+one Error Log entry, its detail naming the part, the Claim's location and the attempt. A Claim
+the verifier could not judge is not sent back; it is kept as unverified with the reason.
 
 Failing Claims go back to the analyst that wrote them, in one revision call per analyst and
 round, for at most :data:`MAX_REVISIONS` rounds. Before each round the run's spend is checked
 against the cap: at the cap no revision call is made, one ``budget_exhausted`` entry is
 written and the Claims stay unverified. A revision call gets what is left of the cap shared
 evenly by the analysts being revised; one that fails, times out or stops is recorded as an
-analyst call is and ends that analyst's loop. Each round records one ``revision`` trace event
+analyst call is and ends that analyst's loop. The verifier is called only between rounds, so
+the spend it checks is complete. Each round records one ``revision`` trace event
 per analyst, naming the attempt, the failing locations and the check names. Code puts each
 revised Claim in place (:func:`apply_claim_revisions`); every Claim sent back, revised or
 left out by the model, is checked again. A Claim still failing is kept in the output and
 listed on its step's result as an :class:`UnverifiedClaim`, with its failed checks and why
-it was not revised further; a person's name in it is masked (G-1). A check or verifier that
-crashes on the first pass leaves every Claim of that analyst unverified, never passed.
+it was not revised further; a person's name in it is masked (G-1). A check that crashes on
+the first pass leaves every Claim of that analyst unverified, never passed.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from typing import Final, Protocol
+from typing import Final
 
 import anyio
 
@@ -45,10 +47,28 @@ from delivery_copilot.application.agent_steps import (
     call_step,
     step_label,
 )
-from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.application.support_verifier import (
+    NOT_CHECKED,
+    SupportSession,
+    SupportVerifier,
+)
+from delivery_copilot.domain.agent_run import (
+    AgentPartResult,
+    AgentPartStatus,
+    AgentRunSummary,
+    SupportStatus,
+)
 from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.claim_checks import ClaimRecords, check_claim
 from delivery_copilot.domain.claim_revision import FailingClaim
+from delivery_copilot.domain.claim_support import (
+    CITATION_SUPPORT,
+    JudgedClaim,
+    cited_texts,
+    is_only_quote,
+    support_pair,
+    support_result,
+)
 from delivery_copilot.domain.claims import (
     Claim,
     UnverifiedClaim,
@@ -73,19 +93,18 @@ CRASH_NOTE: Final = "not revised further: the revision crashed"
 UNCHECKED_NOTE: Final = "not checked: the gate crashed"
 MASKED_NOTE: Final = "names masked"
 """Added to the note of an unverified Claim whose person names were masked (G-1)."""
+PROVISIONAL_NOTE: Final = "provisional: the model's agreement with the author is not measured yet"
+"""Added to the note of a Claim the support verifier rejected, until its agreement is measured."""
+ESCAPED_NOTE: Final = (
+    f"{NOT_CHECKED}it rejected the Claim, and the revised Claim is one it cannot judge"
+)
 CALL_NOTE_PREFIX: Final = "not revised further: the revision call ended ("
 REVISION_EVENT: Final = "claim_revision"
 """The name of a revision round's trace event."""
 
 
-class SupportVerifier(Protocol):
-    """Judges whether each Claim's Citations support it (Story 3.10); optional for the gate."""
-
-    async def verify(
-        self, part: str, claims: Sequence[Claim]
-    ) -> Mapping[str, Sequence[CheckResult]]:
-        """Return the support check results of ``claims`` of step ``part``, by location."""
-        ...
+FailedChecks = dict[str, tuple[CheckResult, ...]]
+"""The failed checks of each failing Claim, by location."""
 
 
 @dataclass
@@ -95,43 +114,69 @@ class _Analyst:
     step: AgentStep
     part: AgentPartResult
     output: AnalystOutput
-    failing: dict[str, tuple[CheckResult, ...]] = field(default_factory=dict)
+    failing: FailedChecks = field(default_factory=dict)
+    not_checked: dict[str, str] = field(default_factory=dict)
+    """Why a Claim could not be checked, by location; such a Claim is never sent back."""
+    judged: list[JudgedClaim] = field(default_factory=list)
+    revised: AnalystOutput | None = None
+    """The output with this round's revisions, until they are checked."""
     attempt: int = 1
     revisions: int = 0
     note: str | None = None
 
-    def result(self) -> AgentPartResult:
+    def _note(self, location: str, *, provisional: bool) -> str | None:
+        """Why the Claim at ``location`` stays unverified, besides its failed checks."""
+        if location in self.not_checked:
+            return self.not_checked[location]
+        note = self.note
+        if note is None:
+            rounds = "revision" if self.revisions == 1 else "revisions"
+            note = f"still failing after {self.revisions} {rounds}"
+        by_model = any(result.check == CITATION_SUPPORT for result in self.failing[location])
+        return f"{note}; {PROVISIONAL_NOTE}" if by_model and provisional else note
+
+    def result(self, *, provisional: bool = False) -> AgentPartResult:
         """The step's result with the gated output and its unverified Claims.
 
         An unverified Claim naming a person is kept with each pool name masked (G-1).
+        ``provisional`` says so of each rejection by the support verifier.
         """
-        note = self.note
-        if note is None and self.failing:
-            rounds = "revision" if self.revisions == 1 else "revisions"
-            note = f"still failing after {self.revisions} {rounds}"
         output = self.output
-        named = set()
+        notes: dict[str, str | None] = {}
         for claim in analyst_claims(output):
-            if claim.location in self.failing and not no_person_named(claim.text).passed:
+            if claim.location not in self.failing and claim.location not in self.not_checked:
+                continue
+            note = self._note(claim.location, provisional=provisional)
+            if not no_person_named(claim.text).passed:
                 masked = RevisedClaim(
                     location=claim.location,
                     text=mask_person_names(claim.text),
                     citations=claim.citations,
                 )
                 output = apply_claim_revisions(output, (masked,), (claim.location,))
-                named.add(claim.location)
-        claims = {claim.location: claim for claim in analyst_claims(output)}
+                note = f"{note}; {MASKED_NOTE}"
+            notes[claim.location] = note
         unverified = tuple(
-            UnverifiedClaim(
-                claims[location],
-                failed,
-                f"{note}; {MASKED_NOTE}" if location in named else note,
-            )
-            for location, failed in self.failing.items()
+            UnverifiedClaim(claim, self.failing.get(claim.location, ()), notes[claim.location])
+            for claim in analyst_claims(output)
+            if claim.location in notes
         )
         return replace(
-            self.part, output=output, unverified_claims=unverified, revisions=self.revisions
+            self.part,
+            output=output,
+            unverified_claims=unverified,
+            revisions=self.revisions,
+            judged_claims=tuple(dict.fromkeys(self.judged)),
         )
+
+
+@dataclass(frozen=True)
+class _Checked:
+    """What one pass over some Claims found."""
+
+    failing: FailedChecks
+    not_checked: dict[str, str]
+    judged: tuple[JudgedClaim, ...]
 
 
 @dataclass(frozen=True)
@@ -143,35 +188,66 @@ class _Gate:
     records: ClaimRecords
     recorder: Recorder
     llm: LLMPort
-    verifier: SupportVerifier | None
+    support: SupportSession | None
+    texts: Mapping[str, str]
+    """The readable text of each citable record, for the support verifier."""
 
-    async def check(
-        self, analyst: _Analyst, claims: Sequence[Claim]
-    ) -> dict[str, tuple[CheckResult, ...]]:
-        """Check ``claims`` of ``analyst``; each failure writes one entry. Returns the failing."""
+    async def check(self, analyst: _Analyst, claims: Sequence[Claim]) -> _Checked:
+        """Check ``claims`` of ``analyst``, by code then by the model; each failure is logged."""
         part = analyst.step.part
-        failing: dict[str, tuple[CheckResult, ...]] = {}
-        passing: list[Claim] = []
+        found: FailedChecks = {}
         for claim in claims:
             results = check_claim(claim, self.records, analyst.step.claim_rules)
-            failed = tuple(result for result in results if not result.passed)
-            if failed:
-                failing[claim.location] = failed
-            else:
-                passing.append(claim)
-        if self.verifier is not None and passing:
-            verdicts = await self.verifier.verify(part, passing)
-            for claim in passing:
-                failed = tuple(r for r in verdicts.get(claim.location, ()) if not r.passed)
-                if failed:
-                    failing[claim.location] = failed
-        order = [claim.location for claim in claims]
-        failing = {location: failing[location] for location in order if location in failing}
+            found[claim.location] = tuple(result for result in results if not result.passed)
+        passed = [claim for claim in claims if not found[claim.location]]
+        judged, not_checked = await self.judge(part, passed)
+        not_checked.update(self.escaped(analyst, passed))
+        by_location = {claim.location: claim for claim in claims}
+        for verdict in judged:
+            result = support_result(verdict.finding, by_location[verdict.location])
+            if not result.passed:
+                found[verdict.location] = (result,)
+        failing = {location: failed for location, failed in found.items() if failed}
         for location, failed in failing.items():
             for result in failed:
                 detail = f"{part} {location}, attempt {analyst.attempt}: {result.detail}"
                 self.recorder.record(replace(result, detail=detail))
-        return failing
+        return _Checked(failing, not_checked, judged)
+
+    def escaped(self, analyst: _Analyst, claims: Sequence[Claim]) -> dict[str, str]:
+        """Why each Claim the model rejected, and can no longer judge as revised, is unverified.
+
+        A Claim revised to only a quote is left out: code checked the quote.
+        """
+        rejected = {judged.location for judged in analyst.judged if not judged.finding.supports}
+        return {
+            claim.location: ESCAPED_NOTE
+            for claim in claims
+            if claim.location in rejected
+            and support_pair(claim, self.texts) is None
+            and not is_only_quote(claim.text)
+        }
+
+    async def judge(
+        self, part: str, claims: Sequence[Claim]
+    ) -> tuple[tuple[JudgedClaim, ...], dict[str, str]]:
+        """Ask the support verifier about ``claims``: its verdicts, and why one has none."""
+        if self.support is None:
+            return (), {}
+        found = [(claim.location, support_pair(claim, self.texts)) for claim in claims]
+        pairs = [(location, pair) for location, pair in found if pair is not None]
+        answers = await self.support.judge([pair for _, pair in pairs], part)
+        judged = tuple(
+            JudgedClaim(location, pair, answers.findings[pair])
+            for location, pair in pairs
+            if pair in answers.findings
+        )
+        not_checked = {
+            location: answers.not_checked[pair]
+            for location, pair in pairs
+            if pair in answers.not_checked
+        }
+        return judged, not_checked
 
     def trace(self, analyst: _Analyst) -> None:
         """Record the revision round about to start as one ``revision`` trace event."""
@@ -223,22 +299,40 @@ class _Gate:
             analyst.note = f"{CALL_NOTE_PREFIX}{result.status_text})"
             return
         analyst.revisions += 1
-        output = apply_claim_revisions(analyst.output, result.output.claims, tuple(analyst.failing))
+        analyst.revised = apply_claim_revisions(
+            analyst.output, result.output.claims, tuple(analyst.failing)
+        )
+
+    async def recheck(self, analyst: _Analyst) -> None:
+        """Check the Claims ``analyst`` was sent back; a crash ends its loop, never the run."""
+        output, analyst.revised = analyst.revised, None
+        if output is None:
+            return
         revised = {claim.location: claim for claim in analyst_claims(output)}
-        failing_now = await self.check(analyst, [revised[loc] for loc in analyst.failing])
+        try:
+            checked = await self.check(analyst, [revised[loc] for loc in analyst.failing])
+        except Exception as error:  # one analyst's crash must not stop the others (NFR-4)
+            # Type only: the message could hold source text or a local path.
+            logger.warning("re-check of %s crashed: %s", analyst.step.part, type(error).__name__)
+            analyst.note = CRASH_NOTE
+            return
         # Only once the re-check returned: text and verdict always belong together.
-        analyst.output, analyst.failing = output, failing_now
+        analyst.output, analyst.failing = output, checked.failing
+        analyst.not_checked.update(checked.not_checked)
+        analyst.judged += checked.judged
 
     async def first_check(self, analyst: _Analyst) -> None:
         """Check every Claim of ``analyst``; a crash keeps every Claim unchecked (NFR-4)."""
         claims = analyst_claims(analyst.output)
         try:
-            analyst.failing = await self.check(analyst, claims)
+            checked = await self.check(analyst, claims)
         except Exception as error:  # a crashing check must not stop the run (NFR-4)
             # Type only: the message could hold source text or a local path.
             logger.warning("gate check of %s crashed: %s", analyst.step.part, type(error).__name__)
-            analyst.failing = {claim.location: () for claim in claims}
-            analyst.note = UNCHECKED_NOTE
+            analyst.not_checked = {claim.location: UNCHECKED_NOTE for claim in claims}
+            return
+        analyst.failing, analyst.not_checked = checked.failing, checked.not_checked
+        analyst.judged += checked.judged
 
 
 def _gated(agents: AgentRunSummary, steps: Sequence[AgentStep]) -> list[_Analyst]:
@@ -269,6 +363,8 @@ async def _rounds(gate: _Gate, analysts: Sequence[_Analyst], cap: Decimal) -> No
         async with anyio.create_task_group() as group:
             for analyst in active:
                 group.start_soon(gate.revise, analyst, share)
+        for analyst in active:  # one by one: a verifier call then knows the whole spend
+            await gate.recheck(analyst)
 
 
 async def run_verification_gate(  # noqa: PLR0913  # the run, its steps and every port used
@@ -292,31 +388,40 @@ async def run_verification_gate(  # noqa: PLR0913  # the run, its steps and ever
         llm: The run's guarded LLMPort.
         error_log: Where each failed check is written.
         clock: Gives each entry's time.
-        support_verifier: Judges Citation support of the Claims that passed code's checks.
+        support_verifier: Switches on the model check of Citation support for the Claims that
+            passed code's checks; None checks with code only.
 
     Returns:
         The summary with each gated step's output (revised Claims in place), its unverified
-        Claims and revision count, and the cost summed from the traces after the revisions.
+        Claims, revision count and support verdicts, the verifier's standing, and the cost
+        summed from the traces after the revisions.
     """
     cap = inputs.config.run_budget.max_budget_usd
+    recorder = Recorder(context, error_log, clock)
     gate = _Gate(
         inputs=inputs,
         context=context,
         records=ClaimRecords.from_snapshot(
             inputs.snapshot, inputs.computed.signals, inputs.computed.registry
         ),
-        recorder=Recorder(context, error_log, clock),
+        recorder=recorder,
         llm=llm,
-        verifier=support_verifier,
+        support=None
+        if support_verifier is None
+        else SupportSession(llm, context.tracer, recorder, cap),
+        texts={} if support_verifier is None else cited_texts(inputs.snapshot),
     )
     analysts = _gated(agents, steps)
     with bind_query_session(QuerySession(inputs.snapshot, inputs.computed.registry)):
         for analyst in analysts:
             await gate.first_check(analyst)
         await _rounds(gate, analysts, cap)
-    gated = {analyst.part.part: analyst.result() for analyst in analysts}
+    status = None if support_verifier is None else SupportStatus(support_verifier.agreement)
+    provisional = status is not None and status.agreement is None
+    gated = {a.part.part: a.result(provisional=provisional) for a in analysts}
     return replace(
         agents,
         cost=context.tracer.cost_summary(),
         parts=tuple(gated.get(part.part, part) for part in agents.parts),
+        support=status,
     )

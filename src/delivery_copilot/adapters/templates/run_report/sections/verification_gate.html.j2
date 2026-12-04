@@ -1,11 +1,16 @@
 {% if section.data.rows %}
-<p class="notice">{{ section.data.support_text }}</p>
+{% for text in section.data.check_texts %}
+<p class="notice">{{ text }}</p>
+{% endfor %}
 {% for row in section.data.rows %}
 <h3>{{ row.label }}</h3>
 {% if row.note is not none %}
 <p class="incomplete-note">{{ row.note }}</p>
 {% else %}
 <p>Claims checked: {{ row.claims_checked }}. Revisions made: {{ row.revisions }}. Unverified Claims: {{ row.unverified | length }}.</p>
+{% if row.support is not none %}
+<p>Claims judged by the model: {{ row.support.judged }}. Found not supported: {{ row.support.not_supported }}{% if row.support.not_supported %} (still not supported at the end: {{ row.support.still_not_supported }}){% endif %}. Not checked: {{ row.support.not_checked }}.</p>
+{% endif %}
 {% if row.unverified %}
 <ul>
 {% for claim in row.unverified %}

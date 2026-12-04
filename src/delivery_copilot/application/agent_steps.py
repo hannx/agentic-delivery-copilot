@@ -26,7 +26,7 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 import anyio
 
@@ -105,6 +105,14 @@ LLMFactory = Callable[[AgentRunContext], LLMPort]
 """Builds the run's guarded LLMPort once its run ID, folder and tracer exist."""
 
 
+class CheckRecorder(Protocol):
+    """Keeps the failed checks of agent calls."""
+
+    def record(self, result: CheckResult) -> None:
+        """Keep the failed ``result``."""
+        ...
+
+
 @dataclass(frozen=True)
 class Recorder:
     """Writes the failed checks of one run's agent calls to its Error Log."""
@@ -137,7 +145,7 @@ async def call_step(
     step: AgentStep,
     request: LLMRequest[Any],
     llm: LLMPort,
-    recorder: Recorder,
+    recorder: CheckRecorder,
     *,
     label: str | None = None,
 ) -> AgentPartResult:

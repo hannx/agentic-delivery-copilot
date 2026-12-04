@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 
 from delivery_copilot.domain.tracing import (
+    SMALL_CALL_BUDGET_USD,
     RunCost,
     TraceEvent,
     TraceKind,
@@ -39,6 +41,24 @@ def test_empty_run_costs_nothing_and_is_not_complete() -> None:
     assert summary == RunCost(calls=0, calls_without_cost=0, usage=Usage(), cost_usd=Decimal(0))
     # No agent call (e.g. a replayed run): nothing was costed, so it is not complete.
     assert not summary.complete
+
+
+@pytest.mark.parametrize(
+    ("budget", "cost", "unknown"), [("0.05", "0.15", 0), ("0.06", "0.10", 1), (None, "0.10", 1)]
+)
+def test_only_a_small_call_without_cost_is_counted_at_its_budget(
+    budget: str | None, cost: str, unknown: int
+) -> None:
+    silent = replace(_call(None), budget_usd=None if budget is None else Decimal(budget))
+
+    summary = summarize_cost([_call("0.10"), silent])
+
+    assert Decimal("0.05") == SMALL_CALL_BUDGET_USD
+    assert (summary.calls, summary.cost_usd, summary.calls_without_cost) == (
+        2,
+        Decimal(cost),
+        unknown,
+    )
 
 
 def test_tokens_and_cost_are_summed_exactly() -> None:

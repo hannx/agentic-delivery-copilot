@@ -16,16 +16,24 @@ from typing import Annotated, Final
 
 import typer
 
+from delivery_copilot.application.agent_steps import CheckRecorder
+from delivery_copilot.application.support_verifier import SupportSession
 from delivery_copilot.bootstrap.judge import (
     DEFAULT_EVAL_ROOT,
     DEFAULT_RUNS_DIR,
+    DEFAULT_SUPPORT_AGREEMENT,
     build_judge_tracer,
     configure_judge_logging,
+    connect_support_verifier,
     judge_api_key,
+    save_support_agreement,
+    support_verifier_settings,
 )
+from delivery_copilot.domain.errors import CopilotError
+from delivery_copilot.ports.llm import LLMConfigError
 from evals.errors import EvalError, EvalUsageError
 from evals.judge.calibration import Calibration, calibrate, threshold_block
-from evals.judge.collecting import eval_candidates, pack_candidates
+from evals.judge.collecting import eval_candidates, pack_candidates, rejected_candidates
 from evals.judge.eval_scores import (
     eval_rubric_score,
     eval_tasks,
@@ -47,6 +55,7 @@ from evals.judge.scoring import (
     estimate_usd,
     score_tasks,
 )
+from evals.judge.verifier import EchoRecorder, check_enough, labelled_claims, measure
 from evals.report_command import read_results
 from evals.report_context import quoted_eval
 from evals.result import EvalResult, earlier_runs
@@ -75,6 +84,10 @@ class JudgeCli:
     env: Mapping[str, str] | None = None
     make_judge: Callable[[str, JudgeSettings], JudgePort] = MistralJudge
     configure_logging: Callable[[Mapping[str, str] | None], None] = configure_judge_logging
+    connect_verifier: Callable[
+        [str, CheckRecorder, Decimal, Mapping[str, str] | None], SupportSession
+    ] = connect_support_verifier
+    agreement_path: Path = DEFAULT_SUPPORT_AGREEMENT
 
     def settings(self) -> EvalSettings:
         """The eval settings."""
@@ -111,9 +124,17 @@ def collect_examples(deps: JudgeCli, eval_root: Path, runs_dir: Path) -> None:
     existing = deps.store.examples.load()
     results, _ = read_results(eval_root)
     candidates = [*eval_candidates(results), *pack_candidates(runs_dir)]
+    sizes = dict.fromkeys(RubricId, settings.judge.examples_per_rubric)
+    sizes[RubricId.CLAIM_SUPPORT] = settings.judge.claim_support_examples
     if not candidates:
         raise EvalError(_no_output_text(settings, eval_root))
-    chosen = choose_examples(candidates, existing, settings.judge.examples_per_rubric)
+    chosen = choose_examples(
+        candidates,
+        existing,
+        sizes,
+        rejected_candidates(results),
+        settings.judge.rejected_examples,
+    )
     deps.store.examples.save(chosen)
     for rubric in deps.rubrics().values():
         count = sum(example.item.rubric is rubric.rubric_id for example in chosen)
@@ -126,7 +147,11 @@ def label(deps: JudgeCli) -> None:
     """Let the author label the examples that have no label yet."""
     rubrics = deps.rubrics()
     order = list(RubricId)
-    examples = sorted(deps.store.examples.load(), key=lambda e: order.index(e.item.rubric))
+    # Within a rubric by ID, a hash of the text: the order says nothing about where a text is
+    # from, so the author cannot tell which Claims the support verifier rejected.
+    examples = sorted(
+        deps.store.examples.load(), key=lambda e: (order.index(e.item.rubric), e.example_id)
+    )
     labels = deps.store.labels.load()
     if not examples:
         raise EvalError(NO_EXAMPLES)
@@ -137,7 +162,7 @@ def label(deps: JudgeCli) -> None:
     if outcome.labelled < outcome.total:
         typer.echo("To continue: uv run copilot-judge label")
     else:
-        typer.echo("Next: uv run copilot-judge calibrate")
+        typer.echo("Next: uv run copilot-judge verifier")
 
 
 def _todo(
@@ -253,6 +278,34 @@ def calibrate_judge(deps: JudgeCli, *, yes: bool, retry: bool) -> int:
     return _exit_code(stopped)
 
 
+def measure_verifier(deps: JudgeCli, *, yes: bool) -> int:
+    """Compare the support verifier with the author's labels, print and save the agreement."""
+    settings = deps.settings().judge
+    claims = labelled_claims(deps.store.load(), deps.rubrics()[RubricId.CLAIM_SUPPORT])
+    check_enough(claims, settings)
+    role = support_verifier_settings()
+    typer.echo(
+        f"The support verifier ({role.model}) will judge your {len(claims)} labelled Claims of "
+        f"synthetic data; spend cap {_usd(settings.verifier_max_usd)}."
+    )
+    if not yes and not typer.confirm("Send them to Claude?"):
+        typer.echo("Nothing was sent.")
+        raise typer.Exit(1)
+    run_id = f"verifier-{datetime.now(UTC).strftime(RUN_ID_FORMAT)}"
+    recorder = EchoRecorder(typer.echo)
+    session = deps.connect_verifier(run_id, recorder, settings.verifier_max_usd, deps.env)
+    agreement = measure(claims, session, role, settings, typer.echo)
+    if agreement is None:
+        return 1
+    try:
+        save_support_agreement(agreement, deps.agreement_path)
+    except OSError as error:
+        msg = f"{deps.agreement_path.name} cannot be written: {error.strerror}"
+        raise EvalError(msg) from error
+    typer.echo("Saved: the next Run Report shows it. Next: uv run copilot-judge calibrate")
+    return 0
+
+
 def _eval_to_score(deps: JudgeCli, eval_root: Path, eval_id: str | None) -> EvalResult:
     results, _ = read_results(eval_root)
     if eval_id is not None:
@@ -315,9 +368,9 @@ def build_app(deps: JudgeCli | None = None) -> typer.Typer:
         cli.configure_logging(cli.env)
         try:
             code = command()
-        except EvalError as error:
+        except (EvalError, CopilotError, LLMConfigError) as error:
             typer.echo(f"Error: {error}", err=True)
-            raise typer.Exit(error.exit_code) from error
+            raise typer.Exit(getattr(error, "exit_code", 1)) from error
         raise typer.Exit(code or 0)
 
     @app.command("collect")
@@ -334,6 +387,11 @@ def build_app(deps: JudgeCli | None = None) -> typer.Typer:
     def label_() -> None:
         """Score the examples yourself, one by one. Stop and continue at any time."""
         finish(lambda: label(cli))
+
+    @app.command("verifier")
+    def verifier(yes: YesOption = False) -> None:
+        """Measure how far the copilot's support verifier agrees with your labels."""
+        finish(lambda: measure_verifier(cli, yes=yes))
 
     @app.command("calibrate")
     def calibrate_(yes: YesOption = False, retry: RetryOption = False) -> None:

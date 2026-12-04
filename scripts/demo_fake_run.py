@@ -4,7 +4,9 @@ Run ``uv run python scripts/demo_fake_run.py --week 5``. It runs the real pipeli
 (``run_weekly``) on the synthetic seed through the in-process MCP source, with the three
 analysts replaced by canned outputs, and prints the run ID, its Run Report page and the
 ``copilot override`` commands to try on it. Runs go to ``runs/demo`` unless ``--runs-dir``
-says otherwise; ``copilot`` takes the same ``--runs-dir``. Finalise week 5 and run week 6
+says otherwise; ``copilot`` takes the same ``--runs-dir``. The fake Scope Analyst cites a real
+but irrelevant sentence and does not correct it, so the page's Verification gate section shows
+what the support verifier (also a fake) does with it. Finalise week 5 and run week 6
 to see an Override carried forward.
 """
 
@@ -17,18 +19,22 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
+from fake_support_verifier import FakeVerdicts
 from mcp import Client
 from pydantic import BaseModel
 
+from delivery_contracts.claim_revision import ClaimRevisionOutput
 from delivery_contracts.finance_analyst import FinanceAnalystOutput
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.raid import RiskAnalystOutput
 from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_contracts.source import SourceOperation
+from delivery_contracts.support_verifier import SupportFinding
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.application.agent_steps import AgentRunContext
+from delivery_copilot.application.verification_gate import MAX_REVISIONS
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import DEFAULT_CONFIG_DIR, DEFAULT_RUNS_DIR, run_weekly
@@ -42,7 +48,26 @@ from mcp_delivery_data.server import create_server
 PROGRAM_ID: Final = "PRG-ERP"
 DEMO_RUNS_DIR: Final = DEFAULT_RUNS_DIR / "demo"
 DEP_ITEM: Final = {"kind": "work_item", "work_item_id": "INT-819"}
-SAID: Final = {"kind": "utterance", "utterance_id": "TR-05-2-U02", "speaker_id": "P-007"}
+REGISTER_ITEM: Final = {"kind": "work_item", "work_item_id": "FIN-484"}
+SAID: Final = {"kind": "utterance", "utterance_id": "TR-05-1-U08", "speaker_id": "P-009"}
+IRRELEVANT: Final = {"kind": "utterance", "utterance_id": "TR-05-2-U02", "speaker_id": "P-007"}
+"""A real sentence of the week, about a Work Item that is in progress."""
+REHEARSAL: Final = "The legacy extract is Blocked, so the rehearsal load may fail"
+REGISTER: Final = "The fixed asset register is in progress past its baseline date"
+MILESTONE: Final = "DEP-01 is Blocked"
+APPROVAL_STEP: Final = "The client asked for a second approval step"
+VERDICTS: Final = FakeVerdicts(
+    {
+        REHEARSAL: SupportFinding.SUPPORTED,
+        "Blocked": SupportFinding.SUPPORTED,
+        REGISTER: SupportFinding.SUPPORTED,
+        MILESTONE: SupportFinding.SUPPORTED,
+        APPROVAL_STEP: SupportFinding.SUPPORTED,
+    }
+)
+"""The fake support verifier: what a reader of the cited text would say of each Claim."""
+REJECTING: Final = FakeVerdicts({**VERDICTS.findings, APPROVAL_STEP: SupportFinding.OTHER_SUBJECT})
+"""The same for the demo, where that Claim cites the irrelevant sentence."""
 MARGIN: Final = "margin_vs_plan.program"
 CALL_USAGE: Final = Usage(input_tokens=1000, output_tokens=200)
 CALL_COST: Final = Decimal("0.05")
@@ -57,12 +82,14 @@ def _statement(text: str, *citations: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
-def _risk(text: str, anchors: Mapping[str, list[str]]) -> dict[str, Any]:
+def _risk(
+    description: dict[str, Any], reason: dict[str, Any], anchors: Mapping[str, list[str]]
+) -> dict[str, Any]:
     return {
         "raid_type": "Risk",
-        "description": _statement(text, DEP_ITEM),
+        "description": description,
         "anchors": anchors,
-        "likelihood": {"low": 4, "anchors": ["L4"], "reason": _statement("Blocked", DEP_ITEM)},
+        "likelihood": {"low": 4, "anchors": ["L4"], "reason": reason},
         "impact": {"low": 3, "anchors": ["I3"], "reason": _statement("The rehearsal may slip")},
     }
 
@@ -73,11 +100,14 @@ def risk_output(workstream_status: str = "Green") -> RiskAnalystOutput:
         {
             "raid_entries": [
                 _risk(
-                    "The legacy extract is Blocked, so the rehearsal load may fail",
+                    _statement(REHEARSAL, DEP_ITEM),
+                    _statement("Blocked", DEP_ITEM),
                     {"dependency_ids": ["DEP-01"], "work_item_ids": ["INT-819"]},
                 ),
                 _risk(
-                    "Finance configuration may slip into testing", {"work_item_ids": ["FIN-484"]}
+                    _statement("Finance configuration may slip into testing"),
+                    _statement(REGISTER, REGISTER_ITEM),
+                    {"work_item_ids": ["FIN-484"]},
                 ),
             ],
             "rag_statuses": [
@@ -85,13 +115,13 @@ def risk_output(workstream_status: str = "Green") -> RiskAnalystOutput:
                     "subject_type": "Workstream",
                     "subject_id": "WS-FIN",
                     "status": workstream_status,
-                    "reason": _statement("Finance work is on plan", DEP_ITEM),
+                    "reason": _statement("Finance work is on plan"),
                 },
                 {
                     "subject_type": "Milestone",
                     "subject_id": "MS-05",
                     "status": "Amber",
-                    "reason": _statement("DEP-01 is Blocked", DEP_ITEM),
+                    "reason": _statement(MILESTONE, DEP_ITEM),
                 },
             ],
         }
@@ -112,16 +142,20 @@ FINANCE: Final = FinanceAnalystOutput.model_validate(
         ]
     }
 )
-SCOPE: Final = ScopeAnalystOutput.model_validate(
-    {
-        "cr_candidates": [
-            {
-                "source_type": "Transcript phrase",
-                "description": _statement("One more extract was called a small add", SAID),
-            }
-        ]
-    }
-)
+
+
+def scope_output(citation: Mapping[str, str] = SAID) -> ScopeAnalystOutput:
+    """The Scope Analyst's canned output: one CR Candidate citing ``citation``."""
+    return ScopeAnalystOutput.model_validate(
+        {
+            "cr_candidates": [
+                {
+                    "source_type": "Transcript phrase",
+                    "description": _statement(APPROVAL_STEP, citation),
+                }
+            ]
+        }
+    )
 
 
 def in_process_source(config: SourceConfig) -> SourcePort:
@@ -142,17 +176,37 @@ class FakeAnalysts:
         self.outputs: dict[AgentRole, BaseModel] = {
             AgentRole.RISK_ANALYST: risk or risk_output(),
             AgentRole.FINANCE_ANALYST: FINANCE,
-            AgentRole.SCOPE_ANALYST: SCOPE,
+            AgentRole.SCOPE_ANALYST: scope_output(),
         }
+
+    def canned(self) -> dict[AgentRole, Sequence[BaseModel] | FakeVerdicts]:
+        """What each role of a run answers; the Claims are judged by :data:`VERDICTS`."""
+        answers: dict[AgentRole, Sequence[BaseModel] | FakeVerdicts] = {
+            role: [output] for role, output in self.outputs.items()
+        }
+        answers[AgentRole.SUPPORT_VERIFIER] = VERDICTS
+        return answers
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
         """Return the fake model of one run, traced like a real one."""
         return FakeLLM(
-            {role: [output] for role, output in self.outputs.items()},
+            self.canned(),
             tracer=context.tracer,
             usage=CALL_USAGE,
             cost_usd=CALL_COST,
         )
+
+
+class CarelessAnalysts(FakeAnalysts):
+    """The fake analysts, with a Claim that cites an irrelevant sentence and is not corrected."""
+
+    def canned(self) -> dict[AgentRole, Sequence[BaseModel] | FakeVerdicts]:
+        """As the others, with the irrelevant Citation and the verdict on it."""
+        answers = super().canned()
+        unchanged = [ClaimRevisionOutput()] * MAX_REVISIONS
+        answers[AgentRole.SCOPE_ANALYST] = [scope_output(IRRELEVANT), *unchanged]
+        answers[AgentRole.SUPPORT_VERIFIER] = REJECTING
+        return answers
 
 
 def run_demo_week(  # noqa: PLR0913  # each option of a demo week, as a keyword
@@ -192,6 +246,7 @@ def _next_steps(started: StartedRun, runs_dir: Path) -> str:
         (
             f"Run {run_id} created (fake analysts, no model call).",
             f"Run Report: {started.report_path}",
+            "Its Verification gate section shows a Claim whose Citation does not support it.",
             "Try an Override (each asks for a reason when --reason is not given):",
             f"  uv run copilot override rag-status {where} --target WS-FIN --status Red "
             '--reason "Cutover rehearsal slipped"',
@@ -211,7 +266,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--runs-dir", type=Path, default=DEMO_RUNS_DIR, help="Root of the runs.")
     options = parser.parse_args(argv)
     try:
-        started = run_demo_week(week=options.week, runs_dir=options.runs_dir)
+        started = run_demo_week(
+            week=options.week, runs_dir=options.runs_dir, analysts=CarelessAnalysts()
+        )
     except CopilotError as error:
         sys.stderr.write(f"Error: {error}\n")
         return 1

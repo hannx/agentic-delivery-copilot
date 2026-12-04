@@ -26,6 +26,7 @@ def test_the_guides_commands_and_files_exist(repo_root: Path) -> None:
         "copilot eval-report",
         "copilot-judge collect",
         "copilot-judge label",
+        "copilot-judge verifier",
         "copilot-judge calibrate",
         "copilot-judge score",
     }

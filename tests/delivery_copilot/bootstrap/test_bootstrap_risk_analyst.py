@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_support_verifier import ALL_SUPPORTED
 from mcp import Client
 from pydantic import BaseModel
 
@@ -133,7 +134,7 @@ class _FakeFactory:
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
         fake = FakeLLM(
-            {AgentRole.RISK_ANALYST: [self.output]},
+            {AgentRole.RISK_ANALYST: [self.output], AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED},
             tracer=context.tracer,
             usage=Usage(input_tokens=1000, output_tokens=200),
             cost_usd=Decimal("0.05"),
@@ -206,13 +207,13 @@ def test_week_5_shows_the_analysts_scored_risks_beside_the_code_signal(
         assert needle in raid, needle
 
     # The request: the prompt file, the Risk Analyst role, selected records only.
-    [request] = factory.fakes[0].requests
+    request = factory.fakes[0].requests[0]
     assert request.role is AgentRole.RISK_ANALYST
     document: dict[str, Any] = json.loads(request.user_prompt)
     assert document["week"] == 5
     assert "skus" not in document
     saved = json.loads((started.run_folder / "run.json").read_text())
-    assert saved["agent_budget"]["calls"] == 1
+    assert saved["agent_budget"]["calls"] == 2  # the analyst and the support verifier
 
 
 def test_a_failed_analyst_call_keeps_the_code_signal_and_one_note(

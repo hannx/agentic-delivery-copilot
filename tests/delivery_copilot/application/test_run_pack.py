@@ -2,24 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import anyio
 import pytest
-from demo_fake_run import CALL_COST, FakeAnalysts, in_process_source, run_demo_week
+from demo_fake_run import CALL_COST, FakeAnalysts, in_process_source, run_demo_week, scope_output
+from fake_support_verifier import FakeVerdicts
 from pydantic import BaseModel
 from sample_run_pack import run_core_output, run_cover_output, run_rest_output
 from typer.testing import CliRunner
 
 from delivery_contracts.answer_key import RagStatus
+from delivery_contracts.claim_revision import ClaimRevisionOutput
 from delivery_contracts.error_log import ErrorLogEntry, ErrorType
 from delivery_contracts.facts import Fact
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import WorkItemCitation
 from delivery_contracts.steerco_pack import PackClaim, PreviousAction
+from delivery_contracts.support_verifier import ClaimVerdict, SupportFinding, SupportVerdicts
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.state_sqlite import SqliteState
@@ -43,7 +47,14 @@ from delivery_copilot.domain.pack_draft import CUT_SLIDES
 from delivery_copilot.domain.pack_review import PackReviewInputs
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import RunRecord
-from delivery_copilot.ports.llm import LLMBudgetExceededError, LLMCallError, LLMConfigError, LLMPort
+from delivery_copilot.ports.llm import (
+    LLMBudgetExceededError,
+    LLMCallError,
+    LLMConfigError,
+    LLMPort,
+    LLMRequest,
+    LLMTimeoutError,
+)
 
 
 class _Model(FakeAnalysts):
@@ -56,11 +67,11 @@ class _Model(FakeAnalysts):
         self.llm: FakeLLM | None = None
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
-        canned: dict[AgentRole, list[BaseModel | BaseException]] = {
-            role: [output] for role, output in self.outputs.items()
-        }
-        canned[AgentRole.PACK_WRITER] = list(self.pack)
-        self.llm = FakeLLM(canned, tracer=context.tracer, cost_usd=self.cost)
+        self.llm = FakeLLM(
+            {**self.canned(), AgentRole.PACK_WRITER: list(self.pack)},
+            tracer=context.tracer,
+            cost_usd=self.cost,
+        )
         return self.llm
 
     @property
@@ -104,12 +115,12 @@ def test_a_run_drafts_the_pack_and_saves_version_1_with_its_files(tmp_path: Path
     assert "[Owner]" in _page(started)
     budget = started.record.agent_budget
     assert budget is not None
-    assert budget.calls == 6
-    assert budget.cost_usd == 6 * CALL_COST
+    assert budget.calls == 8  # three analysts, two verifier calls, three Pack writer calls
+    assert budget.cost_usd == 8 * CALL_COST
     context = started.record.pack_context
     assert context is not None
     assert str(context.meeting_date) == "2026-04-08"
-    left = Decimal(5) - 3 * CALL_COST
+    left = Decimal(5) - 5 * CALL_COST
     assert (
         model.pack_caps[:2] == [left * 6 / 7 / 6] * 2
     )  # two drafts, four revisions, one cover message
@@ -132,6 +143,45 @@ def test_a_failing_core_call_leaves_a_run_without_a_pack(tmp_path: Path, error: 
     assert "This run drafted no SteerCo Pack." in page
     assert "secret" not in page
     assert started.record.pack_context is None
+
+
+class _SilentVerifier(_Model):
+    """A verifier whose first call times out without a cost and whose second rejects a Claim."""
+
+    def __call__(self, context: AgentRunContext) -> LLMPort:
+        main = super().__call__(context)
+        rejected = SupportVerdicts(
+            verdicts=(ClaimVerdict(claim_id="C1", finding=SupportFinding.OTHER_SUBJECT),)
+        )
+        verifier = FakeLLM(
+            {AgentRole.SUPPORT_VERIFIER: [LLMTimeoutError("late"), rejected]},
+            tracer=context.tracer,
+        )
+
+        class _Both:
+            async def call[T: BaseModel](self, request: LLMRequest[T]) -> T:
+                own = request.role is AgentRole.SUPPORT_VERIFIER
+                return await (verifier if own else main).call(request)
+
+        return _Both()
+
+    def canned(self) -> dict[AgentRole, Sequence[BaseModel] | FakeVerdicts]:
+        answers = super().canned()
+        unchanged = [ClaimRevisionOutput()] * 2
+        return {**answers, AgentRole.SCOPE_ANALYST: [scope_output(), *unchanged]}
+
+
+def test_a_verifier_call_without_cost_stops_neither_revisions_nor_the_pack(
+    tmp_path: Path,
+) -> None:
+    started = _run(
+        tmp_path, _SilentVerifier(run_core_output(), run_rest_output(), run_cover_output())
+    )
+
+    assert started.agents is not None
+    assert [part.revisions for part in started.agents.parts] == [0, 0, 2]
+    assert _version(tmp_path, started).version == 1
+    assert _entries(tmp_path, started) == []
 
 
 def test_a_failing_rest_call_keeps_the_core(tmp_path: Path) -> None:
@@ -177,8 +227,9 @@ def test_the_cli_names_the_pack_and_how_to_change_it_or_what_is_missing(tmp_path
 
 
 def test_when_the_pack_spends_the_cap_the_cover_message_is_not_called(tmp_path: Path) -> None:
-    model = _Model(run_core_output(), run_rest_output(), run_cover_output(), cost=Decimal(1))
-    started = _run(tmp_path, model)  # three analysts and two pack calls spend the whole cap
+    model = _Model(run_core_output(), run_rest_output(), run_cover_output(), cost=Decimal("0.72"))
+    # Three analysts, two verifier calls and two pack calls spend the whole cap.
+    started = _run(tmp_path, model)
     assert len(model.pack_caps) == 2
     assert _version(tmp_path, started).cover_message == PLACEHOLDER_BULLETS
     [entry] = _entries(tmp_path, started)

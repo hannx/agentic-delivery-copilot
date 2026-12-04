@@ -11,13 +11,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel
 
 from delivery_contracts.model_roles import AgentRole
+from delivery_contracts.support_verifier import SupportAgreement
 from delivery_copilot.domain.claims import UnverifiedClaim
 from delivery_copilot.domain.tracing import RunCost
+
+if TYPE_CHECKING:
+    from delivery_copilot.domain.claim_support import JudgedClaim
 
 USD_QUANTUM: Final = Decimal("0.0001")
 """Spend cap and cost are shown in US dollars to four decimal places."""
@@ -55,9 +59,12 @@ class AgentPartResult:
         status: How the step ended.
         output: The validated structured output, when the step completed.
         unverified_claims: The Claims of its output that still failed a check after the
-            verification gate's revise loop (each failure also an Error Log entry); they are
-            kept in the output and shown as unverified.
+            verification gate's revise loop (each failure also an Error Log entry), and those
+            a check could not be made for (no failed check, a reason); they are kept in the
+            output and shown as unverified.
         revisions: How many revision rounds the verification gate ran for the step.
+        judged_claims: Every verdict of the support verifier on the step's Claims, those on
+            texts that were revised afterwards included.
         detail: Why a failed call failed, in the model runtime's words, redacted by the
             adapter; None when it gave no reason.
     """
@@ -68,6 +75,7 @@ class AgentPartResult:
     output: BaseModel | None = field(default=None, compare=False)
     unverified_claims: tuple[UnverifiedClaim, ...] = ()
     revisions: int = 0
+    judged_claims: tuple[JudgedClaim, ...] = ()
     detail: str | None = None
 
     @property
@@ -77,12 +85,31 @@ class AgentPartResult:
 
 
 @dataclass(frozen=True)
+class SupportStatus:
+    """The support verifier's standing in a run it took part in.
+
+    Attributes:
+        agreement: Its measured agreement with the author; None while it is provisional.
+    """
+
+    agreement: SupportAgreement | None
+
+
+@dataclass(frozen=True)
 class AgentRunSummary:
-    """Every agent step of a run, its spend cap and the cost summed from the traces."""
+    """Every agent step of a run, its spend cap and the cost summed from the traces.
+
+    Attributes:
+        max_budget_usd: The run's spend cap.
+        cost: What its calls cost.
+        parts: The steps, in run order.
+        support: The support verifier's standing; None when the run had none.
+    """
 
     max_budget_usd: Decimal
     cost: RunCost
     parts: tuple[AgentPartResult, ...]
+    support: SupportStatus | None = None
 
     @property
     def incomplete_parts(self) -> tuple[AgentPartResult, ...]:

@@ -35,7 +35,7 @@ from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
 from delivery_copilot.domain.claims import analyst_claims, unverified_index
 from delivery_copilot.domain.runs import WeekSnapshot
 from delivery_copilot.domain.untrusted_text import TRANSCRIPTS, WORK_ITEMS, unmark
-from evals.judge.items import JudgeItem, run_judge_items
+from evals.judge.items import JudgeItem, rejected_claim_items, run_judge_items
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,8 @@ class RunOutputs(ContractModel):
     """The Workstream of each Work Item the answer key of the week anchors to."""
     judge_items: tuple[JudgeItem, ...] = ()
     """What the eval judge can score of the run's analyst output."""
+    rejected_claims: tuple[JudgeItem, ...] = ()
+    """Claims the support verifier rejected, before revision: for labelling, never scored."""
 
     def completed(self, part: str) -> bool:
         """Whether the agent step ``part`` completed in this run."""
@@ -192,12 +194,13 @@ def _reported(parts: tuple[AgentPartResult, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
-def _judge_items(started: StartedRun) -> tuple[JudgeItem, ...]:
+def _judge_items(started: StartedRun) -> tuple[tuple[JudgeItem, ...], tuple[JudgeItem, ...]]:
+    """What the judge can score, and the Claims the support verifier rejected."""
     try:
-        return run_judge_items(started)
+        return run_judge_items(started), rejected_claim_items(started)
     except Exception as error:  # the judge's items must never lose a paid run
         logger.warning("No judge items kept for this run: %s", type(error).__name__)
-        return ()
+        return (), ()
 
 
 def capture_run(started: StartedRun, key_week: WeeklyAnswerKey) -> RunOutputs:
@@ -206,6 +209,7 @@ def capture_run(started: StartedRun, key_week: WeeklyAnswerKey) -> RunOutputs:
     run_signals = started.run_signals
     risk = None if run_signals is None else run_signals.risk
     scope = None if run_signals is None else run_signals.scope
+    judge_items, rejected = _judge_items(started)
     return RunOutputs(
         analysts_ran=started.agents is not None,
         completed_parts=tuple(part.part for part in parts),
@@ -247,5 +251,6 @@ def capture_run(started: StartedRun, key_week: WeeklyAnswerKey) -> RunOutputs:
         ),
         focus_utterances=_focus(started.snapshot, key_week),
         work_item_workstreams=_workstreams(started.snapshot, key_week),
-        judge_items=_judge_items(started),
+        judge_items=judge_items,
+        rejected_claims=rejected,
     )

@@ -32,17 +32,19 @@ from delivery_contracts.raid import (
     RiskAnalystOutput,
 )
 from delivery_contracts.signals import Citation, FactCitation, UtteranceCitation, WorkItemCitation
+from delivery_contracts.support_verifier import SupportFinding
 from delivery_contracts.transcripts import Participant, Transcript, Utterance
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.claim_support import JudgedClaim, SupportPair
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.pack_draft import CUT_SLIDES
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
 from delivery_copilot.domain.tracing import RunCost, Usage
 from delivery_copilot.domain.untrusted_text import mark_untrusted
-from evals.judge.items import JudgeItem, pack_judge_items, run_judge_items
+from evals.judge.items import JudgeItem, pack_judge_items, rejected_claim_items, run_judge_items
 from evals.judge.rubrics import RubricId
 
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -240,6 +242,30 @@ def test_tone_is_judged_per_part_with_values_filled_in_and_no_injection_reason()
     [item] = _of(items, RubricId.RUN_REPORT_TONE)
     assert item.text == "Margin is 5.1%\nUnknown [figure]"
     assert all("Reads like an order" not in found.text for found in items)
+
+
+def test_claims_the_verifier_rejected_are_kept_as_they_stood_then() -> None:
+    def judged(text: str, finding: SupportFinding) -> JudgedClaim:
+        return JudgedClaim("signals[0].reason", SupportPair(text, "Cited"), finding)
+
+    started = _started(
+        AgentPartResult(
+            part="risk",
+            role=AgentRole.RISK_ANALYST,
+            status=AgentPartStatus.COMPLETED,
+            output=_signals(_statement("Revised", ITEM)),
+            judged_claims=(
+                judged("Before", SupportFinding.SAYS_LESS),
+                judged("Revised", SupportFinding.SUPPORTED),
+            ),
+        )
+    )
+
+    [item] = rejected_claim_items(started)
+
+    assert (item.rubric, item.text, item.evidence) == (RubricId.CLAIM_SUPPORT, "Before", "Cited")
+    assert "Before" not in {final.text for final in run_judge_items(started)}
+    assert rejected_claim_items(_started()) == ()
 
 
 def test_a_failed_part_and_a_run_without_agents_give_nothing() -> None:

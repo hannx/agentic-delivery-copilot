@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -184,21 +184,30 @@ def spread[T](items: Sequence[T], count: int) -> list[T]:
 
 
 def choose_examples(
-    candidates: Iterable[Example], existing: Sequence[Example], per_rubric: int
+    candidates: Iterable[Example],
+    existing: Sequence[Example],
+    sizes: Mapping[RubricId, int],
+    rejected: Iterable[Example] = (),
+    max_rejected: int = 0,
 ) -> tuple[Example, ...]:
-    """Return ``existing`` plus new examples, up to ``per_rubric`` of each rubric.
+    """Return ``existing`` plus new examples, up to the size given for each rubric.
 
+    Of the Claims the support verifier ``rejected``, at most ``max_rejected`` are among them.
     The new ones are spread out over the candidates in the order given; a text already
     chosen is never taken twice.
     """
+    refused = {example.example_id: example for example in rejected}
     known = {example.example_id for example in existing}
-    unique: dict[str, Example] = {}
+    others: dict[str, Example] = {}
     for candidate in candidates:
-        if candidate.example_id not in known:
-            unique.setdefault(candidate.example_id, candidate)
+        if candidate.example_id not in known | refused.keys():
+            others.setdefault(candidate.example_id, candidate)
+    left = max(max_rejected - len(known & refused.keys()), 0)
+    new_refused = [example for key, example in refused.items() if key not in known]
     chosen = list(existing)
     for rubric in RubricId:
-        room = per_rubric - sum(example.item.rubric is rubric for example in existing)
-        found = [example for example in unique.values() if example.item.rubric is rubric]
-        chosen += spread(found, max(room, 0))
+        room = max(sizes[rubric] - sum(e.item.rubric is rubric for e in existing), 0)
+        taken = spread([e for e in new_refused if e.item.rubric is rubric], min(left, room))
+        found = [example for example in others.values() if example.item.rubric is rubric]
+        chosen += taken + spread(found, room - len(taken))
     return tuple(chosen)

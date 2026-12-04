@@ -36,6 +36,10 @@ from delivery_copilot.application.run_pack import PackDrafter
 from delivery_copilot.application.scope_analyst import scope_analyst_step
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
+from delivery_copilot.bootstrap.support_verifier import (
+    DEFAULT_SUPPORT_AGREEMENT,
+    build_support_verifier,
+)
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer, install_log_redaction
 from delivery_copilot.domain.errors import StateError, UnknownProgramError, UnknownRunError
 from delivery_copilot.domain.override_commands import OverrideCommand
@@ -133,6 +137,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     agent_steps: Sequence[AgentStep] | None = None,
     llm_factory: LLMFactory | None = None,
     draft_pack: bool = True,
+    support_agreement: Path = DEFAULT_SUPPORT_AGREEMENT,
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
 
@@ -141,7 +146,9 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     None the run makes the Weekly Run's analyst calls (:func:`weekly_agent_steps`); ``()``
     makes it code-only. The calls go through a port guarded by the run's hooks
     (``llm_mode``), or through ``llm_factory`` when one is given (tests pass a fake model).
-    A run with analyst calls then drafts the SteerCo Pack, unless ``draft_pack`` is False.
+    The support verifier judges the analysts' Claims; its verdicts are provisional unless
+    ``support_agreement`` holds an agreement measured with its current version. A run with
+    analyst calls then drafts the SteerCo Pack, unless ``draft_pack`` is False.
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -187,6 +194,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             renderer=HtmlRunReportRenderer(),
             agent_steps=weekly_agent_steps(config) if agent_steps is None else tuple(agent_steps),
             llm_factory=run_llm_factory,
+            support_verifier=build_support_verifier(config, support_agreement),
             pack_drafter=drafter if draft_pack else None,
         )
 

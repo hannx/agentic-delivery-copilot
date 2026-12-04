@@ -23,6 +23,7 @@ from typing import Any
 
 import anyio
 import pytest
+from fake_support_verifier import ALL_SUPPORTED
 from mcp import Client
 from pydantic import BaseModel
 
@@ -178,6 +179,7 @@ class _Factory:
                 AgentRole.RISK_ANALYST: [RISK],
                 AgentRole.FINANCE_ANALYST: [self.finance],
                 AgentRole.SCOPE_ANALYST: [SCOPE],
+                AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED,
             },
             tracer=context.tracer,
             usage=Usage(input_tokens=1000, output_tokens=200),
@@ -189,7 +191,11 @@ class _Factory:
 
     def requests(self) -> dict[AgentRole, LLMRequest[Any]]:
         [llm] = self.llms
-        return {request.role: request for request in llm.fake.requests}
+        return {
+            request.role: request
+            for request in llm.fake.requests
+            if request.role is not AgentRole.SUPPORT_VERIFIER
+        }
 
 
 @pytest.fixture
@@ -281,7 +287,7 @@ def test_week_5_runs_the_three_analysts_together_and_merges_their_signals(
     seconds = int((record.finished_at - record.created_at).total_seconds())
     assert seconds > 0
     assert f"<dt>Duration</dt><dd>{seconds} s</dd>" in page
-    assert "USD 0.1500, 3 agent calls" in page
+    assert "USD 0.2500, 5 agent calls" in page  # three analysts, two verifier calls
 
 
 def test_week_6_after_final_week_5_keeps_the_risks_id_as_ongoing(

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_support_verifier import ALL_SUPPORTED
 from mcp import Client
 from pydantic import BaseModel
 
@@ -145,7 +146,10 @@ class _Factory:
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
         fake = FakeLLM(
-            {AgentRole.FINANCE_ANALYST: list(self.outputs)},
+            {
+                AgentRole.FINANCE_ANALYST: list(self.outputs),
+                AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED,
+            },
             tracer=context.tracer,
             usage=Usage(input_tokens=1000, output_tokens=200),
             cost_usd=Decimal("0.05"),
