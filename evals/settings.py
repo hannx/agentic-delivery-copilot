@@ -81,6 +81,14 @@ class JudgeSettings(ContractModel):
     """Share of an eval's planned items that need a score before it may pass or fail."""
     pass_score: Annotated[int, Field(strict=True, ge=1, le=5)] = 4
     examples_per_rubric: Count = 16
+    claim_support_examples: Count = 24
+    """Examples of the Claim support rubric: the support verifier is measured on them too."""
+    rejected_examples: Annotated[int, Field(strict=True, ge=0)] = 8
+    """Of those, Claims the support verifier rejected before their revision, at most."""
+    min_verifier_pairs: Count = 20
+    """Labelled Claims needed to measure the support verifier's agreement."""
+    verifier_max_usd: PositiveMoney = Decimal("0.50")
+    """Spend cap of one ``verifier`` command."""
     items_per_rubric_and_repeat: Count = 30
     """Items of an eval the judge scores, at most, per rubric and repeat."""
     pause_seconds: Seconds = Decimal("1.5")

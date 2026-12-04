@@ -159,6 +159,36 @@ def test_collect_saves_up_to_16_examples_per_rubric_and_keeps_them(
     assert world.store.load().examples == before
 
 
+def test_collect_takes_rejected_claims_to_label_and_score_never_takes_them(
+    world: _World, make_result: Factory
+) -> None:
+    def claims(word: str, count: int) -> tuple[JudgeItem, ...]:
+        texts = [f"{word} {number} score=4" for number in range(count)]
+        return tuple(
+            JudgeItem(
+                rubric=RubricId.CLAIM_SUPPORT, text=text, evidence="x", part="p", location="y"
+            )
+            for text in texts
+        )
+
+    result = make_result(EVAL_ID, code_only=False)
+    first, *rest = result.execution.runs
+    outputs = RunOutputs(judge_items=claims("final", 30), rejected_claims=claims("rejected", 12))
+    runs = (first.model_copy(update={"outputs": outputs}), *rest)
+    execution = result.execution.model_copy(update={"runs": runs})
+    write_result(result.model_copy(update={"execution": execution}), world.eval_root / EVAL_ID)
+
+    collected = world.run("collect")
+    scored = world.run("score", "--yes")
+
+    assert "Claim support: 24 examples (24 new)" in collected.output
+    texts = [example.item.text for example in world.store.load().examples]
+    assert sum(text.startswith("rejected") for text in texts) == 8
+    assert (
+        "Claim support: median 4.00 (min 4.00, max 4.00) over 1 repeat; 30 of 30" in scored.output
+    )
+
+
 def test_collect_without_a_paid_eval_names_the_command_and_its_cost(
     world: _World, make_result: Factory
 ) -> None:
@@ -184,7 +214,7 @@ def test_label_saves_what_is_typed_and_resumes(world: _World, make_result: Facto
     assert "1 of 2" in stopped.output
     assert "uv run copilot-judge label" in stopped.output
     assert finished.exit_code == 0
-    assert "uv run copilot-judge calibrate" in finished.output
+    assert "uv run copilot-judge verifier" in finished.output
     assert [label.score for label in world.store.load().labels] == [4, 2]
 
 

@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 
+from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.adapters.trace_run import InMemoryTraceSink
 from delivery_copilot.bootstrap.judge import (
     build_judge_tracer,
     configure_judge_logging,
+    connect_support_verifier,
     judge_api_key,
+    support_verifier_settings,
 )
+from delivery_copilot.domain.checks import CheckResult
 from delivery_copilot.domain.tracing import TraceEvent, TraceKind
 
 
@@ -27,6 +32,20 @@ def test_the_tracer_redacts_the_key_and_has_no_link_without_langfuse() -> None:
     assert link is None
     assert isinstance(tracer.sink, InMemoryTraceSink)
     assert tracer.sink.events[0].input == "has [SECRET]"
+
+
+class _Recorder:
+    def record(self, result: CheckResult) -> None:
+        raise AssertionError(result.detail)  # pragma: no cover  # nothing is called
+
+
+def test_the_support_verifier_is_the_one_of_the_runs_under_the_commands_own_cap() -> None:
+    session = connect_support_verifier("verifier-1", _Recorder(), Decimal("0.50"), {})
+
+    assert support_verifier_settings().model == "claude-haiku-5-5"
+    assert isinstance(session.llm, ClaudeSdkLLM)
+    assert session.max_budget_usd == Decimal("0.50")
+    assert session.tracer.cost_summary().calls == 0
 
 
 def test_only_warnings_are_logged_while_the_owner_labels() -> None:

@@ -17,6 +17,10 @@ def _example(text: str, rubric: RubricId = RubricId.RISK_DESCRIPTION, where: str
     return Example.from_item(item, source="eval-1, repeat 1, week 1")
 
 
+def _sizes(count: int) -> dict[RubricId, int]:
+    return dict.fromkeys(RubricId, count)
+
+
 def test_the_id_comes_from_the_content_only() -> None:
     assert _example("Same", where="a").example_id == _example("Same", where="b").example_id
     assert _example("Same").example_id != _example("Other").example_id
@@ -28,21 +32,39 @@ def test_the_choice_is_spread_out_per_rubric_without_duplicates() -> None:
     candidates = [_example("0", where="dup"), *(_example(str(n)) for n in range(8))]
     tone = _example("0", RubricId.RUN_REPORT_TONE)
 
-    chosen = choose_examples([*candidates, tone], existing=(), per_rubric=4)
+    chosen = choose_examples([*candidates, tone], existing=(), sizes=_sizes(4))
 
     assert [example.item.text for example in chosen] == ["0", "2", "4", "6", "0"]
     assert chosen[-1].item.rubric is RubricId.RUN_REPORT_TONE
-    assert choose_examples([*candidates, tone], existing=(), per_rubric=4) == chosen
+    assert choose_examples([*candidates, tone], existing=(), sizes=_sizes(4)) == chosen
 
 
 def test_existing_examples_are_kept_and_topped_up() -> None:
     existing = (_example("kept"),)
 
     chosen = choose_examples(
-        [_example("kept"), _example("a"), _example("b")], existing=existing, per_rubric=2
+        [_example("kept"), _example("a"), _example("b")], existing=existing, sizes=_sizes(2)
     )
 
     assert [example.item.text for example in chosen] == ["kept", "a"]
+
+
+def test_some_rejected_claims_are_among_the_examples_but_never_more_than_allowed() -> None:
+    final = [_example(f"final {n}", RubricId.CLAIM_SUPPORT) for n in range(9)]
+    rejected = [_example(f"rejected {n}", RubricId.CLAIM_SUPPORT) for n in range(5)]
+    # A Claim that stayed as it was is in the final output too: it counts as rejected.
+    candidates = [*final, rejected[0]]
+
+    chosen = choose_examples(candidates, (), _sizes(6), rejected, max_rejected=2)
+    more = choose_examples(candidates, chosen, _sizes(12), rejected, max_rejected=3)
+
+    def count(examples: tuple[Example, ...]) -> tuple[int, int]:
+        texts = [example.item.text for example in examples]
+        return len(texts), sum(text.startswith("rejected") for text in texts)
+
+    assert count(chosen) == (6, 2)
+    assert more[:6] == chosen
+    assert count(more) == (12, 3)
 
 
 def test_the_store_round_trips_and_is_empty_before_the_first_write(tmp_path: Path) -> None:

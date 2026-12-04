@@ -122,6 +122,20 @@ def run_judge_items(started: StartedRun) -> tuple[JudgeItem, ...]:
     )
 
 
+def rejected_claim_items(started: StartedRun) -> tuple[JudgeItem, ...]:
+    """Return the Claims the support verifier rejected, as they stood before their revision.
+
+    They are examples to label, never output to score: what the analyst wrote next replaced
+    them.
+    """
+    return tuple(
+        _support_item(part.part, judged.location, judged.pair)
+        for part in (() if started.agents is None else started.agents.parts)
+        for judged in part.judged_claims
+        if not judged.finding.supports
+    )
+
+
 def _slide_texts(version: PackVersion) -> Iterable[tuple[SlideKey, str]]:
     for block in pack_text_blocks(version.pack, ()):
         slide = SLIDE_OF_FIELD.get(block.location.split(".", 1)[0].split("[", 1)[0])

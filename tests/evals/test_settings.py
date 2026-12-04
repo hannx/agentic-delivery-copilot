@@ -169,6 +169,9 @@ def test_committed_judge_settings_hold_the_calibration_rule() -> None:
     assert judge.min_examples == 15
     assert judge.pass_score == 4
     assert judge.examples_per_rubric == 16
+    assert judge.claim_support_examples == 24
+    assert judge.rejected_examples == 8
+    assert judge.min_verifier_pairs == 20
     assert judge.min_scored_share == Decimal("0.9")
 
 
