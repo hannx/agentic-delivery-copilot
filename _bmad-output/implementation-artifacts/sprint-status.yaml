@@ -69,7 +69,7 @@ development_status:
   3-7-scope-analyst-proposes-cr-candidates: done
   3-8-analysts-run-in-parallel-and-their-signals-are-merged: done
   3-9-verification-gate-with-revise-then-unverified: done
-  3-10-citation-support-verifier-for-non-quote-claims: in-progress
+  3-10-citation-support-verifier-for-non-quote-claims: review  # merged d1fa8cc; owner to label the pairs and measure agreement
   epic-3-retrospective: optional
 
   epic-4: in-progress
