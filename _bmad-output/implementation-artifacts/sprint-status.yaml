@@ -103,6 +103,6 @@ development_status:
   7-3-operating-model-note: done  # approved by the owner 2026-12-04
   7-4-architecture-section-and-five-adrs: done
   7-5-traces-a-reviewer-can-open: backlog
-  7-6-build-log-write-ups-of-caught-failures: review
+  7-6-build-log-write-ups-of-caught-failures: done  # approved by the owner 2026-12-04
   7-7-readme-first-screen: backlog
   epic-7-retrospective: optional
