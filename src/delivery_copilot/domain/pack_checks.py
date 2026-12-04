@@ -109,6 +109,22 @@ def _blocks(value: object, path: str) -> Iterator[ProseText]:
             yield from _blocks(item, f"{path}[{index}]")
 
 
+def pack_claims(pack: SteercoPack) -> tuple[tuple[str, PackClaim], ...]:
+    """Return every Claim of ``pack`` with the location of its text, in pack order."""
+    return tuple(_claims(pack, ""))
+
+
+def _claims(value: object, path: str) -> Iterator[tuple[str, PackClaim]]:
+    if isinstance(value, PackClaim):
+        yield _join(path, "text"), value
+    elif isinstance(value, BaseModel):
+        for name in type(value).model_fields:
+            yield from _claims(getattr(value, name), _join(path, name))
+    elif isinstance(value, tuple):
+        for index, item in enumerate(value):
+            yield from _claims(item, f"{path}[{index}]")
+
+
 def pack_text_blocks(pack: SteercoPack, notes: Iterable[SlideNotes]) -> tuple[ProseText, ...]:
     """Return the client text of ``pack`` and ``notes`` as blocks: the pack, then the notes.
 

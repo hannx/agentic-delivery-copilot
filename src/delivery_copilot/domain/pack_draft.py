@@ -285,13 +285,16 @@ class _Known:
     items: frozenset[tuple[OverrideKind, str]]
 
 
-def _id_items(value: object, path: str, kind: OverrideKind, known: _Known) -> Iterator[OpenItem]:
+def _unknown_ids(
+    value: object, path: str, kind: OverrideKind, items: frozenset[tuple[OverrideKind, str]]
+) -> Iterator[tuple[str, str]]:
+    """Each ID at ``path`` that is no Review Item of this kind, with its location."""
     named: tuple[tuple[str, str], ...] = ((path, value),) if isinstance(value, str) else ()
     if isinstance(value, tuple):
         named = tuple((f"{path}[{index}]", str(item)) for index, item in enumerate(value))
     for location, identifier in named:
-        if (kind, identifier) not in known.items:
-            yield OpenItem(location, f"{identifier} is not a Review Item")
+        if (kind, identifier) not in items:
+            yield location, identifier
 
 
 def _field_items(model: BaseModel, name: str, path: str, known: _Known) -> Iterator[OpenItem]:
@@ -300,7 +303,8 @@ def _field_items(model: BaseModel, name: str, path: str, known: _Known) -> Itera
         yield OpenItem(path, OWNER_PLACEHOLDER)
     kind = _subject_kind(model, name)
     if kind is not None:
-        yield from _id_items(value, path, kind, known)
+        for location, identifier in _unknown_ids(value, path, kind, known.items):
+            yield OpenItem(location, f"{identifier} is not a Review Item")
     yield from _items(value, path, known, is_title=_is_title(name))
 
 
@@ -318,6 +322,29 @@ def _items(
     elif isinstance(value, tuple):
         for index, item in enumerate(value):
             yield from _items(item, f"{path}[{index}]", known)
+
+
+def unknown_subject_ids(pack: SteercoPack, state: EffectiveState) -> tuple[tuple[str, str], ...]:
+    """Return each RAG subject, Risk or CR Candidate ID that is no Review Item, with its place.
+
+    A Review Item whose Signal the DM dismissed as a false positive still counts as known: no
+    slide shows its row.
+    """
+    return tuple(_subject_ids(pack, "", frozenset(entry.item.key for entry in state.items)))
+
+
+def _subject_ids(
+    value: object, path: str, items: frozenset[tuple[OverrideKind, str]]
+) -> Iterator[tuple[str, str]]:
+    if isinstance(value, BaseModel):
+        for name in type(value).model_fields:
+            kind = _subject_kind(value, name)
+            if kind is not None:
+                yield from _unknown_ids(getattr(value, name), _join(path, name), kind, items)
+            yield from _subject_ids(getattr(value, name), _join(path, name), items)
+    elif isinstance(value, tuple):
+        for index, item in enumerate(value):
+            yield from _subject_ids(item, f"{path}[{index}]", items)
 
 
 def pack_open_items(

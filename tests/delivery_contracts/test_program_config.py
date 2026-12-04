@@ -500,3 +500,11 @@ def test_the_committed_program_config_gives_the_pack_writer_its_skill(repo_root:
         config = ProgramConfig.model_validate(tomllib.load(file))
     assert config.model_roles.settings(AgentRole.PACK_WRITER).skills == ("steerco-guideline",)
     assert (AGENT_RUNTIME_DIR / "skills" / "steerco-guideline" / "SKILL.md").is_file()
+
+
+def test_the_steerco_meets_three_days_after_the_week_unless_the_config_says_so() -> None:
+    raw = _raw()
+    raw.pop("steerco", None)
+    assert ProgramConfig.model_validate(raw).steerco.meeting_days_after_week_end == 3
+    raw["steerco"] = {"meeting_days_after_week_end": -1}
+    assert "steerco.meeting_days_after_week_end" in _error_paths(raw)

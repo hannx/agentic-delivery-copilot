@@ -153,6 +153,19 @@ def _bullets(bullets: CoverMessageOutput) -> Iterator[tuple[str, str]]:
         yield f"{LOCATION}.{name}", getattr(bullets, name)
 
 
+PLACEHOLDER_BULLETS: Final = CoverMessageOutput(
+    on_plan="[Where we are on plan]",
+    business_help="[Where we need your help]",
+    approvals="[For approval at the meeting]",
+)
+"""The bullets of a cover message that was not drafted, for the DM to fill in."""
+
+
+def cover_message_blocks(bullets: CoverMessageOutput) -> tuple[ProseText, ...]:
+    """Return the bullets as client-text blocks, e.g. at ``cover_message.on_plan``."""
+    return tuple(ProseText(location, text) for location, text in _bullets(bullets))
+
+
 CLIENT_CHECK_REASON: Final = "the cover message is not revised"
 """Why a failed client-text check of the cover message stays in the note."""
 
@@ -165,9 +178,7 @@ def check_cover_message_client_text(
     The statuses and intro line are written by code from effective values and config, so
     only the Pack writer's bullets are checked, with their fact tokens.
     """
-    return check_client_text(
-        (ProseText(location, text) for location, text in _bullets(bullets)), registry
-    )
+    return check_client_text(cover_message_blocks(bullets), registry)
 
 
 def _resolved(text: str, registry: FactRegistry) -> str:

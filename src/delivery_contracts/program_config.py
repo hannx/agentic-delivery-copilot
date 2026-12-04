@@ -57,6 +57,7 @@ MIN_CALL_TIMEOUT_SECONDS: Final = 1.0
 MAX_CALL_TIMEOUT_SECONDS: Final = 3600.0
 DEFAULT_MAX_ANALYST_WORK_ITEMS: Final = 40
 DEFAULT_MAX_ANALYST_UTTERANCES: Final = 60
+DEFAULT_MEETING_DAYS_AFTER_WEEK_END: Final = 3
 
 
 def _config_decimal(value: object) -> object:
@@ -299,6 +300,15 @@ class AnalystInputLimits(ContractModel):
     max_utterances: Limit = DEFAULT_MAX_ANALYST_UTTERANCES
 
 
+class SteercoConfig(ContractModel):
+    """When the SteerCo meets; no source holds the meeting date."""
+
+    meeting_days_after_week_end: Annotated[int, Field(strict=True, ge=0)] = (
+        DEFAULT_MEETING_DAYS_AFTER_WEEK_END
+    )
+    """Days from the last day of the reporting week to the SteerCo meeting."""
+
+
 class ProgramConfig(ContractModel):
     """Every setting of one Program; one file per Program (AD-11)."""
 
@@ -312,6 +322,7 @@ class ProgramConfig(ContractModel):
     model_roles: ModelRoles
     run_budget: RunBudget = RunBudget()
     analyst_inputs: AnalystInputLimits = AnalystInputLimits()
+    steerco: SteercoConfig = SteercoConfig()
 
     @field_validator("workstreams")
     @classmethod

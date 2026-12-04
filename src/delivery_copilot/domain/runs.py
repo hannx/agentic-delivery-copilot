@@ -6,7 +6,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Final, Literal
 
@@ -14,6 +14,7 @@ from pydantic import AwareDatetime, Field
 
 from delivery_contracts.base import ContractModel, NonNegativeMoney, PositiveMoney, Text, Week
 from delivery_contracts.boundary import ValidationResult
+from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig, SimpleName, SourceConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.domain.agent_run import AgentRunSummary
@@ -132,6 +133,29 @@ class AgentBudgetRecord(ContractModel):
         )
 
 
+class PackContext(ContractModel):
+    """What the run's SteerCo Pack shows besides its content: the Program's name and dates.
+
+    Attributes:
+        program_name: The Program's name.
+        as_of: The last day of the reporting week; the Program data is as of it.
+        meeting_date: The SteerCo meeting date, counted from ``as_of`` by the Program config.
+    """
+
+    program_name: Text
+    as_of: date
+    meeting_date: date
+
+    @classmethod
+    def of_week(cls, program: Program, week: int, config: ProgramConfig) -> PackContext:
+        """Return the pack context of ``program``'s ``week``."""
+        as_of = program.start_date + timedelta(weeks=week, days=-1)
+        days = config.steerco.meeting_days_after_week_end
+        return cls(
+            program_name=program.name, as_of=as_of, meeting_date=as_of + timedelta(days=days)
+        )
+
+
 class RunRecord(ContractModel):
     """What a run is: identity, request, status and what was loaded (``run.json``)."""
 
@@ -153,6 +177,8 @@ class RunRecord(ContractModel):
     finished_at: AwareDatetime | None = None
     """When the run's pipeline ended (Signals merged, before the page was built); None until
     then. With ``created_at`` it gives the run's duration."""
+    pack_context: PackContext | None = None
+    """What the run's SteerCo Pack is rebuilt with; None when the run drafted none."""
 
     @classmethod
     def from_snapshot(  # every part of the record is a keyword
