@@ -71,7 +71,7 @@ While a run is in review, the DM can override four kinds of proposal, each by it
 
 Overrides carry forward: when the week is finalised, the next week's run shows them as "Carried from final week N", unless the evidence changed (the Signal gained an anchor, the Risk Score range changed, the copilot's RAG proposal changed, or the item is gone); then the page lists the Override as lapsed with the reason.
 
-To try this without an API key, run a week with canned (fake) analyst outputs, then follow the commands it prints (runs go to `runs/demo`). One fake analyst cites a real but irrelevant sentence: the page's Verification gate section shows how that is caught.
+To try this without an API key, run a week with canned (fake) analyst outputs, then follow the commands it prints (runs go to `runs/demo`).
 
 ```bash
 uv run python scripts/demo_fake_run.py --week 5

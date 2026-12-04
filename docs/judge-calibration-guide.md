@@ -13,7 +13,7 @@ You need no coding knowledge. Copy each grey command into Terminal and press Ent
 | Step | What | Your time | Cost |
 |---|---|---|---|
 | 1 | Read and approve the rubrics | about 15 minutes | free |
-| 2 | Make output to judge, then collect examples | about 15 minutes, mostly waiting | about $1.75 plus one Follow-up question (Claude) |
+| 2 | Make output to judge, then collect examples | about 15 minutes, mostly waiting | about $1.75 to $5.55, plus one Follow-up question (Claude) |
 | 3 | Label the examples | 1 to 2 hours, in as many sittings as you like | free |
 | 4 | Measure the support verifier | about a minute | about a cent (Claude); stops at $0.50 |
 | 5 | Get a Mistral key | about 10 minutes | a prepaid top-up, see below |
@@ -21,7 +21,7 @@ You need no coding knowledge. Copy each grey command into Terminal and press Ent
 | 7 | Let the judge score the copilot's output | a few minutes | shown before it starts; at most about $1 |
 | 8 | Write the report | under a minute | free |
 
-Times are estimates. The cost of step 2 is ten Weekly Runs at the one price measured so far ($0.1743); the Weekly Runs together stop at $20. That price is from before the support verifier, which adds an estimated 2 cents a run, plus about 6 cents each time it sends an analyst's statements back. The one Follow-up question comes after them and is not part of that cap: it has its own cap of $5 (`[run_budget]` in `config/programs/PRG-ERP.toml`).
+Times are estimates. The cost of step 2 is for ten Weekly Runs. The low end is the one price measured so far ($0.1743 a run, before the support verifier existed). The high end adds an estimated 2 cents a run for the verifier and 6 extra revision calls a run at about 6 cents each, the most there can be. The Weekly Runs together stop at $20. The one Follow-up question comes after them and is not part of that cap: it has its own cap of $5 (`[run_budget]` in `config/programs/PRG-ERP.toml`).
 
 **Before you start.** Open Terminal in the project folder: in Finder, right-click the folder, then Services, then New Terminal at Folder. Use the same Terminal window for all steps, or set the keys again in a new one.
 
