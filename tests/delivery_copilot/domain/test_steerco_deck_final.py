@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from sample_pack_draft import sample_draft
 from sample_steerco_pack import CONTEXT, sample_claims, sample_registry, sample_state
@@ -94,3 +95,40 @@ def test_the_send_copy_keeps_the_final_slides_and_the_presenting_sentences_only(
     assert [(s.title, s.body, s.table, s.box) for s in copy.slides] == [
         (s.title, s.body, s.table, s.box) for s in final.slides
     ]
+
+
+def test_a_fact_token_in_a_name_or_an_owner_shows_its_value() -> None:
+    value = "[[fact:contract_value.total]]"
+    pack = DRAFT.pack
+    decision = pack.decisions[0]
+    named = decision.options[0].model_copy(update={"name": value})
+    tokens = pack.model_copy(
+        update={
+            "decisions": (
+                decision.model_copy(
+                    update={"owner": value, "options": (named, *decision.options[1:])}
+                ),
+            ),
+            "milestones": pack.milestones.model_copy(
+                update={"rows": (pack.milestones.rows[0].model_copy(update={"name": value}),)}
+            ),
+            "budget": pack.budget.model_copy(
+                update={"rows": (pack.budget.rows[0].model_copy(update={"line": value}),)}
+            ),
+            "risks": pack.risks.model_copy(
+                update={"rows": (pack.risks.rows[0].model_copy(update={"owner": value}),)}
+            ),
+            "previous_actions": (pack.previous_actions[0].model_copy(update={"owner": value}),),
+        }
+    )
+    note = replace(DRAFT.notes[0], sentences=(f"Say {value}.",))
+    deck = build_deck(tokens, sample_registry(), sample_state(), sample_claims(), CONTEXT, (note,))
+    assert "[[fact:" not in repr(deck)
+    assert deck.slides[0].notes == ("Say EUR 2,400,000.00.",)
+
+
+def test_the_send_copys_footer_names_no_run() -> None:
+    sources = {s.footer.source for s in send_copy(REVIEW).slides if s.footer is not None}
+    assert sources == {"Source: Program data as of 27 Nov 2026"}
+    assert CONTEXT.run_id in repr(final_deck(REVIEW))
+    assert CONTEXT.run_id not in repr(send_copy(REVIEW))

@@ -13,7 +13,6 @@ from typing import Final
 from delivery_contracts.steerco_pack import Decision, SteercoPack
 from delivery_copilot.domain.steerco_deck_values import (
     DeckValues,
-    owner_paragraph,
     text_paragraph,
 )
 from delivery_copilot.domain.steerco_deck_view import (
@@ -39,9 +38,9 @@ SUMMARY_HEADER: Final = ("Decision sought", "Options", "Recommendation", "Owner"
 def _summary_row(decision: Decision, values: DeckValues) -> tuple[Cell, ...]:
     return (
         values.claim(decision.question),
-        text_paragraph(", ".join(option.name for option in decision.options)),
+        Paragraph(values.runs(", ".join(option.name for option in decision.options))),
         values.claim(decision.recommendation),
-        owner_paragraph(decision.owner),
+        values.owner(decision.owner),
         Paragraph(values.runs(decision.deadline)),
     )
 
@@ -78,7 +77,7 @@ def decision_detail_slide(decision: Decision, values: DeckValues) -> SlideView:
     )
     recommendation = (
         values.claim(decision.recommendation),
-        _labelled(OWNER_LABEL, owner_paragraph(decision.owner)),
+        _labelled(OWNER_LABEL, values.owner(decision.owner)),
         _labelled(DECIDE_BY_LABEL, Paragraph(values.runs(decision.deadline))),
         _labelled(COST_OF_DELAY_LABEL, values.claim(decision.cost_of_delay)),
         Paragraph(values.runs(decision.approval)),
@@ -89,7 +88,9 @@ def decision_detail_slide(decision: Decision, values: DeckValues) -> SlideView:
         values.runs(decision.title),
         body=(values.claim(decision.question),),
         table=TableBlock(
-            ("", *(option.name for option in options)), rows, (2, *(3 for _ in options))
+            ("", *(values.text(option.name) for option in options)),
+            rows,
+            (2, *(3 for _ in options)),
         ),
         box=Box(DRAFT_RECOMMENDATION, recommendation),
     )

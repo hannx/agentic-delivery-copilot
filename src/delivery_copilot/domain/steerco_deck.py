@@ -50,7 +50,6 @@ from delivery_copilot.domain.steerco_deck_values import (
     STATUS_PLACEHOLDER,
     DeckValues,
     deck_date,
-    owner_paragraph,
     pack_citation_label,
     text_paragraph,
 )
@@ -206,7 +205,7 @@ def _executive_summary(pack: SteercoPack, values: DeckValues) -> SlideView:
 def _milestones(pack: SteercoPack, values: DeckValues) -> SlideView:
     section = pack.milestones
     rows = tuple(
-        (text_paragraph(row.name), values.rag(row.milestone_id), values.claim(row.variance))
+        (Paragraph(values.runs(row.name)), values.rag(row.milestone_id), values.claim(row.variance))
         for row in section.rows
     )
     return SlideView(
@@ -220,7 +219,9 @@ def _milestones(pack: SteercoPack, values: DeckValues) -> SlideView:
 
 def _budget(pack: SteercoPack, values: DeckValues) -> SlideView:
     section = pack.budget
-    rows = tuple((text_paragraph(row.line), values.claim(row.figure)) for row in section.rows)
+    rows = tuple(
+        (Paragraph(values.runs(row.line)), values.claim(row.figure)) for row in section.rows
+    )
     return SlideView(
         SlideKind.BUDGET,
         Layout.TABLE_AND_BOX,
@@ -238,7 +239,7 @@ def _risk_row(row: RiskRow, values: DeckValues) -> tuple[Cell, ...]:
         values.claim(row.description),
         values.value(OverrideKind.RISK_SCORE, row.risk_id, SCORE_PLACEHOLDER),
         mitigation,
-        owner_paragraph(row.owner),
+        values.owner(row.owner),
         ask,
     )
 
@@ -298,7 +299,7 @@ def _actions(pack: SteercoPack, context: DeckContext, values: DeckValues) -> Sli
     rows = tuple(
         (
             Paragraph(values.runs(action.description)),
-            owner_paragraph(action.owner),
+            values.owner(action.owner),
             text_paragraph(deck_date(action.due_date)),
             text_paragraph(_action_status(action, context.meeting_date)),
         )
@@ -353,7 +354,7 @@ def _with_notes(
     """Each slide with its presenting notes, their fact tokens filled in."""
     sentences = {
         (slide.slide.value, slide.decision or 0): tuple(
-            "".join(run.text for run in values.runs(sentence)) for sentence in slide.sentences
+            values.text(sentence) for sentence in slide.sentences
         )
         for slide in notes
     }

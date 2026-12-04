@@ -17,6 +17,7 @@ from typing import Final
 
 from delivery_copilot.domain.steerco_deck_view import (
     Cell,
+    Footer,
     Paragraph,
     RunKind,
     SlideKind,
@@ -29,6 +30,8 @@ SOURCES: Final = "Sources:"
 REVIEW_ONLY: Final = frozenset({RunKind.CITATION, RunKind.UNVERIFIED, RunKind.REVIEW_NOTE})
 ID_LABELS: Final = {SlideKind.RISKS: "R", SlideKind.CHANGE_REQUESTS: "C"}
 """The slides whose first column holds IDs, and the letter of their short labels."""
+_RUN: Final = re.compile(r"Weekly Run \S+, ")
+"""The run a footer names as its source."""
 _SIGNAL_ID: Final = re.compile(r"SIG-\d{3}-\d{3}")
 
 
@@ -97,6 +100,14 @@ def final_deck(review: SteercoDeck) -> SteercoDeck:
     return replace(review, slides=tuple(slides))
 
 
+def _without_run(footer: Footer | None) -> Footer | None:
+    return None if footer is None else replace(footer, source=_RUN.sub("", footer.source))
+
+
 def send_copy(review: SteercoDeck) -> SteercoDeck:
-    """Return the send copy: the final slides with their presenting sentences only."""
-    return replace(review, slides=tuple(_clean(slide)[0] for slide in review.slides))
+    """Return the send copy: the final slides, presenting sentences only, no run ID."""
+    slides = (_clean(slide)[0] for slide in review.slides)
+    return replace(
+        review,
+        slides=tuple(replace(slide, footer=_without_run(slide.footer)) for slide in slides),
+    )
