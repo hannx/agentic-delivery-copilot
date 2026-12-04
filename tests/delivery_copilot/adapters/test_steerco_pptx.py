@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import zipfile
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 from functools import cache
 from io import BytesIO
@@ -382,3 +383,21 @@ def test_the_cover_shows_its_line_and_the_review_tag() -> None:
 def test_the_renderer_is_a_pack_artifact_port() -> None:
     renderer: PackArtifactPort = PptxSteercoRenderer()
     assert _open(renderer.render_steerco_pack(sample_deck())).slides
+
+
+def test_speaker_notes_are_written_on_the_fictional_template_and_stay_deterministic() -> None:
+    deck = sample_deck()
+    noted = replace(
+        deck, slides=(replace(deck.slides[0], notes=("One.", "Two.")), *deck.slides[1:])
+    )
+    data = PptxSteercoRenderer().render_steerco_pack(noted)
+    assert data == PptxSteercoRenderer().render_steerco_pack(noted)
+    slides = list(Presentation(BytesIO(data)).slides)
+    frame = slides[0].notes_slide.notes_text_frame
+    assert frame is not None
+    assert [paragraph.text for paragraph in frame.paragraphs] == ["One.", "Two."]
+    assert [slide.has_notes_slide for slide in slides].count(True) == 1
+    with zipfile.ZipFile(BytesIO(data)) as package:
+        parts = {n: package.read(n).decode() for n in package.namelist() if n.endswith(".xml")}
+    assert not [n for n, xml in parts.items() for term in BRAND_DENYLIST if term in xml]
+    assert "10/17/16" not in parts["ppt/notesMasters/notesMaster1.xml"]

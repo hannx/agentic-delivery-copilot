@@ -142,6 +142,7 @@ class SlideView:
         box: The side box, if the layout has one.
         footer: The footer of a content slide; None on the cover and divider.
         tag: A review tag on the cover, e.g. ``DRAFT FOR REVIEW``.
+        notes: The speaker notes, one paragraph each; none on the Read-back and divider.
     """
 
     kind: SlideKind
@@ -152,6 +153,7 @@ class SlideView:
     box: Box | None = None
     footer: Footer | None = None
     tag: str | None = None
+    notes: tuple[str, ...] = ()
 
     @property
     def title_text(self) -> str:

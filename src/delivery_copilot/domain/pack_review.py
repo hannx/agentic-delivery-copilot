@@ -70,7 +70,9 @@ class PackReviewInputs:
 def review_deck(version: PackVersion, inputs: PackReviewInputs) -> SteercoDeck:
     """Return the review deck of ``version``: Citations, review notes, ``[Unverified]`` marks."""
     claims = unverified_pack_claims(version.pack, inputs.text_failures(version))
-    return build_deck(version.pack, inputs.registry, inputs.state, claims, inputs.context)
+    return build_deck(
+        version.pack, inputs.registry, inputs.state, claims, inputs.context, version.slide_notes
+    )
 
 
 def cover_text(version: PackVersion, inputs: PackReviewInputs) -> str:

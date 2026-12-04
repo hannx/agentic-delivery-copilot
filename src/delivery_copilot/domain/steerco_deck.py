@@ -37,6 +37,7 @@ from delivery_contracts.steerco_pack import (
 from delivery_copilot.domain.claims import ClaimIndex
 from delivery_copilot.domain.override_commands import OverrideKind
 from delivery_copilot.domain.overrides import EffectiveState
+from delivery_copilot.domain.pack_draft import SlideNotes
 from delivery_copilot.domain.steerco_deck_decisions import (
     NO_DECISIONS_TEXT,
     decision_detail_slide,
@@ -346,12 +347,30 @@ def _slides(
         yield builders[kind]()
 
 
-def build_deck(
+def _with_notes(
+    slides: Iterable[SlideView], notes: Iterable[SlideNotes], values: DeckValues
+) -> Iterator[SlideView]:
+    """Each slide with its presenting notes, their fact tokens filled in."""
+    sentences = {
+        (slide.slide.value, slide.decision or 0): tuple(
+            "".join(run.text for run in values.runs(sentence)) for sentence in slide.sentences
+        )
+        for slide in notes
+    }
+    details = 0
+    for view in slides:
+        detail = view.kind is SlideKind.DECISION_DETAIL
+        yield replace(view, notes=sentences.get((view.kind.value, details if detail else 0), ()))
+        details += detail
+
+
+def build_deck(  # noqa: PLR0913, PLR0917  # the pack, its notes and where each value comes from
     pack: SteercoPack,
     registry: FactRegistry,
     state: EffectiveState,
     claims: ClaimIndex,
     context: DeckContext,
+    notes: Iterable[SlideNotes] = (),
 ) -> SteercoDeck:
     """Return the ordered deck view of ``pack`` with every value filled in by code.
 
@@ -361,14 +380,16 @@ def build_deck(
         state: The run's effective state; statuses and scores come from it.
         claims: The run's unverified Claims.
         context: Program name, run, dates and week.
+        notes: The presenting notes, shown as each slide's speaker notes.
     """
     values = DeckValues(registry, state, claims)
     visible = tuple(row for row in pack.change_requests if _shown(row, values))
     pack = pack.model_copy(update={"change_requests": visible})
     order = slide_order(pack, context)
     source = f"Source: Weekly Run {context.run_id}, Program data as of {deck_date(context.as_of)}"
+    noted = _with_notes(_slides(pack, order, context, values), notes, values)
     slides = tuple(
         slide if slide.kind in NO_FOOTER else replace(slide, footer=Footer(source, str(page)))
-        for page, slide in enumerate(_slides(pack, order, context, values), start=1)
+        for page, slide in enumerate(noted, start=1)
     )
     return SteercoDeck(title=f"Steering Committee: {context.program_name}", slides=slides)

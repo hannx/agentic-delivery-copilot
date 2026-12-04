@@ -11,13 +11,14 @@ properties are fixed (no author, no wall-clock time), so the same deck gives the
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Final
+from typing import Final, cast
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.opc.constants import RELATIONSHIP_TYPE
 from pptx.opc.oxml import serialize_part_xml
-from pptx.opc.package import Part
+from pptx.opc.package import Part, XmlPart
 from pptx.oxml import parse_xml
 from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as PresentationFile
@@ -88,6 +89,9 @@ APP_PROPERTIES: Final = (
     "<PresentationFormat>Widescreen</PresentationFormat></Properties>"
 ).encode()
 """The application properties part, replacing python-pptx's (which names a real product)."""
+_NOTES_FURNITURE: Final = frozenset(
+    {PP_PLACEHOLDER.HEADER, PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER}
+)
 APP_PROPERTIES_PART: Final = "/docProps/app.xml"
 
 
@@ -127,6 +131,19 @@ def _part(prs: PresentationFile, partname: str) -> Part:
             return part
     msg = f"the blank package has no part {partname}"  # pragma: no cover - fixed package
     raise LookupError(msg)  # pragma: no cover
+
+
+def brand_notes_master(prs: PresentationFile) -> None:
+    """Rename the notes master's theme and drop its header, date and footer placeholders.
+
+    python-pptx adds the notes master with the first speaker notes, from its own template.
+    """
+    master = prs.notes_master
+    theme = cast(XmlPart, master.part.part_related_by(RELATIONSHIP_TYPE.THEME))
+    theme._element = parse_xml(branded_theme(theme.blob))  # the part has no setter
+    for shape in list(master.placeholders):
+        if shape.placeholder_format.type in _NOTES_FURNITURE:
+            shape._element.getparent().remove(shape._element)
 
 
 def new_presentation(title: str) -> PresentationFile:
