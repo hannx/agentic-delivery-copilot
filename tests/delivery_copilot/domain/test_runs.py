@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tomllib
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from delivery_contracts.boundary import validate_records
 from delivery_contracts.model_roles import AgentRole
-from delivery_contracts.program import Workstream
+from delivery_contracts.program import Program, Workstream
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import SourceOperation
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
@@ -31,6 +31,7 @@ from delivery_copilot.domain.runs import (
     AgentBudgetRecord,
     DatasetLoad,
     GapReason,
+    PackContext,
     RunRecord,
     SourceGap,
     WeekSnapshot,
@@ -237,3 +238,16 @@ def test_run_record_has_no_agent_budget_by_default_and_round_trips_one(
         update={"agent_budget": AgentBudgetRecord.from_summary(_summary())}
     )
     assert RunRecord.model_validate_json(with_budget.model_dump_json()) == with_budget
+
+
+def test_the_pack_context_counts_the_meeting_from_the_last_day_of_the_week(
+    config: ProgramConfig,
+) -> None:
+    program = Program(program_id="PRG-ERP", name="Test", start_date=date(2026, 3, 2), weeks=10)
+    context = PackContext.of_week(program, 5, config)
+    assert context.program_name == "Test"
+    assert context.as_of == date(2026, 4, 5)  # the Sunday of week 5
+    assert context.meeting_date == date(2026, 4, 8)
+    steerco = config.steerco.model_copy(update={"meeting_days_after_week_end": 5})
+    later = config.model_copy(update={"steerco": steerco})
+    assert PackContext.of_week(program, 5, later).meeting_date == date(2026, 4, 10)

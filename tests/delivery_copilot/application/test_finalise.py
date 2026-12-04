@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,7 +12,9 @@ import pytest
 from delivery_contracts.error_log import ErrorLogEntry
 from delivery_contracts.facts import Fact
 from delivery_contracts.program_config import SourceConfig
+from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.application.final_pack import FinalPack
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.domain.errors import (
     RunAlreadyFinalError,
@@ -28,6 +30,7 @@ from delivery_copilot.domain.history import (
     TrackedSignal,
     key_figures,
 )
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.runs import RunRecord
 
@@ -53,6 +56,7 @@ def _record(week: int, stamp: str = "20261127T090507Z") -> RunRecord:
 class _MemoryState:
     runs: dict[str, StoredRun] = field(default_factory=dict)
     order: list[str] = field(default_factory=list)
+    actions: list[tuple[str, tuple[PreviousAction, ...]]] = field(default_factory=list)
 
     def record_error(self, entry: ErrorLogEntry) -> None:
         raise NotImplementedError  # pragma: no cover  # finalising runs no check
@@ -92,6 +96,20 @@ class _MemoryState:
 
     def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
         raise NotImplementedError  # pragma: no cover
+
+    def record_number_justification(self, justification: NumberJustification) -> None:
+        raise NotImplementedError  # pragma: no cover
+
+    def number_justifications(
+        self, program_id: str, run_id: str
+    ) -> tuple[NumberJustification, ...]:
+        return ()
+
+    def record_pack_actions(self, record: RunRecord, actions: Sequence[PreviousAction]) -> None:
+        self.actions.append((record.run_id, tuple(actions)))
+
+    def last_final_pack_actions(self, program_id: str, week: int) -> tuple[PreviousAction, ...]:
+        raise NotImplementedError  # pragma: no cover  # the Weekly Run reads them
 
     def record_finalisation(self, record: RunRecord, finalised_at: datetime) -> None:
         stored = self.runs[record.run_id]
@@ -133,6 +151,7 @@ class _FakeRunStore:
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         if self.fail:
             raise RunNotInReviewError(f"run {record.run_id} has no Run Report page in review")
@@ -263,3 +282,19 @@ def test_weeks_are_finalised_in_order_in_the_sqlite_state(tmp_path: Path) -> Non
     stored = state.stored_run("PRG-ERP", week_3.run_id)
     assert stored is not None
     assert stored.status == "review"
+
+
+def test_the_packs_files_and_open_actions_are_final_with_the_run() -> None:
+    harness = _Harness()
+    record = harness.add(_record(3))
+    action = PreviousAction(description="Confirm the date", due_date=CREATED.date())
+    finalised = finalise_run(
+        program_id="PRG-ERP",
+        run_id=record.run_id,
+        state=harness.state,
+        run_store=harness.store,
+        clock=_FixedClock(),
+        pack_builder=lambda _stored: FinalPack({"steerco-pack.pptx": b"deck"}, (action,)),
+    )
+    assert finalised.pack_files == ("steerco-pack.pptx",)
+    assert harness.state.actions == [(record.run_id, (action,))]

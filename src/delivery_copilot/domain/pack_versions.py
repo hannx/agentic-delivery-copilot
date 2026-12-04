@@ -2,9 +2,9 @@
 
 A :class:`PackVersion` is the pack model as it stood after one step of the DM's review:
 version 1 is the Pack writer's first draft, each conversational edit makes the next. It holds
-the pack, its presenting notes and the cut slides; open items and the fact-token check are
-computed again from it (:meth:`PackVersion.to_draft`). A version is the source of truth: a
-.pptx is rendered from it, never read back.
+the pack, its presenting notes, the cover message and the cut slides; open items and the
+fact-token check are computed again from it (:meth:`PackVersion.to_draft`). A version is the
+source of truth: a .pptx is rendered from it, never read back.
 
 The edit log has one :class:`PackEditEntry` per version, numbered 1, 2, 3 in order: who (the
 Program and run), which version, a code-sanitised summary with no client text, the changed
@@ -24,6 +24,7 @@ from typing import Annotated, Final
 from pydantic import AwareDatetime, Field
 
 from delivery_contracts.base import ContractModel, Text
+from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.facts import FactRegistry
 from delivery_contracts.program_config import SimpleName
 from delivery_contracts.steerco_pack import SteercoPack
@@ -50,6 +51,8 @@ class EditWarningKind(StrEnum):
     NUMBER_NOT_FROM_SOURCE = "number_not_from_source"
     UNCITED_CLAIM = "uncited_claim"
     PLACEHOLDER = "placeholder"
+    TEXT_CHECK = "text_check"
+    """A Citation, person, internal ID or quote check failed."""
 
 
 class VersionNotes(ContractModel):
@@ -77,21 +80,27 @@ class PackVersion(ContractModel):
         pack: The structured pack.
         notes: The presenting notes, in slide order.
         cut_slides: Slides left as placeholders because the rest was not drafted.
+        cover_message: The cover message's bullets, edited and finalised with the pack; None
+            in a version saved without one.
     """
 
     version: VersionNumber
     pack: SteercoPack
     notes: tuple[VersionNotes, ...]
     cut_slides: tuple[SlideKey, ...] = ()
+    cover_message: CoverMessageOutput | None = None
 
     @classmethod
-    def from_draft(cls, draft: PackDraft, version: int) -> PackVersion:
+    def from_draft(
+        cls, draft: PackDraft, version: int, cover_message: CoverMessageOutput | None = None
+    ) -> PackVersion:
         """Return ``draft`` as version ``version``; open items are not stored."""
         return cls(
             version=version,
             pack=draft.pack,
             notes=tuple(VersionNotes.from_slide_notes(notes) for notes in draft.notes),
             cut_slides=draft.cut_slides,
+            cover_message=cover_message,
         )
 
     @property
@@ -110,13 +119,19 @@ class PackVersion(ContractModel):
             cut_slides=self.cut_slides,
         )
 
-    def next_version(self, pack: SteercoPack, notes: Iterable[SlideNotes]) -> PackVersion:
-        """Return the next version holding ``pack`` and ``notes``; the cut slides stay."""
+    def next_version(
+        self,
+        pack: SteercoPack,
+        notes: Iterable[SlideNotes],
+        cover_message: CoverMessageOutput | None = None,
+    ) -> PackVersion:
+        """Return the next version; the cut slides stay, and the cover message if not given."""
         return PackVersion(
             version=self.version + 1,
             pack=pack,
             notes=tuple(VersionNotes.from_slide_notes(slide) for slide in notes),
             cut_slides=self.cut_slides,
+            cover_message=cover_message or self.cover_message,
         )
 
 
@@ -140,6 +155,14 @@ class PackEditEntry(ContractModel):
     locations: tuple[Text, ...] = ()
     warnings: tuple[EditWarningKind, ...] = ()
     recorded_at: AwareDatetime
+
+
+@dataclass(frozen=True)
+class RenderedPack:
+    """The files of a version a person opens: the .pptx and the cover message's text."""
+
+    pptx: bytes
+    cover_text: str
 
 
 def first_version_entry(program_id: str, run_id: str, recorded_at: datetime) -> PackEditEntry:

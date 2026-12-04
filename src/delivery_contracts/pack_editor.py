@@ -2,7 +2,8 @@
 
 The DM asks for a change in plain language (``copilot edit``); the conversational editor
 returns it as text replacements, each naming the client-text block it replaces by its
-location in the pack (``decisions[0].title``, ``notes.risks[0]``), and a short summary of the
+location in the pack (``decisions[0].title``, ``notes.risks[0]``), optionally with a Claim's
+new Citations, and a short summary of the
 edit. Code applies the replacements, checks the changed blocks and keeps the summary only if
 it quotes no pack text (FR-23, FR-26).
 """
@@ -13,6 +14,7 @@ from typing import Annotated, Final, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
+from delivery_contracts.analyst_output import Citations
 from delivery_contracts.base import ContractModel, Text
 
 MAX_CHANGES: Final = 12
@@ -24,10 +26,17 @@ Location = Annotated[str, StringConstraints(pattern=LOCATION_PATTERN)]
 
 
 class TextChange(ContractModel):
-    """One replacement: the whole new text of the block at ``location``."""
+    """One replacement: the whole new text of the block at ``location``.
+
+    Attributes:
+        location: The block.
+        new_text: Its whole new text; the current text when only the Citations change.
+        citations: A Claim's new Citations; None keeps the ones it has.
+    """
 
     location: Location
     new_text: Text
+    citations: Citations | None = None
 
 
 class PackEditOutput(ContractModel):

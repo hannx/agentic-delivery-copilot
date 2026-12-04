@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
@@ -37,13 +38,14 @@ from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_writer import CoreNotes, PackCoreOutput, PackRestOutput, RestNotes
 from delivery_contracts.signals import Signal
-from delivery_contracts.steerco_pack import BudgetSection, PreviousAction, RiskSection
+from delivery_contracts.steerco_pack import BudgetSection, PackClaim, PreviousAction, RiskSection
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
 from delivery_copilot.application.cover_message_writer import write_cover_message
 from delivery_copilot.application.pack_writer import write_steerco_pack
 from delivery_copilot.domain.cover_message import CoverMessage
-from delivery_copilot.domain.pack_draft import PackDraft
+from delivery_copilot.domain.pack_draft import PackDraft, SlideKey
+from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.pack_writer_inputs import PackWriterInputs
 from delivery_copilot.domain.steerco_deck import build_deck
 
@@ -185,6 +187,48 @@ def sample_cover_message(draft: PackDraft) -> CoverMessage:
         return await write_cover_message(llm, sample_inputs(), draft)
 
     return anyio.run(write)
+
+
+def ready_version() -> PackVersion:
+    """The sample draft as a pack version with every placeholder filled in: ready to be final."""
+    draft = sample_draft()
+    pack = draft.pack
+    options = (
+        pack.decisions[1]
+        .options[0]
+        .model_copy(update={"cost": PackClaim(text="Priced as a CR after the meeting")}),
+        *pack.decisions[1].options[1:],
+    )
+    second = pack.decisions[1].model_copy(update={"owner": "Sponsor", "options": options})
+    done = pack.previous_actions[1].model_copy(update={"owner": "Data lead"})
+    cited = pack.executive_summary.claims[0].citations
+    changes = pack.change_requests
+    filled = pack.model_copy(
+        update={
+            "decisions": (pack.decisions[0], second),
+            "previous_actions": (pack.previous_actions[0], done),
+            "benefits": pack.benefits.model_copy(
+                update={"title": "Benefits tracking starts after go-live"}
+            ),
+            "change_requests": (
+                changes[0],
+                changes[1].model_copy(
+                    update={"description": PackClaim(text="Additional warehouse", citations=cited)}
+                ),
+            ),
+            "appendix": pack.appendix.model_copy(
+                update={"claims": (PackClaim(text="The weekly data", citations=cited),)}
+            ),
+        }
+    )
+    notes = tuple(
+        replace(slide, sentences=("Say that tracking starts after go-live.",))
+        if slide.slide is SlideKey.BENEFITS
+        else slide
+        for slide in draft.notes
+    )
+    ready = replace(draft, pack=filled, notes=notes)
+    return PackVersion.from_draft(ready, 1, sample_cover_message_output())
 
 
 def _cover_report(message: CoverMessage) -> list[str]:

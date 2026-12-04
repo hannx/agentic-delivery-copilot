@@ -97,11 +97,6 @@ def _placeholders(text: str) -> Iterator[TextRun]:
         yield TextRun(RunKind.TEXT, text[position:])
 
 
-def owner_paragraph(owner: str | None) -> Paragraph:
-    """An owner's name, or the ``[Owner]`` placeholder when there is none."""
-    return placeholder_paragraph(OWNER_PLACEHOLDER) if owner is None else text_paragraph(owner)
-
-
 class DeckValues:
     """Fact values, Claim runs and effective values of one deck."""
 
@@ -122,6 +117,14 @@ class DeckValues:
             else:
                 runs.append(TextRun(RunKind.PLACEHOLDER, MISSING_FIGURE))
         return _merged(runs)
+
+    def text(self, text: str) -> str:
+        """``text`` with its fact tokens filled in, as one string (a table header, a note)."""
+        return "".join(run.text for run in self.runs(text))
+
+    def owner(self, owner: str | None) -> Paragraph:
+        """An owner, or the ``[Owner]`` placeholder when there is none."""
+        return Paragraph(self.runs(OWNER_PLACEHOLDER if owner is None else owner))
 
     def claim(self, claim: PackClaim, *, bullet: bool = False) -> Paragraph:
         """A Claim's runs, then its Citation run, then the unverified marker if it is one."""

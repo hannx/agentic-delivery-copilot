@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -24,6 +24,7 @@ from delivery_copilot.domain.errors import (
     UnknownRunError,
 )
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun, TrackedSignal
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.override_commands import (
     FalsePositiveOverride,
     OverrideCommand,
@@ -124,6 +125,14 @@ class _MemoryState:
     def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
         return tuple(o for o in self.recorded if o.run_id == run_id)
 
+    def record_number_justification(self, justification: NumberJustification) -> None:
+        raise NotImplementedError  # pragma: no cover
+
+    def number_justifications(
+        self, program_id: str, run_id: str
+    ) -> tuple[NumberJustification, ...]:
+        return ()
+
     def previous_final(self, program_id: str, week: int) -> PreviousWeek | None:
         raise NotImplementedError  # pragma: no cover
 
@@ -173,6 +182,7 @@ class _MemoryRunStore:
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         raise NotImplementedError  # pragma: no cover
 

@@ -47,6 +47,7 @@ from delivery_copilot.domain.run_signals import run_signals_of
 from delivery_copilot.domain.scope_assessment import CRCandidate
 
 if TYPE_CHECKING:
+    from delivery_copilot.domain.number_justifications import NumberJustification
     from delivery_copilot.domain.run_report import ReportInputs
 
 DM_ROLE: Final = "Delivery Manager"
@@ -425,12 +426,17 @@ def carry_overrides(
 
 @dataclass(frozen=True)
 class RunReview:
-    """A run's Review Items and its Overrides: own (in the order recorded), carried, lapsed."""
+    """A run's Review Items and its Overrides: own (in the order recorded), carried, lapsed.
+
+    ``justifications`` are the SteerCo Pack numbers the DM justified (Story 5.7): they change
+    no effective value, but the Overrides section shows them.
+    """
 
     items: tuple[ReviewItem, ...]
     overrides: tuple[Override, ...] = ()
     carried: tuple[Override, ...] = ()
     lapsed: tuple[LapsedOverride, ...] = ()
+    justifications: tuple[NumberJustification, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -79,6 +79,7 @@ class EvalWeekRunner:
             llm_mode=self.llm_mode,
             agent_steps=self.agent_steps,
             llm_factory=self.llm_factory,
+            draft_pack=False,  # the eval scores Signals: no pack is paid for
         )
 
     def code_only(self) -> EvalWeekRunner:
@@ -86,7 +87,7 @@ class EvalWeekRunner:
         return replace(self, agent_steps=())
 
     def finalise(self, *, run_id: str, program_id: str, runs_dir: Path) -> FinalisedRun:
-        """Finalise run ``run_id`` as recorded: no Overrides, no pack checks."""
+        """Finalise run ``run_id`` as recorded: no Overrides and no pack, so nothing is checked."""
         return finalise_weekly(
             run_id=run_id, program_id=program_id, runs_dir=runs_dir, clock=self.clock
         )

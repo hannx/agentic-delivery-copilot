@@ -36,6 +36,7 @@ from delivery_copilot.application.pack_writer import (
     write_checked_steerco_pack,
     write_steerco_pack,
 )
+from delivery_copilot.domain.claim_checks import ClaimRecords, SpokenText
 from delivery_copilot.domain.client_safe import CLIENT_SAFE
 from delivery_copilot.domain.errors import StateError
 from delivery_copilot.domain.pack_checks import UNVERIFIED, CheckedPackDraft
@@ -58,6 +59,7 @@ def _write(
     inputs: PackWriterInputs | None = None,
     *,
     core_only: bool = False,
+    records: ClaimRecords | None = None,
 ) -> CheckedPackDraft:
     async def write() -> CheckedPackDraft:
         return await write_checked_steerco_pack(
@@ -68,6 +70,7 @@ def _write(
             run_id=RUN_ID,
             core_only=core_only,
             max_budget_usd=CAP,
+            records=records,
         )
 
     return anyio.run(write)
@@ -207,7 +210,12 @@ def test_a_failing_revision_call_stops_the_loop_and_keeps_the_text_unverified(
     assert checked.revisions == 0
     assert checked.note == "not revised further: the revision call failed (LLMCallError)"
     assert f"({checked.note}): " in checked.draft.open_items[-1].text
-    assert len(log.entries) == 1
+    assert [entry.error_type for entry in log.entries] == [
+        ErrorType.INTERNAL_FINANCIAL_LEAK,
+        ErrorType.AGENT_CALL_FAILED,
+    ]
+    assert log.entries[-1].detail == "Pack writer revision call failed: LLMCallError"
+    assert log.entries[-1].run_id == RUN_ID
     assert any("revision" in record.getMessage() for record in caplog.records)
 
 
@@ -248,6 +256,30 @@ def test_an_error_log_that_cannot_be_written_is_logged_not_raised(
     assert checked.passed
     assert any("Error Log" in record.getMessage() for record in caplog.records)
     assert not any("/somewhere" in record.getMessage() for record in caplog.records)
+
+
+def test_a_failing_rest_call_writes_one_entry_with_the_runs_id_and_the_reason() -> None:
+    llm, log = _llm(sample_core_output(), LLMCallError("x", detail="exit 1")), MemoryErrorLog()
+    checked = _write(llm, log)
+    assert checked.draft.cut_slides
+    [entry] = log.entries
+    assert (entry.error_type, entry.run_id) == (ErrorType.AGENT_CALL_FAILED, RUN_ID)
+    assert entry.detail == "Pack writer rest call failed: exit 1"
+
+
+def test_with_the_runs_records_a_wrong_citation_goes_back_to_the_pack_writer() -> None:
+    core = sample_core_output()
+    records = ClaimRecords(
+        utterances={"TR-07-3-U06": SpokenText("SPK-01", ("hello",))},
+        work_items={"WI-142": ()},  # WI-207 is no Work Item of the run
+        registry=leak_inputs().registry,
+        change_request_ids=frozenset({"CR-007"}),
+    )
+    llm = _llm(core, sample_rest_output(), core, core)
+    checked = _write(llm, records=records)
+    assert {f.result.check for f in checked.unverified} == {"citations_exist"}
+    assert '"check": "citations_exist"' in llm.requests[2].user_prompt
+    assert all(f"{f.location}: cites" in f.result.detail for f in checked.unverified)
 
 
 # --- the revision request ---
@@ -295,6 +327,7 @@ def test_a_failing_rest_revision_keeps_the_revised_core_and_checks_it(
     assert [e.detail.split(":", 1)[0] for e in log.entries] == [
         "Pack writer attempt 1",
         "Pack writer attempt 1",
+        "Pack writer revision call failed",
         "Pack writer attempt 2",
     ]
     unverified_logs = [r for r in caplog.records if "unverified text blocks" in r.getMessage()]

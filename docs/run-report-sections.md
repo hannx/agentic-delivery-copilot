@@ -44,6 +44,8 @@ The verification gate (Story 3.9) runs after the merge: every analyst Claim (eac
 
 `ReportInputs.review` (Story 5.1) holds the run's Review Items (what the DM can override: RAG Statuses as gated, Risks, Signals and CR Candidates, each by its stable ID) with its own Overrides, those carried from the previous final week and those that lapse at this run. Effective values are decided only by `effective_state` (`domain/overrides.py`); the Overrides section (order 50) renders through it, and every other section keeps showing the copilot's proposals. The Overrides partial wraps its content in `<!-- overrides:begin -->` and `<!-- overrides:end -->`: recording an Override renders that section alone and splices it into the review page between the markers, so no other section may use them. When `review` is None the section shows the run's own Review Items with no Override.
 
+`ReportInputs.pack` (Story 5.7) holds the outcome of drafting the run's SteerCo Pack: version 1, its open items, its slides and one notice per part missing because a Pack writer call failed, stopped or was not made. The page shows those notices beside the missing analyses. It is None when no pack was asked for (code-only and eval runs).
+
 `ReportInputs.computed` already holds the run's Fact Registry, its code Signals and any compute step that was skipped or failed (Story 2.4). A section never computes a figure itself: it shows facts through `resolve_fact` (the only place values are rounded) and links each to its sources. To add facts or a Signal check, see [Adding facts and a Signal check](adding-facts-and-signal-checks.md).
 
 ## Source text on the page
@@ -55,6 +57,7 @@ Transcript and Work Item free text arrives marked as untrusted data (`<untrusted
 | Order | Section | Story |
 |---|---|---|
 | 50 | Overrides (DM review): the DM's values next to the copilot's, carried and lapsed | 5.1 |
+| 60 | SteerCo Pack (drafted or not, what is missing, open items of version 1) | 5.7 |
 | 100 | Signal status (new, ongoing, closed) | 2.9 |
 | 120 | Signals by Signal Category (merged Signals, who raised them, Citations, request) | 3.8 |
 | 125 | Verification gate (Claims checked, revisions, unverified Claims) | 3.9 |

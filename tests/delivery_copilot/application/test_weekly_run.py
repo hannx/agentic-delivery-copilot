@@ -52,6 +52,7 @@ from delivery_copilot.domain.history import (
     TrackedSignal,
 )
 from delivery_copilot.domain.id_collisions import IdCollisionError
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import Override, ReviewItem, RunReview
 from delivery_copilot.domain.report_section_injections import InjectionRow
 from delivery_copilot.domain.run_report import ReportInputs, RunReport, SectionData, SectionSpec
@@ -129,6 +130,7 @@ class _FakeRunStore:
         signals: Sequence[TrackedSignal],
         facts: Sequence[Fact],
         finalised_at: datetime,
+        pack_files: Mapping[str, bytes],
     ) -> Path:
         raise NotImplementedError  # pragma: no cover  # a Weekly Run never finalises
 
@@ -208,6 +210,14 @@ class _MemoryState:
         raise NotImplementedError  # pragma: no cover  # a Weekly Run records no Override
 
     def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
+        return ()
+
+    def record_number_justification(self, justification: NumberJustification) -> None:
+        raise NotImplementedError  # pragma: no cover
+
+    def number_justifications(
+        self, program_id: str, run_id: str
+    ) -> tuple[NumberJustification, ...]:
         return ()
 
     def final_run_of_week(self, program_id: str, week: int) -> str | None:

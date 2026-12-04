@@ -18,6 +18,7 @@ from delivery_contracts.facts import Fact
 from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, StoredRun
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import Override, ReviewItem
 from delivery_copilot.domain.pack_versions import PackEditEntry, PackEditLog
 from delivery_copilot.domain.runs import RunRecord
@@ -102,6 +103,20 @@ class StatePort(ErrorLogPort, Protocol):
 
     def overrides(self, program_id: str, run_id: str) -> tuple[Override, ...]:
         """Return the Overrides of run ``run_id`` in the order recorded."""
+        ...
+
+    def record_number_justification(self, justification: NumberJustification) -> None:
+        """Append ``justification`` to its run's justified pack numbers (Story 5.7).
+
+        Raises:
+            StateError: If its run is not recorded or it cannot be written.
+        """
+        ...
+
+    def number_justifications(
+        self, program_id: str, run_id: str
+    ) -> tuple[NumberJustification, ...]:
+        """Return the justified pack numbers of run ``run_id`` in the order recorded."""
         ...
 
 

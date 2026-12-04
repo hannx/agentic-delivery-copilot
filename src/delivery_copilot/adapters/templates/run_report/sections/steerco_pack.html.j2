@@ -1,0 +1,19 @@
+<p>{{ section.data.status }}</p>
+{% for notice in section.data.notices %}
+<p class="incomplete-note">{{ notice }}</p>
+{% endfor %}
+{% if section.data.rows %}
+<h3>Open in version 1 when this run was drafted</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Slide</th><th>Where</th><th>Open</th></tr></thead>
+<tbody>
+{% for row in section.data.rows %}
+<tr><td>{{ row.slide }}</td><td><code>{{ row.location }}</code></td><td>{{ row.text }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% elif section.data.empty_text is not none %}
+<p class="empty">{{ section.data.empty_text }}</p>
+{% endif %}

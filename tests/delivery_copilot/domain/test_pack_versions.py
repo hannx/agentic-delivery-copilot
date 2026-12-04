@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
-from sample_pack_draft import sample_draft
+from sample_pack_draft import sample_cover_message_output, sample_draft
 from sample_steerco_pack import sample_registry, sample_state
 
 from delivery_copilot.domain.pack_draft import SlideKey
@@ -72,6 +72,15 @@ def test_the_next_version_has_the_next_number_and_the_new_text() -> None:
     assert second.cut_slides == first.cut_slides
 
 
+def test_a_version_keeps_its_cover_message_until_it_is_changed() -> None:
+    bullets = sample_cover_message_output()
+    first = PackVersion.from_draft(sample_draft(), 1, bullets)
+    second = first.next_version(first.pack, first.slide_notes)
+    assert second.cover_message == bullets
+    changed = bullets.model_copy(update={"approvals": "Nothing to approve"})
+    assert second.next_version(first.pack, (), changed).cover_message == changed
+
+
 def test_a_version_number_starts_at_one() -> None:
     with pytest.raises(ValidationError):
         PackVersion.from_draft(sample_draft(), 0)
@@ -112,6 +121,7 @@ def test_warning_kinds_are_named_for_the_dm() -> None:
         "number_not_from_source",
         "uncited_claim",
         "placeholder",
+        "text_check",
     ]
     assert _entry(2, warnings=(EditWarningKind.PLACEHOLDER,)).warnings == (
         EditWarningKind.PLACEHOLDER,

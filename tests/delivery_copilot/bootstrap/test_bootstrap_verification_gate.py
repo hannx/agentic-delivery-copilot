@@ -177,6 +177,7 @@ def _run(config_dir: Path, runs: Path, factory: _Factory) -> _Run:
         return tracer
 
     started = run_weekly(
+        draft_pack=False,
         program_id="PRG-ERP",
         week=WEEK,
         config_dir=config_dir,

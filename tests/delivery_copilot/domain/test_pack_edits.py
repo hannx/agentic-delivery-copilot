@@ -12,13 +12,12 @@ from delivery_copilot.domain.client_safe import CLIENT_SAFE
 from delivery_copilot.domain.errors import InvalidRequestError, PackEditRejectedError
 from delivery_copilot.domain.pack_checks import pack_text_blocks
 from delivery_copilot.domain.pack_draft import SlideKey
+from delivery_copilot.domain.pack_edit_warnings import EditWarning, edit_warnings
 from delivery_copilot.domain.pack_edits import (
     ChangedText,
-    EditWarning,
     PackEditCommand,
     apply_pack_edit,
     edit_log_summary,
-    edit_warnings,
     parse_pack_edit_command,
 )
 from delivery_copilot.domain.pack_numbers import NUMBER_CHECK

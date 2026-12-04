@@ -40,6 +40,7 @@ from delivery_contracts.steerco_pack import (
     SteercoPack,
 )
 from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
+from delivery_copilot.domain.claim_checks import ClaimRecords, SpokenText, claim_words
 from delivery_copilot.domain.claims import ClaimIndex
 from delivery_copilot.domain.override_commands import (
     FalsePositiveOverride,
@@ -72,6 +73,9 @@ CONTEXT: Final = DeckContext(
 WI_TEST = WorkItemCitation(work_item_id="WI-142")
 WI_VENDOR = WorkItemCitation(work_item_id="WI-207")
 UTT_SPONSOR = UtteranceCitation(utterance_id="TR-07-3-U06", speaker_id="SPK-01")
+SPONSOR_SAID: Final = (
+    "Honestly we just want one more small export format before the go live weekend"
+)
 SLIP_CLAIM: Final = PackClaim(
     text="The second data migration rehearsal slipped by [[fact:schedule_variance_time.ms_03]]",
     citations=(WI_TEST, UTT_SPONSOR),
@@ -115,6 +119,19 @@ def sample_registry() -> FactRegistry:
     ):
         registry.add(Fact.model_validate({"sources": contract, **fields}))
     return registry
+
+
+def sample_records() -> ClaimRecords:
+    """The run's records behind the sample's Citations: two Work Items and one utterance."""
+    return ClaimRecords(
+        utterances={"TR-07-3-U06": SpokenText("SPK-01", claim_words(SPONSOR_SAID))},
+        work_items={
+            "WI-142": (claim_words("Run the second data migration rehearsal"),),
+            "WI-207": (claim_words("Deliver the vendor API"),),
+        },
+        registry=sample_registry(),
+        change_request_ids=frozenset({"CR-007"}),
+    )
 
 
 def _review_items() -> tuple[ReviewItem, ...]:

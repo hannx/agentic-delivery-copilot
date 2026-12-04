@@ -151,6 +151,7 @@ def config_dir(tmp_path: Path, repo_root: Path) -> Path:
 
 def _run(config_dir: Path, runs: Path, factory: _FakeFactory) -> StartedRun:
     return run_weekly(
+        draft_pack=False,
         program_id="PRG-ERP",
         week=5,
         config_dir=config_dir,
@@ -231,6 +232,7 @@ def test_a_failed_analyst_call_keeps_the_code_signal_and_one_note(
 
 def test_an_explicit_code_only_run_calls_no_analyst(config_dir: Path, tmp_path: Path) -> None:
     started = run_weekly(
+        draft_pack=False,
         agent_steps=(),
         program_id="PRG-ERP",
         week=5,

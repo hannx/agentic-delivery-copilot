@@ -1,41 +1,52 @@
-"""A conversational edit of the SteerCo Pack, applied and checked by code (FR-23, FR-26, FR-42).
+"""A conversational edit of the SteerCo Pack, applied by code (FR-23, FR-26).
 
 ``copilot edit`` is validated into one typed :class:`PackEditCommand` (AD-13). The editor's
 structured change (:class:`~delivery_contracts.pack_editor.PackEditOutput`) is applied by
 :func:`apply_pack_edit`: it may only replace the text of existing client-text blocks
-(:func:`~delivery_copilot.domain.pack_checks.pack_text_blocks`: slide text, table cells,
-Claims, notes); an unknown location, or an edit whose every replacement equals the current
-text, refuses the whole edit. :func:`edit_warnings` checks the changed blocks only and turns
-what fails into warnings the DM sees (the version is still written): internal financials,
-a number not from source, an uncited Claim, a gained placeholder. :func:`edit_log_summary`
-keeps the editor's summary for the edit log only when it cannot be quoting the pack.
+(:func:`editable_blocks`: slide text, table cells, Claims, notes, an empty owner, the cover
+message), a Claim's Citations, and an ID that names nothing of the run (to a valid one). An
+unknown location, or an edit that changes nothing,
+refuses the whole edit. The changed blocks are checked in
+:mod:`~delivery_copilot.domain.pack_edit_warnings`. :func:`edit_log_summary` keeps the
+editor's summary for the edit log only when it cannot be quoting the pack.
 """
 
 from __future__ import annotations
 
 import re
-from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Final
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from delivery_contracts.base import ContractModel, Text
-from delivery_contracts.facts import FactRegistry
+from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.pack_editor import PackEditOutput
 from delivery_contracts.program_config import SimpleName
-from delivery_contracts.signals import FactCitation
-from delivery_contracts.steerco_pack import PackClaim, SteercoPack
-from delivery_copilot.domain.client_safe import CLIENT_SAFE
+from delivery_contracts.signals import Citation
+from delivery_contracts.steerco_pack import SteercoPack
+from delivery_copilot.domain.cover_message import PLACEHOLDER_BULLETS, cover_message_blocks
 from delivery_copilot.domain.errors import InvalidRequestError, PackEditRejectedError
-from delivery_copilot.domain.number_checks import FACT_TOKEN, FactRef, split_fact_tokens
-from delivery_copilot.domain.pack_checks import TextFailure, check_client_text, pack_text_blocks
+from delivery_copilot.domain.number_checks import (
+    FACT_TOKEN,
+    ProseText,
+)
+from delivery_copilot.domain.pack_checks import (
+    pack_claims,
+    pack_text_blocks,
+)
 from delivery_copilot.domain.pack_draft import SlideNotes
-from delivery_copilot.domain.pack_versions import EditWarningKind, PackVersion
-from delivery_copilot.domain.steerco_deck_values import BRACKETED
+from delivery_copilot.domain.pack_text_checks import UnknownId
+from delivery_copilot.domain.pack_versions import PackVersion
+from delivery_copilot.domain.steerco_deck_values import (
+    OWNER_PLACEHOLDER,
+    pack_citation_label,
+)
 
 NOTES_PREFIX: Final = "notes."
+COVER_PREFIX: Final = "cover_message."
+NO_CITATION: Final = "no Citation"
 MAX_SUMMARY_WORDS: Final = 12
 QUOTE_WORDS: Final = 4
 MIN_SHORT_BLOCK_WORDS: Final = 2
@@ -85,13 +96,46 @@ def parse_pack_edit_command(raw: Mapping[str, object]) -> PackEditCommand:
 # --- applying ---
 
 
+def _empty_owners(pack: SteercoPack) -> Iterator[ProseText]:
+    rows = (
+        *((f"decisions[{i}]", decision.owner) for i, decision in enumerate(pack.decisions)),
+        *((f"risks.rows[{i}]", risk.owner) for i, risk in enumerate(pack.risks.rows)),
+        *((f"previous_actions[{i}]", a.owner) for i, a in enumerate(pack.previous_actions)),
+    )
+    for row, owner in rows:
+        if owner is None:
+            yield ProseText(f"{row}.owner", OWNER_PLACEHOLDER)
+
+
+def editable_blocks(
+    version: PackVersion, unknown: Iterable[UnknownId] = ()
+) -> tuple[ProseText, ...]:
+    """Return every text the DM can edit: pack, notes, empty owners, cover message.
+
+    Each ``unknown`` ID that can be changed to a valid one is a block too.
+
+    An empty owner is the ``[Owner]`` placeholder; a cover message that was never drafted is
+    its placeholder bullets.
+    """
+    return (
+        *pack_text_blocks(version.pack, version.slide_notes),
+        *_empty_owners(version.pack),
+        *cover_message_blocks(version.cover_message or PLACEHOLDER_BULLETS),
+        *(ProseText(entry.location, entry.identifier) for entry in unknown if entry.valid),
+    )
+
+
 @dataclass(frozen=True)
 class ChangedText:
-    """One block the edit changed: where, the text before and the text after."""
+    """One block the edit changed: where, the text before and the text after.
+
+    ``citations`` holds a Claim's Citations before and after, when the edit changed them.
+    """
 
     location: str
     old: str
     new: str
+    citations: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -111,19 +155,39 @@ def _path(location: str) -> list[str | int]:
     return [name if name else int(index) for name, index in _PATH_PART.findall(location)]
 
 
-def _set_text(data: object, path: list[str | int], text: str) -> None:
-    """Replace the string at ``path`` in the JSON form of the pack."""
+def _set(data: object, path: list[str | int], value: object) -> None:
+    """Replace what is at ``path`` in the JSON form of the pack."""
     *parents, last = path
     for part in parents:
         data = data[part]  # type: ignore[index]  # a known location's path exists
-    data[last] = text  # type: ignore[index]  # a known location's path exists
+    data[last] = value  # type: ignore[index]  # a known location's path exists
 
 
-def _replaced_pack(pack: SteercoPack, changes: Mapping[str, str]) -> SteercoPack:
+def _replaced_pack(
+    pack: SteercoPack, changes: Mapping[str, str], cited: Mapping[str, tuple[Citation, ...]]
+) -> SteercoPack:
     data = pack.model_dump(mode="json")
     for location, text in changes.items():
-        _set_text(data, _path(location), text)
-    return SteercoPack.model_validate(data)
+        _set(data, _path(location), text)
+    for location, citations in cited.items():
+        dumped = [citation.model_dump(mode="json") for citation in citations]
+        _set(data, [*_path(location)[:-1], "citations"], dumped)
+    try:
+        return SteercoPack.model_validate(data)
+    except ValidationError as error:  # e.g. one RAG subject listed twice
+        msg = "the edit leaves an invalid pack; nothing was written"
+        raise PackEditRejectedError(msg) from error
+
+
+def _replaced_cover(
+    cover: CoverMessageOutput | None, changes: Mapping[str, str]
+) -> CoverMessageOutput | None:
+    """The cover message with its changed bullets; None when the edit changes none."""
+    if not changes:
+        return None
+    bullets = (cover or PLACEHOLDER_BULLETS).model_dump()
+    bullets.update({where.removeprefix(COVER_PREFIX): text for where, text in changes.items()})
+    return CoverMessageOutput.model_validate(bullets)
 
 
 def _replaced_notes(
@@ -142,162 +206,101 @@ def _replaced_notes(
     )
 
 
-def apply_pack_edit(current: PackVersion, output: PackEditOutput) -> AppliedChanges:
-    """Apply the editor's replacements to ``current`` and return the next version.
+def _label(citations: Iterable[Citation]) -> str:
+    cited = tuple(citations)
+    return pack_citation_label(cited) if cited else NO_CITATION
 
-    A replacement equal to the current text is not a change and is left out.
+
+def _new_citations(
+    output: PackEditOutput, pack: SteercoPack
+) -> dict[str, tuple[tuple[Citation, ...], tuple[str, str]]]:
+    """Each Claim location with changed Citations: the new ones, and both labels.
 
     Raises:
-        PackEditRejectedError: If a location is not a client-text block of the pack, or no
-            replacement changes anything; nothing is applied.
+        PackEditRejectedError: If Citations are given for a block that is not a Claim.
     """
-    texts = {b.location: b.text for b in pack_text_blocks(current.pack, current.slide_notes)}
-    unknown = [change.location for change in output.changes if change.location not in texts]
-    if unknown:
+    claims = dict(pack_claims(pack))
+    changed: dict[str, tuple[tuple[Citation, ...], tuple[str, str]]] = {}
+    for change in output.changes:
+        if change.citations is None:
+            continue
+        claim = claims.get(change.location)
+        if claim is None:
+            msg = f"only a Claim has Citations, not {change.location}; nothing was written"
+            raise PackEditRejectedError(msg)
+        if change.citations != claim.citations:
+            labels = (_label(claim.citations), _label(change.citations))
+            changed[change.location] = (change.citations, labels)
+    return changed
+
+
+def _split(changes: Iterable[ChangedText]) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+    """The new texts by location: the pack's, the notes' and the cover message's."""
+    pack: dict[str, str] = {}
+    notes: dict[str, str] = {}
+    cover: dict[str, str] = {}
+    for change in changes:
+        in_notes = change.location.startswith(NOTES_PREFIX)
+        part = notes if in_notes else cover if change.location.startswith(COVER_PREFIX) else pack
+        part[change.location] = change.new
+    return pack, notes, cover
+
+
+def _check_ids(output: PackEditOutput, unknown: Iterable[UnknownId]) -> None:
+    valid = {entry.location: entry.valid for entry in unknown}
+    for change in output.changes:
+        ids = valid.get(change.location)
+        if ids is not None and change.new_text not in ids:
+            msg = f"{change.location} can only be one of {', '.join(ids)}; nothing was written"
+            raise PackEditRejectedError(msg)
+
+
+def apply_pack_edit(
+    current: PackVersion, output: PackEditOutput, unknown: tuple[UnknownId, ...] = ()
+) -> AppliedChanges:
+    """Apply the editor's replacements to ``current`` and return the next version.
+
+    ``unknown`` holds the version's IDs that name nothing of the run: editable, to a valid one.
+
+    A replacement equal to the current text, with no new Citations, is left out.
+
+    Raises:
+        PackEditRejectedError: If a location is not an editable block of the pack, Citations
+            are given for a block that is not a Claim, an ID is not a valid one, or nothing
+            changes; nothing is applied.
+    """
+    texts = {block.location: block.text for block in editable_blocks(current, unknown)}
+    nowhere = [change.location for change in output.changes if change.location not in texts]
+    if nowhere:
         msg = (
-            f"the edit names no client text at {', '.join(unknown)}: only the text of existing "
-            "slide text, table cells, Claims and notes can change; nothing was written"
+            f"the edit names no client text at {', '.join(nowhere)}: only the text of existing "
+            "slide text, table cells, Claims, notes, owners and the cover message can change; "
+            "nothing was written"
         )
         raise PackEditRejectedError(msg)
+    _check_ids(output, unknown)
+    cited = _new_citations(output, current.pack)
     changes = tuple(
-        ChangedText(change.location, texts[change.location], change.new_text)
+        ChangedText(
+            change.location,
+            texts[change.location],
+            change.new_text,
+            cited[change.location][1] if change.location in cited else None,
+        )
         for change in output.changes
-        if change.new_text != texts[change.location]
+        if change.new_text != texts[change.location] or change.location in cited
     )
     if not changes:
         msg = "the edit changes nothing: every replacement equals the current text"
         raise PackEditRejectedError(msg)
-    in_notes = {c.location: c.new for c in changes if c.location.startswith(NOTES_PREFIX)}
-    in_pack = {c.location: c.new for c in changes if c.location not in in_notes}
+    in_pack, in_notes, in_cover = _split(changes)
+    citations = {location: new for location, (new, _) in cited.items()}
     version = current.next_version(
-        _replaced_pack(current.pack, in_pack), _replaced_notes(current.slide_notes, in_notes)
+        _replaced_pack(current.pack, in_pack, citations),
+        _replaced_notes(current.slide_notes, in_notes),
+        _replaced_cover(current.cover_message, in_cover),
     )
     return AppliedChanges(version, changes)
-
-
-# --- warnings ---
-
-
-@dataclass(frozen=True)
-class EditWarning:
-    """A warning on one changed block, shown to the DM; the version is still written.
-
-    Attributes:
-        kind: What is wrong.
-        location: The changed block.
-        detail: Code-written reason.
-    """
-
-    kind: EditWarningKind
-    location: str
-    detail: str
-
-
-@dataclass(frozen=True)
-class EditCheck:
-    """The warnings of an edit and the failed client-text checks behind them.
-
-    Attributes:
-        warnings: One per kind and changed block, in block order.
-        failures: Every failed check of a changed block; each writes one Error Log entry.
-    """
-
-    warnings: tuple[EditWarning, ...]
-    failures: tuple[TextFailure, ...]
-
-    @property
-    def kinds(self) -> tuple[EditWarningKind, ...]:
-        """The warning kinds, each once, in order."""
-        return tuple(dict.fromkeys(warning.kind for warning in self.warnings))
-
-
-def _join(path: str, name: str) -> str:
-    return f"{path}.{name}" if path else name
-
-
-def _claims(value: object, path: str) -> Iterator[tuple[str, PackClaim]]:
-    """Every Claim of the pack with the location of its text."""
-    if isinstance(value, PackClaim):
-        yield _join(path, "text"), value
-    elif isinstance(value, BaseModel):
-        for name in type(value).model_fields:
-            yield from _claims(getattr(value, name), _join(path, name))
-    elif isinstance(value, tuple):
-        for index, item in enumerate(value):
-            yield from _claims(item, f"{path}[{index}]")
-
-
-def _uncited(claim: PackClaim, text: str) -> str | None:
-    """Why a changed Claim is uncited, or None when it is cited."""
-    if not claim.citations:
-        return "the Claim cites no source"
-    cited = {c.fact_id for c in claim.citations if isinstance(c, FactCitation)}
-    missing = [fid for fid in dict.fromkeys(FACT_TOKEN.findall(text)) if fid not in cited]
-    if missing:
-        return f"the Claim does not cite fact {', '.join(missing)}"
-    return None
-
-
-def _placeholders(text: str) -> Counter[str]:
-    return Counter(
-        match.group(0)
-        for part in split_fact_tokens(text)
-        if not isinstance(part, FactRef)
-        for match in BRACKETED.finditer(part)
-    )
-
-
-def _check_warning(failure: TextFailure) -> EditWarning:
-    kind = (
-        EditWarningKind.INTERNAL_FINANCIALS
-        if failure.result.check == CLIENT_SAFE
-        else EditWarningKind.NUMBER_NOT_FROM_SOURCE
-    )
-    detail = failure.result.detail.removeprefix(f"{failure.location}: ")
-    return EditWarning(kind, failure.location, detail)
-
-
-def _block_warnings(
-    change: ChangedText, failures: tuple[TextFailure, ...], claim: PackClaim | None
-) -> Iterator[EditWarning]:
-    seen: set[EditWarningKind] = set()
-    for failure in failures:
-        warning = _check_warning(failure)
-        if warning.kind not in seen:
-            seen.add(warning.kind)
-            yield warning
-    reason = None if claim is None else _uncited(claim, change.new)
-    if reason is not None:
-        yield EditWarning(EditWarningKind.UNCITED_CLAIM, change.location, reason)
-    gained = _placeholders(change.new) - _placeholders(change.old)
-    if gained:
-        detail = f"gains placeholder {', '.join(gained)}"
-        yield EditWarning(EditWarningKind.PLACEHOLDER, change.location, detail)
-
-
-def edit_warnings(applied: AppliedChanges, registry: FactRegistry) -> EditCheck:
-    """Check the changed blocks of ``applied`` and return their warnings and failures.
-
-    Each changed block gets the client-safe, number and fact-ID checks (5.5's
-    :func:`check_client_text`); a failed client-safe check warns internal financials, a
-    failed number or fact-ID check warns number not from source. A changed Claim without
-    Citations, or with a fact token it does not cite, warns uncited Claim; a changed block
-    with a bracketed placeholder its old text did not have warns placeholder.
-
-    Args:
-        applied: The edit as applied; it holds each changed block's old text.
-        registry: The run's Fact Registry, internal facts included.
-    """
-    version = applied.version
-    blocks = {b.location: b for b in pack_text_blocks(version.pack, version.slide_notes)}
-    claims = dict(_claims(version.pack, ""))
-    warnings: list[EditWarning] = []
-    failures: list[TextFailure] = []
-    for change in applied.changes:
-        found = check_client_text((blocks[change.location],), registry)
-        failures.extend(found)
-        warnings.extend(_block_warnings(change, found, claims.get(change.location)))
-    return EditCheck(tuple(warnings), tuple(failures))
 
 
 # --- the log's summary ---
@@ -314,7 +317,7 @@ def _words(text: str) -> list[str]:
 def _pack_phrases(version: PackVersion) -> set[tuple[str, ...]]:
     """Every 4 consecutive words of a block, and the whole of each 2- or 3-word block."""
     phrases: set[tuple[str, ...]] = set()
-    for block in pack_text_blocks(version.pack, version.slide_notes):
+    for block in editable_blocks(version):
         words = _words(block.text)
         if MIN_SHORT_BLOCK_WORDS <= len(words) < QUOTE_WORDS:
             phrases.add(tuple(words))

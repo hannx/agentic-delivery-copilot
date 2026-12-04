@@ -64,6 +64,7 @@ from delivery_copilot.adapters.steerco_template import (
     WORDMARK,
     WORDMARK_SIZE,
     WORDMARK_SPACING,
+    brand_notes_master,
     column_span,
     new_presentation,
     rgb,
@@ -255,6 +256,13 @@ def _divider(slide: Slide, view: SlideView) -> None:
     _title(slide, view, (MARGIN_X, DIVIDER_TOP, CONTENT_WIDTH, TITLE_HEIGHT))
 
 
+def _notes(slide: Slide, view: SlideView) -> None:
+    """Write the speaker notes, one paragraph each; a slide without notes gets no notes page."""
+    frame = slide.notes_slide.notes_text_frame if view.notes else None
+    if frame is not None:
+        frame.text = "\n".join(view.notes)
+
+
 def _deterministic(package: bytes) -> bytes:
     """The package re-zipped in the same entry order with every entry time fixed."""
     output = BytesIO()
@@ -284,6 +292,9 @@ class PptxSteercoRenderer:
                 _divider(slide, view)
             else:
                 _content(slide, view)
+            _notes(slide, view)
+        if any(view.notes for view in deck.slides):
+            brand_notes_master(prs)
         buffer = BytesIO()
         prs.save(buffer)
         return _deterministic(buffer.getvalue())

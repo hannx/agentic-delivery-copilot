@@ -6,6 +6,8 @@ recorded and whether it was carried from a previous final week; then the directi
 of the run's own Overrides, the Overrides that lapse at this run with why, and the IDs the
 DM can override. Other sections keep showing the copilot's proposals.
 
+The SteerCo Pack numbers the DM justified (Story 5.7) are listed too.
+
 The partial wraps its content in two fixed comment markers. When the DM records an
 Override, the handler renders this section alone (:func:`overrides_report`) and splices it
 into the review page between the markers (:func:`replace_marked_region`), so the rest of
@@ -21,6 +23,7 @@ from datetime import UTC
 from typing import Final
 
 from delivery_copilot.domain.errors import RunReportRegenerationError
+from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.override_commands import OverrideKind
 from delivery_copilot.domain.overrides import (
     EffectiveItem,
@@ -46,6 +49,7 @@ ORDER: Final = 50
 BEGIN_MARKER: Final = "<!-- overrides:begin -->"
 END_MARKER: Final = "<!-- overrides:end -->"
 NO_OVERRIDE_TEXT: Final = "No Override in effect: every item shows the copilot's proposal."
+NO_SOURCE_VALUE: Final = "no source value"
 RECORDED_FORMAT: Final = "%Y-%m-%d %H:%M UTC"
 KIND_LABELS: Final = {
     OverrideKind.RAG_STATUS: "RAG Status",
@@ -93,6 +97,18 @@ class LapsedRow:
 
 
 @dataclass(frozen=True)
+class JustificationRow:
+    """A pack number the DM justified: the source value next to the pack value."""
+
+    location: str
+    source_value: str
+    pack_value: str
+    reason: str
+    recorded: str
+    role: str
+
+
+@dataclass(frozen=True)
 class TargetRow:
     """The IDs of one kind the DM can override, and the sub-command that does it."""
 
@@ -137,6 +153,17 @@ def _lapsed(entry: LapsedOverride) -> LapsedRow:
     )
 
 
+def _justification(entry: NumberJustification) -> JustificationRow:
+    return JustificationRow(
+        location=entry.location,
+        source_value=entry.source_value or NO_SOURCE_VALUE,
+        pack_value=entry.pack_value,
+        reason=entry.reason,
+        recorded=entry.recorded_at.astimezone(UTC).strftime(RECORDED_FORMAT),
+        role=entry.role,
+    )
+
+
 def _targets(entries: Sequence[EffectiveItem]) -> tuple[TargetRow, ...]:
     return tuple(
         TargetRow(kind=KIND_LABELS[kind], command=KIND_COMMANDS[kind], ids=", ".join(ids))
@@ -159,6 +186,7 @@ def section_data(review: RunReview) -> SectionData:
         ),
         "lapsed": tuple(_lapsed(entry) for entry in state.lapsed),
         "targets": _targets(state.items),
+        "justifications": tuple(_justification(entry) for entry in review.justifications),
     }
 
 

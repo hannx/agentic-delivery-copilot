@@ -5,8 +5,8 @@ records the run; its config is loaded and validated, and the editor's call goes 
 guarded LLMPort of the Weekly Run (same hooks, turn limits, tracing, redaction), built only
 once the run is known to be editable, with the run's spend cap as the call's cap. The
 versions are written under the run's ``review/pack/`` and the edit log into the Program's
-SQLite state. No renderer is passed: building the deck needs the week snapshot, so the CLI
-writes the JSON version only.
+SQLite state. The run's week is reloaded from its recorded source, so the new version is
+checked as at finalisation and gets its .pptx and cover message.
 """
 
 from __future__ import annotations
@@ -22,8 +22,10 @@ from delivery_copilot.adapters.clock import SystemClock
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
 from delivery_copilot.application.agent_steps import AgentRunContext, LLMFactory
 from delivery_copilot.application.pack_edits import AppliedEdit, handle_pack_edit
+from delivery_copilot.application.pack_review import load_pack_review
 from delivery_copilot.application.weekly_run import TracerFactory
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer
@@ -31,6 +33,8 @@ from delivery_copilot.bootstrap.weekly_run import (
     DEFAULT_CONFIG_DIR,
     DEFAULT_RUNS_DIR,
     RECORDINGS_FOLDER,
+    SourceFactory,
+    build_source,
     program_for_run,
 )
 from delivery_copilot.domain.pack_edits import PackEditCommand
@@ -50,6 +54,7 @@ def edit_pack_weekly(  # noqa: PLR0913  # every collaborator is injectable for t
     config_dir: Path = DEFAULT_CONFIG_DIR,
     runs_dir: Path = DEFAULT_RUNS_DIR,
     env: Mapping[str, str] | None = None,
+    source_factory: SourceFactory = build_source,
     clock: Clock | None = None,
     tracer_factory: TracerFactory | None = None,
     llm_mode: LLMMode = "live",
@@ -67,6 +72,8 @@ def edit_pack_weekly(  # noqa: PLR0913  # every collaborator is injectable for t
         ProgramConfigError: If the Program config is missing or invalid.
         RunAlreadyFinalError: If the run is final.
         NoPackDraftError: If the run's pack has no version yet.
+        SourceUnavailableError: If the run's source cannot be reached.
+        SourceChangedError: If the reloaded week differs from the run's record.
         PackEditCallError: If the editor's call fails.
         PackEditRejectedError: If the edit names an unknown location or changes nothing.
         StateError: If the state cannot be used or several Programs record the run.
@@ -108,6 +115,12 @@ def edit_pack_weekly(  # noqa: PLR0913  # every collaborator is injectable for t
             store=store,
             llm_factory=editor,
             clock=run_clock,
+            review_loader=functools.partial(
+                load_pack_review,
+                state=state,
+                source_factory=source_factory,
+                artifact=PptxSteercoRenderer(),
+            ),
             max_budget_usd=config.run_budget.max_budget_usd,
         )
 

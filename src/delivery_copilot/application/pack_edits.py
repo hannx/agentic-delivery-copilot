@@ -4,30 +4,37 @@
 and logs it as the first draft. :func:`handle_pack_edit` takes the DM's typed
 :class:`PackEditCommand`: it refuses an unknown or final run and a run whose pack has no
 version yet, then makes one ``conversational_editor`` call through LLMPort (the client-safe
-facts, the latest version's text marked as untrusted data, the DM's request in its markers).
-Code applies the returned replacements, checks the changed blocks, writes the next version
-into ``review/pack/`` (created exclusively, never overwritten) and only then appends its
-edit-log entry. If the entry cannot be written, the files just written are removed again;
-only an actual crash in between can leave an orphan file, which the next edit then fails on
-rather than overwrites. Each failed client-text check of a changed block writes one Error Log entry.
-A refused edit or a failed call writes nothing.
+facts, the Signals' Citations, the latest version's text marked as untrusted data, the DM's
+request in its markers). Code applies the returned replacements, checks the changed blocks,
+writes the next version into ``review/pack/`` (created exclusively, never overwritten) and only
+then appends its edit-log entry. If the entry cannot be written, the files just written are
+removed again; only an actual crash in between can leave an orphan file, which the next edit
+then fails on rather than overwrites. Each failed text check of a changed block writes one
+Error Log entry. A refused edit or a failed call writes nothing.
+
+With a review loader (:mod:`~delivery_copilot.application.pack_review`) each block also carries
+its slide number, the changed blocks get every text check, and the version its .pptx and cover
+message text.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Final
 
+from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.facts import FactAudience, FactRegistry
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_editor import PackEditOutput
+from delivery_contracts.signals import Citation, FactCitation, Signal
 from delivery_copilot.agents.prompts import load_prompt
 from delivery_copilot.agents.untrusted_data import with_untrusted_data_rule
+from delivery_copilot.application.pack_review import ReviewLoader
 from delivery_copilot.domain.checks import error_log_entry
 from delivery_copilot.domain.dm_request import mark_dm_request
 from delivery_copilot.domain.errors import (
@@ -41,21 +48,24 @@ from delivery_copilot.domain.errors import (
 from delivery_copilot.domain.facts import resolve_fact
 from delivery_copilot.domain.followup import followup_registry
 from delivery_copilot.domain.history import StoredRun
-from delivery_copilot.domain.pack_checks import TextFailure, pack_text_blocks
+from delivery_copilot.domain.pack_checks import TextFailure, pack_claims
 from delivery_copilot.domain.pack_draft import PackDraft
+from delivery_copilot.domain.pack_edit_warnings import EditWarning, edit_warnings
 from delivery_copilot.domain.pack_edits import (
     ChangedText,
-    EditWarning,
     PackEditCommand,
     apply_pack_edit,
     edit_log_summary,
-    edit_warnings,
+    editable_blocks,
 )
+from delivery_copilot.domain.pack_slides import PackSlides
+from delivery_copilot.domain.pack_text_checks import UnknownId
 from delivery_copilot.domain.pack_versions import (
     FIRST_VERSION,
     PackEditEntry,
     PackEditLog,
     PackVersion,
+    RenderedPack,
     first_version_entry,
 )
 from delivery_copilot.domain.runs import RunRecord
@@ -68,19 +78,60 @@ from delivery_copilot.ports.state import ErrorLogPort, PackEditLogPort, PackEdit
 PACK_EDITOR_PROMPT: Final = "pack_editor"
 ERROR_DETAIL: Final = "Pack edit to version {version}: {detail}"
 
-PackRenderer = Callable[[PackVersion], bytes]
-"""Renders a version as a .pptx; the CLI has none (building the deck needs the week)."""
+PackRenderer = Callable[[PackVersion], RenderedPack]
+"""Renders a version's .pptx and cover message text."""
 EditorFactory = Callable[[RunRecord], LLMPort]
 """Builds the run's guarded LLMPort once the run is known to be editable."""
 
 logger = logging.getLogger(__name__)
 
 
-def build_pack_edit_request(
+def _client_safe(citations: Iterable[Citation], registry: FactRegistry) -> list[dict[str, str]]:
+    """The Citations a client pack may carry, as the editor reads them."""
+    return [
+        citation.model_dump(mode="json")
+        for citation in citations
+        if not isinstance(citation, FactCitation)
+        or (
+            citation.fact_id in registry
+            and registry.get(citation.fact_id).audience is FactAudience.CLIENT_SAFE
+        )
+    ]
+
+
+def _blocks(
+    version: PackVersion, slides: PackSlides | None, unknown: tuple[UnknownId, ...]
+) -> list[dict[str, object]]:
+    """Every editable block: its location, slide and marked text; a Claim's Citations too.
+
+    An ID that names nothing of the run carries the valid IDs it may be changed to.
+    """
+    claims = dict(pack_claims(version.pack))
+    valid = {entry.location: list(entry.valid) for entry in unknown}
+    blocks: list[dict[str, object]] = []
+    for block in editable_blocks(version, unknown):
+        document: dict[str, object] = {
+            "location": block.location,
+            "slide": None if slides is None else slides.number(block.location),
+            "text": mark_untrusted(block.text),
+        }
+        if block.location in claims:
+            cited = claims[block.location].citations
+            document["citations"] = [citation.model_dump(mode="json") for citation in cited]
+        if block.location in valid:
+            document["valid_ids"] = valid[block.location]
+        blocks.append(document)
+    return blocks
+
+
+def build_pack_edit_request(  # noqa: PLR0913  # each input of the call
     version: PackVersion,
     request: str,
     registry: FactRegistry,
     *,
+    slides: PackSlides | None = None,
+    signals: Iterable[Signal] = (),
+    unknown: tuple[UnknownId, ...] = (),
     max_budget_usd: Decimal | None = None,
 ) -> LLMRequest[PackEditOutput]:
     """Return the editor's call: client-safe facts, the marked pack text, the DM's request.
@@ -89,6 +140,9 @@ def build_pack_edit_request(
         version: The version the edit applies to.
         request: The DM's request, in their words; wrapped in the DM-request markers.
         registry: The run's Fact Registry; only its client-safe facts are sent.
+        slides: The version's slides, to number each block's; None when unknown.
+        signals: The run's Signals: the evidence a Claim can cite.
+        unknown: The version's IDs that name nothing of the run.
         max_budget_usd: The call's spend cap; None for no cap.
     """
     document = {
@@ -101,10 +155,14 @@ def build_pack_edit_request(
             for fact in registry
             if fact.audience is FactAudience.CLIENT_SAFE
         ],
-        "blocks": [
-            {"location": block.location, "text": mark_untrusted(block.text)}
-            for block in pack_text_blocks(version.pack, version.slide_notes)
+        "evidence": [
+            {
+                "description": mark_untrusted(signal.description),
+                "citations": _client_safe(signal.citations, registry),
+            }
+            for signal in signals
         ],
+        "blocks": _blocks(version, slides, unknown),
     }
     user_prompt = (
         f"{json.dumps(document, indent=2, ensure_ascii=False)}\n\n{mark_dm_request(request)}"
@@ -153,8 +211,9 @@ def save_first_pack_version(  # noqa: PLR0913  # the draft, its run and every po
     edit_log: PackEditLogPort,
     clock: Clock,
     renderer: PackRenderer | None = None,
+    cover_message: CoverMessageOutput | None = None,
 ) -> SavedVersion:
-    """Write ``draft`` as version 1 of the run's pack and log it as the first draft.
+    """Write ``draft`` and its cover message as version 1 of the pack; log the first draft.
 
     Raises:
         PackEditRejectedError: If the run's pack already has a version.
@@ -165,7 +224,7 @@ def save_first_pack_version(  # noqa: PLR0913  # the draft, its run and every po
     if edit_log.pack_edit_log(record.program_id, record.run_id).version_count:
         msg = f"run {record.run_id} already has a SteerCo Pack draft; edit it instead"
         raise PackEditRejectedError(msg)
-    version = PackVersion.from_draft(draft, FIRST_VERSION)
+    version = PackVersion.from_draft(draft, FIRST_VERSION, cover_message)
     paths = store.write_pack_version(
         record, version, None if renderer is None else renderer(version)
     )
@@ -250,7 +309,7 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
     store: PackVersionStorePort,
     llm_factory: EditorFactory,
     clock: Clock,
-    renderer: PackRenderer | None = None,
+    review_loader: ReviewLoader | None = None,
     max_budget_usd: Decimal | None = None,
 ) -> AppliedEdit:
     """Apply the DM's edit request to the latest version of the run's pack.
@@ -262,13 +321,16 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
         store: Reads the latest version and writes the next one.
         llm_factory: Builds the run's model port; called once the run is editable.
         clock: Gives the version's time.
-        renderer: Renders the new version as a .pptx beside its JSON; None for none.
+        review_loader: Loads what the pack is checked and rendered with; None, or a run
+            without a pack context, writes the JSON version only.
         max_budget_usd: The editor call's spend cap; None for no cap.
 
     Raises:
         UnknownRunError: If the run is not recorded for the Program.
         RunAlreadyFinalError: If the run is final.
         NoPackDraftError: If the run's pack has no version yet.
+        SourceUnavailableError: If the run's source cannot be reached.
+        SourceChangedError: If the reloaded week differs from the run's record.
         PackEditCallError: If the editor's call fails.
         PackEditRejectedError: If the edit names an unknown location or changes nothing.
         RunFolderExistsError: If the next version's file already exists.
@@ -285,12 +347,20 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
         raise NoPackDraftError(msg)
     current = store.read_pack_version(record, log.latest_version)
     registry = followup_registry(stored.facts, state.followup_facts(program_id, command.run_id))
+    review = None if review_loader is None else await review_loader(stored)
+    unknown = () if review is None else review.inputs.unknown_ids(current)
     request = build_pack_edit_request(
-        current, command.request, registry, max_budget_usd=max_budget_usd
+        current,
+        command.request,
+        registry,
+        slides=None if review is None else review.inputs.slides(current),
+        signals=(tracked.signal for tracked in stored.signals),
+        unknown=unknown,
+        max_budget_usd=max_budget_usd,
     )
     output = await _call_editor(llm_factory(record), request)
-    applied = apply_pack_edit(current, output)
-    check = edit_warnings(applied, registry)
+    applied = apply_pack_edit(current, output, unknown)
+    check = edit_warnings(applied, registry, None if review is None else review.inputs)
     entry = PackEditEntry(
         program_id=program_id,
         run_id=command.run_id,
@@ -300,8 +370,8 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
         warnings=check.kinds,
         recorded_at=clock.now(),
     )
-    pptx = None if renderer is None else renderer(applied.version)
-    paths = store.write_pack_version(record, applied.version, pptx)
+    rendered = None if review is None else review.render(applied.version)
+    paths = store.write_pack_version(record, applied.version, rendered)
     _log_or_remove(state, store, entry, (record, paths))
     _record_failures(state, check.failures, entry=entry)
     logger.info(  # locations and kinds only: never the pack's text or the DM's request

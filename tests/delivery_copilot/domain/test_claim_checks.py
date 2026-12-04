@@ -12,11 +12,14 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+import anyio
 import pytest
+from demo_fake_run import in_process_source
 
 from delivery_contracts.boundary import ValidationResult
 from delivery_contracts.error_log import ErrorType
 from delivery_contracts.facts import Fact, FactRegistry, FactUnit, SourceReference
+from delivery_contracts.program_config import SourceConfig
 from delivery_contracts.signals import Citation, FactCitation, UtteranceCitation, WorkItemCitation
 from delivery_contracts.transcripts import Transcript
 from delivery_contracts.work_items import WorkItem
@@ -258,3 +261,11 @@ def test_empty_records_find_no_citation(records: ClaimRecords) -> None:
     assert not citations_exist(_claim("x", _said(U06, ARCHITECT)), empty).passed
     assert quotes_match(_claim('"x"'), empty).error_type is ErrorType.WRONG_CITATION
     assert quotes_match(_claim('""'), empty).passed  # an empty quote has no words
+
+
+def test_the_records_hold_the_programs_approved_change_requests() -> None:
+    snapshot = anyio.run(
+        in_process_source(SourceConfig(module="mcp_delivery_data.server")).load_week, "PRG-ERP", 5
+    )
+    records = ClaimRecords.from_snapshot(snapshot, (), FactRegistry())
+    assert records.change_request_ids == {"CR-001", "CR-002"}

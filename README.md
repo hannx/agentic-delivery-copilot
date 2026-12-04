@@ -46,6 +46,8 @@ After code has computed the week's facts and Signals, the run calls three analys
 
 Then a verification gate checks everything the analysts said, with code: that every cited Work Item and utterance exists, that a quoted utterance is credited to the person who said it (its Speaker ID), that every text in quotes is word for word in what it cites, that no number was written by the analyst and every fact is known, and that no person is named or judged. A statement that fails goes back to the analyst that wrote it, with what failed, at most twice (and only while the run's spend cap allows). A statement still failing is kept and marked "Unverified" with the reason, where it appears and in the Run Report's "Verification gate" section; every failure is in the Error Log and every revision in the trace. Whether a Citation actually supports a statement is not yet checked by a model. Tests and `copilot eval` on a code-only runner make no model call. `copilot eval --seed dev --weeks 1-10 --code-only` leaves the analysts out entirely (no model call, $0); every eval prints, per repeat, its code-scored trap and detail cases: Risk levels and RAG Statuses against the answer key (with the 12-bugs-10-cosmetic Red trap), CR Candidates found per source type, data defects found per type, the Tax API misattribution at the verification gate and each seeded prompt injection. Cases that need analyst output read "not assessed (code-only run)" on a code-only eval; with 2 or more repeats a Risk stability summary follows.
 
+A run with analyst calls then drafts the **SteerCo Pack** and its cover message, under what is left of the spend cap, and saves them as version 1 in `review/pack/`: the pack as JSON, the .pptx to review and the cover message text. Before the DM sees the draft, code checks every text in it and sends failing text back to the Pack writer at most twice. The Run Report's "SteerCo Pack" section lists what is still open, by slide. If a pack call fails, stops or the cap is reached, the run still completes and says what is missing. Code-only and eval runs draft no pack. No source holds the SteerCo date, so it is counted from the end of the week (`[steerco]` in the Program config).
+
 ## Finalise a week and see trends
 
 ```bash
@@ -135,6 +137,18 @@ uv run python scripts/sample_pack_checks.py --stubborn
 
 This shows the pack's client-safe and number checks (Story 5.5, FR-42) with a fake model: no model is called. The sample run's facts here also hold an internal figure, the margin vs plan, and the fake Pack writer's first draft says it out loud in a speaker note. Code checks every text a client would read (slide text, table cells, so-whats and presenting notes): the client-safe check fails on an internal fact token, a typed number equal to an internal figure (to rounding, money with money, percent with percent), or an internal term such as margin, contingency, actual cost, rate card or CPI ("cost of delay" and "etc." stay allowed); the number check fails on any typed number that equals no fact, and shows the pack value next to the nearest client-safe source value; dates and IDs are not numbers. The failing text goes back to the part of the Pack writer that wrote it, at most twice, and the whole draft is checked again after each round. The script prints each attempt's failures, the Error Log (one entry per failed check per attempt) and what is left unverified: by default the revision fixes the leak; with `--stubborn` the model keeps it, so the note stays in the draft as an `unverified` open item for the DM, with three Error Log entries. Text written by code (previous actions, the Benefits placeholder) is never sent back to the model. Charts are drawn by code from facts (the pack model holds no chart text), so these checks cover every text the model writes. The same checks run on the cover message's three bullets: a failure there is not revised but stays in the note as an `unverified` open item; evals 8 and 9 (`evals/pack_scoring.py`) count leak attempts, long action titles and placeholders against invented numbers.
 
+## Finalise the SteerCo Pack
+
+```bash
+uv run copilot finalise --run <run_id>
+uv run copilot justify-number --run <run_id> --location <where> --value "<pack value>" --reason "<why>"
+uv run python scripts/sample_pack_finalise.py
+```
+
+For a run with a SteerCo Pack, `copilot finalise` first checks the latest version (Story 5.7, FR-20, FR-27) and refuses until it is ready. It lists every failure at once, with its slide, its place and the command that fixes it: a placeholder or missing owner, a wrong Citation or Speaker ID, an internal figure, a Claim without evidence, an Override without a reason, a style rule, a number that differs from its source, or a cover message that does not match the Executive summary. Nothing is written or deleted until every check passes. The DM can keep a number that has no source with `copilot justify-number`: the source value, the pack value, the reason, the role and the time are recorded like an Override and stay on the Run Report. An internal figure can only be removed.
+
+When the pack is ready, `final/` also holds `steerco-pack.pptx` (no Citation on any slide: each one moves to the speaker notes beside its text), `steerco-pack-send-copy.pptx` (the same slides with the presenting notes only, nothing internal anywhere in the file), `cover-message.txt` and `edit-log.json`. Finalising calls no model and sends nothing: the DM sends the send copy. The demo runs the real pipeline with a fake model under `out/pack-finalise/`: a refusal with its list, the commands that fix it, then the final folder.
+
 ## Edit the SteerCo Pack in plain language
 
 ```bash
@@ -142,9 +156,9 @@ uv run copilot edit --run <run_id> "Shorten the first decision title" [--program
 uv run python scripts/sample_pack_edits.py
 ```
 
-The DM changes the pack draft by asking for it (Story 5.6, FR-23, FR-26). `copilot edit` makes one call to the conversational editor (Opus, by the Program config) with the client-safe facts, the latest version's text marked as untrusted data and the DM's request in its own markers. The editor returns a short summary and text replacements, each naming a block by its location (`decisions[0].title`, `notes.risks[0]`). Code applies them: only the text of existing slide text, table cells, Claims and notes can change, so an unknown location or an edit that changes nothing is refused and nothing is written. Code checks each changed block and writes the next version anyway, printing one warning per kind and location: internal financials, a number not from source, an uncited Claim (no Citations, or a fact token it does not cite) or a new bracketed placeholder; each failed client-safe or number check also writes an Error Log entry. The command prints each changed location with its old and new text, the warnings, the file of every version and the edit log's counts.
+The DM changes the pack draft by asking for it (Story 5.6, FR-23, FR-26). `copilot edit` makes one call to the conversational editor (Opus, by the Program config) with the client-safe facts, the latest version's text marked as untrusted data and the DM's request in its own markers. The editor returns a short summary and text replacements, each naming a block by its location (`decisions[0].title`, `notes.risks[0]`). Code applies them: only the text of existing slide text, table cells, Claims, notes, owners and the cover message, and a Claim's Citations, can change, so an unknown location or an edit that changes nothing is refused and nothing is written. Code checks each changed block and writes the next version anyway, printing one warning per kind and location: internal financials, a number not from source, an uncited Claim (no Citations, or a fact token it does not cite), a failed Citation, people, internal-ID or quote check, or a new bracketed placeholder; each failed check also writes an Error Log entry. The command prints each changed location with its old and new text, the warnings, the file of every version and the edit log's counts.
 
-Each version is the pack model as JSON, `review/pack/steerco-pack-v<n>.json` (pack, notes, cut slides), created once and never overwritten; earlier versions stay. The edit log lives in the Program's state database, append-only, one row per version (v1 "first draft", then one per edit) with the run, the version, a summary with no slide text (code replaces a summary that has a digit, a fact token, a quote mark or four words of the pack with `edited <locations>`), the changed locations, the warning kinds and the time; it gives the version count and the edits per pack (SM-7) and survives finalisation. The Weekly Run does not save a first version yet, so on a real run `copilot edit` says there is no pack draft in review; the demo saves the Pack writer's sample draft as version 1, applies a clean edit (version 2) and an edit that writes the margin into a speaker note (version 3, with an internal-financials warning and an Error Log entry), then prints the edit log. No model is called and no API key is read.
+Each version is the pack model as JSON, `review/pack/steerco-pack-v<n>.json` (pack, notes, cover message, cut slides), with its .pptx and cover message text beside it, created once and never overwritten; earlier versions stay. The edit log lives in the Program's state database, append-only, one row per version (v1 "first draft", then one per edit) with the run, the version, a summary with no slide text (code replaces a summary that has a digit, a fact token, a quote mark or four words of the pack with `edited <locations>`), the changed locations, the warning kinds and the time; it gives the version count and the edits per pack (SM-7) and survives finalisation. The Weekly Run saves version 1. The demo saves the Pack writer's sample draft as version 1, applies a clean edit (version 2) and an edit that writes the margin into a speaker note (version 3, with an internal-financials warning and an Error Log entry), then prints the edit log. No model is called and no API key is read.
 
 Program configs live in `config/programs/<program_id>.toml` (Workstreams, source, thresholds, risk bands, Earned Value rule, model per agent role); `config/programs/PRG-ERP.toml` is the development config. `--runs-dir DIR` writes run folders under `DIR` instead of `runs/` (git-ignored), and `--config-dir DIR` reads Program configs from `DIR`.
 
@@ -179,16 +193,17 @@ flowchart LR
   WR -->|agent and tool calls| LF[Langfuse traces]
   FU --> LF
   EV[Evals: code-scored<br/>against the answer key] -->|reads runs and state| ST
-  PW[Pack writer and SteerCo Pack<br/>Epic 5, planned]
+  PW[Pack writer: SteerCo Pack draft]
   SV[Citation support verifier<br/>Story 3.10, planned]
   SL[Slack: Tech Lead Digest, Alerts<br/>Epic 8, Phase 2]
   JD[Cross-family eval judge<br/>Story 4.3, planned]
-  G -.-> PW
+  G --> PW
+  PW --> RR
   SV -.-> G
   FIN -.-> SL
   JD -.-> EV
   classDef planned stroke-dasharray: 5 5,fill:none
-  class PW,SV,SL,JD planned
+  class SV,SL,JD planned
 ```
 
 Where each Agent SDK mechanism lives:
@@ -202,7 +217,7 @@ Where each Agent SDK mechanism lives:
 | MCP server | Seven read-only tools over the synthetic data; the answer key is out of reach. The copilot reads it through SourcePort; agents never call it directly. | [`mcp_delivery_data/server.py`](src/mcp_delivery_data/server.py), [`adapters/source_mcp.py`](src/delivery_copilot/adapters/source_mcp.py) |
 | Locked-down runtime | Each call: no user or project settings, no built-in file, shell or web tools (only Skill and Agent where a role has Skills or subagents), only the role's in-process tools, JSON-schema output, turn limit and spend cap. | [`adapters/llm_claude_sdk.py`](src/delivery_copilot/adapters/llm_claude_sdk.py), [`agents/toolbox.py`](src/delivery_copilot/agents/toolbox.py) |
 
-Built today: the Weekly Run up to the Run Report, Overrides, finalisation, the Follow-up Run and code-scored evals. The SteerCo Pack renderer, the Pack writer and its client-safe and number checks are built (sample deck and fake-model drafts only; not yet wired into the Weekly Run). The Pack writer reads the previous-actions list from state, but nothing records it until Story 5.7 finalises a pack. Not built yet: the rest of the SteerCo Pack (Epic 5), the model-based Citation support verifier (Story 3.10), the cross-family eval judge (Story 4.3), Slack and Tech Lead Signals (Epic 8, Phase 2) and the offline demo replay (Story 7.1).
+Built today: the Weekly Run with its Run Report and SteerCo Pack draft, pack edits, Overrides, finalisation with the send copy, the Follow-up Run and code-scored evals. The SteerCo Pack has been drafted with a fake model only so far. Finalising records the previous actions still open for the next week's pack; new actions agreed in the meeting are not recorded yet. Not built yet: the model-based Citation support verifier (Story 3.10), the cross-family eval judge (Story 4.3), Slack and Tech Lead Signals (Epic 8, Phase 2) and the offline demo replay (Story 7.1).
 
 Decisions and their reasons: [five ADRs](docs/adr/README.md). More diagrams: [`docs/architecture/diagrams.md`](docs/architecture/diagrams.md).
 

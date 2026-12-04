@@ -37,6 +37,7 @@ from delivery_contracts.steerco_pack import (
 from delivery_copilot.domain.claims import ClaimIndex
 from delivery_copilot.domain.override_commands import OverrideKind
 from delivery_copilot.domain.overrides import EffectiveState
+from delivery_copilot.domain.pack_draft import SlideNotes
 from delivery_copilot.domain.steerco_deck_decisions import (
     NO_DECISIONS_TEXT,
     decision_detail_slide,
@@ -49,7 +50,6 @@ from delivery_copilot.domain.steerco_deck_values import (
     STATUS_PLACEHOLDER,
     DeckValues,
     deck_date,
-    owner_paragraph,
     pack_citation_label,
     text_paragraph,
 )
@@ -205,7 +205,7 @@ def _executive_summary(pack: SteercoPack, values: DeckValues) -> SlideView:
 def _milestones(pack: SteercoPack, values: DeckValues) -> SlideView:
     section = pack.milestones
     rows = tuple(
-        (text_paragraph(row.name), values.rag(row.milestone_id), values.claim(row.variance))
+        (Paragraph(values.runs(row.name)), values.rag(row.milestone_id), values.claim(row.variance))
         for row in section.rows
     )
     return SlideView(
@@ -219,7 +219,9 @@ def _milestones(pack: SteercoPack, values: DeckValues) -> SlideView:
 
 def _budget(pack: SteercoPack, values: DeckValues) -> SlideView:
     section = pack.budget
-    rows = tuple((text_paragraph(row.line), values.claim(row.figure)) for row in section.rows)
+    rows = tuple(
+        (Paragraph(values.runs(row.line)), values.claim(row.figure)) for row in section.rows
+    )
     return SlideView(
         SlideKind.BUDGET,
         Layout.TABLE_AND_BOX,
@@ -237,7 +239,7 @@ def _risk_row(row: RiskRow, values: DeckValues) -> tuple[Cell, ...]:
         values.claim(row.description),
         values.value(OverrideKind.RISK_SCORE, row.risk_id, SCORE_PLACEHOLDER),
         mitigation,
-        owner_paragraph(row.owner),
+        values.owner(row.owner),
         ask,
     )
 
@@ -297,7 +299,7 @@ def _actions(pack: SteercoPack, context: DeckContext, values: DeckValues) -> Sli
     rows = tuple(
         (
             Paragraph(values.runs(action.description)),
-            owner_paragraph(action.owner),
+            values.owner(action.owner),
             text_paragraph(deck_date(action.due_date)),
             text_paragraph(_action_status(action, context.meeting_date)),
         )
@@ -346,12 +348,30 @@ def _slides(
         yield builders[kind]()
 
 
-def build_deck(
+def _with_notes(
+    slides: Iterable[SlideView], notes: Iterable[SlideNotes], values: DeckValues
+) -> Iterator[SlideView]:
+    """Each slide with its presenting notes, their fact tokens filled in."""
+    sentences = {
+        (slide.slide.value, slide.decision or 0): tuple(
+            values.text(sentence) for sentence in slide.sentences
+        )
+        for slide in notes
+    }
+    details = 0
+    for view in slides:
+        detail = view.kind is SlideKind.DECISION_DETAIL
+        yield replace(view, notes=sentences.get((view.kind.value, details if detail else 0), ()))
+        details += detail
+
+
+def build_deck(  # noqa: PLR0913, PLR0917  # the pack, its notes and where each value comes from
     pack: SteercoPack,
     registry: FactRegistry,
     state: EffectiveState,
     claims: ClaimIndex,
     context: DeckContext,
+    notes: Iterable[SlideNotes] = (),
 ) -> SteercoDeck:
     """Return the ordered deck view of ``pack`` with every value filled in by code.
 
@@ -361,14 +381,16 @@ def build_deck(
         state: The run's effective state; statuses and scores come from it.
         claims: The run's unverified Claims.
         context: Program name, run, dates and week.
+        notes: The presenting notes, shown as each slide's speaker notes.
     """
     values = DeckValues(registry, state, claims)
     visible = tuple(row for row in pack.change_requests if _shown(row, values))
     pack = pack.model_copy(update={"change_requests": visible})
     order = slide_order(pack, context)
     source = f"Source: Weekly Run {context.run_id}, Program data as of {deck_date(context.as_of)}"
+    noted = _with_notes(_slides(pack, order, context, values), notes, values)
     slides = tuple(
         slide if slide.kind in NO_FOOTER else replace(slide, footer=Footer(source, str(page)))
-        for page, slide in enumerate(_slides(pack, order, context, values), start=1)
+        for page, slide in enumerate(noted, start=1)
     )
     return SteercoDeck(title=f"Steering Committee: {context.program_name}", slides=slides)
