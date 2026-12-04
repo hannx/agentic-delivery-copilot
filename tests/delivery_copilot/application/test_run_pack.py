@@ -79,7 +79,7 @@ def test_a_run_drafts_the_pack_and_saves_version_1_with_its_files(tmp_path: Path
     log = SqliteState(tmp_path).pack_edit_log("PRG-ERP", started.record.run_id)
     assert [entry.summary for entry in log.entries] == ["first draft"]
     assert _entries(tmp_path, started) == []
-    assert "Open items of version 1" in _page(started)
+    assert "Open in version 1 when this run was drafted" in _page(started)
     assert "[Owner]" in _page(started)
     budget = started.record.agent_budget
     assert budget is not None

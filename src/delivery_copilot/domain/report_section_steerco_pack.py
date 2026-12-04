@@ -17,10 +17,10 @@ KEY: Final = "steerco_pack"
 ORDER: Final = 60
 NO_PACK_TEXT: Final = "This run drafted no SteerCo Pack."
 DRAFTED_TEXT: Final = (
-    "SteerCo Pack drafted with its cover message: version 1, for the DM's review. "
-    "copilot edit changes it; copilot finalise lists what still blocks the latest version."
+    "Version 1 of the SteerCo Pack and its cover message were drafted. This section shows the "
+    "state when this run was drafted, not later edits."
 )
-NO_OPEN_ITEMS_TEXT: Final = "No open items in version 1."
+NO_OPEN_ITEMS_TEXT: Final = "Nothing was open in version 1 when this run was drafted."
 
 
 @dataclass(frozen=True)

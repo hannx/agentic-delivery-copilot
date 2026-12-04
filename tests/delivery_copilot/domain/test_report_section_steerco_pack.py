@@ -34,6 +34,11 @@ def test_a_run_without_a_pack_says_so() -> None:
     assert data["empty_text"] is None
 
 
+def test_the_section_reads_as_the_state_when_the_run_was_drafted() -> None:
+    for text in (DRAFTED_TEXT, NO_OPEN_ITEMS_TEXT):  # the page is copied unchanged into final/
+        assert "when this run was drafted" in text.lower()
+
+
 def test_each_open_item_names_its_slide() -> None:
     version = PackVersion.from_draft(sample_draft(), 1)
     slides = PackSlides.of(version.pack, sample_state(), CONTEXT)
