@@ -8,6 +8,7 @@ entry; and a week holding the SL-6 quote (TR-07-3-U06 by P-018) and its decoy.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -41,11 +42,13 @@ from delivery_contracts.raid import (
 )
 from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_contracts.signals import Signal, UtteranceCitation, WorkItemCitation
+from delivery_contracts.support_verifier import SupportFinding
 from delivery_contracts.transcripts import Participant, Transcript, Utterance
 from delivery_contracts.work_items import WorkItem
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
 from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claim_support import JudgedClaim, SupportPair
 from delivery_copilot.domain.claims import Claim, UnverifiedClaim
 from delivery_copilot.domain.history import RunHistory
 from delivery_copilot.domain.raid_assessment import AssessedRisk, ImpactComparison, RiskAssessment
@@ -397,6 +400,20 @@ def test_capture_stores_the_judge_items_of_the_run() -> None:
         "run_report_tone",
     }
     assert capture_run(_started(with_agents=False), _key_week()).judge_items == ()
+
+
+def test_capture_keeps_the_claims_the_support_verifier_rejected() -> None:
+    started = _started()
+    assert started.agents is not None
+    first, *rest = started.agents.parts
+    rejected = JudgedClaim("x", SupportPair("Before", "Cited"), SupportFinding.OTHER_SUBJECT)
+    parts = (replace(first, judged_claims=(rejected,)), *rest)
+    started = replace(started, agents=replace(started.agents, parts=parts))
+
+    outputs = capture_run(started, _key_week())
+
+    assert [item.text for item in outputs.rejected_claims] == ["Before"]
+    assert "Before" not in {item.text for item in outputs.judge_items}
 
 
 def test_a_failing_judge_item_extraction_never_loses_the_run(
