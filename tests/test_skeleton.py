@@ -22,6 +22,7 @@ PACKAGES = [
     "mcp_delivery_data.storylines",
     "mcp_delivery_data.transcripts",
     "evals",
+    "evals.judge",
 ]
 
 

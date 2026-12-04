@@ -138,17 +138,17 @@ class EvalFollowupAsker:
             llm_mode=self.llm_mode,
             llm_factory=self.llm_factory,
         )
-        return answered.followup, _trace_url(tracers)
+        return answered.followup, trace_url(tracers)
 
 
-def _trace_url(tracers: Sequence[TracePort]) -> str | None:
+def trace_url(tracers: Sequence[TracePort]) -> str | None:
     """The Langfuse trace URL of the first tracer that sends to Langfuse; None otherwise."""
     for tracer in tracers:
         if isinstance(tracer, RunTracer) and isinstance(tracer.sink, LangfuseTraceSink):
             try:
                 return tracer.sink.trace_url()
             except Exception as error:  # a missing link must never fail the eval (NFR-4)
-                logger.warning("Could not read the Follow-up trace URL: %s", type(error).__name__)
+                logger.warning("Could not read the trace URL: %s", type(error).__name__)
                 return None
     return None
 

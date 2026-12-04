@@ -1,10 +1,10 @@
 """Build the eval report (``evals/report.md``) from stored eval results (FR-55, FR-69).
 
 A pure function of the stored results, the names of skipped result folders, the dev answer
-key and the matcher changelog: no I/O, no clock, no model. The same inputs give the same
-text byte for byte. Every number is read from a stored result (computed by the scorers) or
-counted here from the answer key (G-8) and cites its source; eval folders are named by eval
-ID only, never by path.
+key, the matcher changelog and the stored judge data: no I/O, no clock, no model. The same
+inputs give the same text byte for byte. Every number is read from a stored result (computed
+by the scorers) or counted here from the answer key (G-8) and cites its source; eval folders
+are named by eval ID only, never by path.
 """
 
 from __future__ import annotations
@@ -21,10 +21,12 @@ from delivery_contracts.answer_key import (
 )
 from evals.followup_scoring import followup_cost_unknown
 from evals.injection_scoring import seeded_injections
+from evals.judge.eval_scores import JudgeResults, JudgeUnreadable
 from evals.matcher_changes import MatcherChange
 from evals.report_context import SEED_NAMES, ReportContext, layer
 from evals.report_failures import known_failures
 from evals.report_format import Source, bullets, escape, money, table
+from evals.report_judge import judge_section
 from evals.report_sections import (
     cost,
     followup,
@@ -43,8 +45,6 @@ from evals.report_text import (
     GOLDEN_SET_TEXT,
     HELDOUT_NOT_RUN,
     INTRO,
-    JUDGE_NOT_RUN,
-    JUDGE_TEXT,
     LIMITATIONS,
     MAKE_ONE_TEXT,
     NO_CHANGES_TEXT,
@@ -108,12 +108,6 @@ def evals_read(ctx: ReportContext) -> list[str]:
     ]
     header = ["Eval", "Seed", "Layer", "Weeks", "Repeats", "Model"]
     return [*table(header, rows), "", *_quoted_lines(ctx), "", *_skipped_lines(ctx.skipped)]
-
-
-def judge(ctx: ReportContext) -> list[str]:
-    """The judge's calibration status: never an invented value."""
-    del ctx
-    return [f"Judge calibration: {JUDGE_NOT_RUN}.", "", JUDGE_TEXT]
 
 
 def _change_cell(ctx: ReportContext, eval_id: str) -> str:
@@ -257,7 +251,7 @@ SECTIONS: tuple[tuple[str, Section], ...] = (
     ("Headline metrics (dev | held-out)", headline),
     ("Detection lead time per storyline", lead_time),
     ("Repeats", repeats),
-    ("Judge calibration", judge),
+    ("Judge calibration", judge_section),
     ("Cost per run and per layer", cost),
     ("Follow-up case", followup),
     ("Errors caught by people (SM-C3)", human_caught),
@@ -276,6 +270,7 @@ def build_report(
     skipped: Sequence[str],
     key: AnswerKey,
     changes: Sequence[MatcherChange],
+    judge: JudgeResults | JudgeUnreadable | None = None,
 ) -> str:
     """Return the eval report as Markdown, built only from its inputs."""
     ctx = ReportContext(
@@ -283,6 +278,7 @@ def build_report(
         skipped=tuple(sorted(skipped)),
         key=key,
         changes=tuple(changes),
+        judge=judge,
     )
     lines = [TITLE, "", INTRO]
     for title, section in SECTIONS:

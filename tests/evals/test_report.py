@@ -92,7 +92,7 @@ def test_one_code_only_dev_eval_fills_every_section(
     assert "not run yet (prompts are frozen in Story 7.2)" in headline
     assert "code-only" in _section(report, "## Evals read")
     assert "analyst cases are not assessed" in _section(report, "## Evals read")
-    assert "not run yet (Story 4.3)" in _section(report, "## Judge calibration")
+    assert "Judge calibration: not run yet." in _section(report, "## Judge calibration")
     assert f"### {NEW}\n" in _section(report, "## Eval runs")
 
 
@@ -137,7 +137,7 @@ def test_no_results_writes_every_section_and_says_how_to_make_one(dev_key: Answe
         body = _section(report, title)
         assert "No stored eval results" in body
         assert "uv run copilot eval --seed dev --weeks 1-10 --code-only" in body
-    assert "not run yet (Story 4.3)" in report
+    assert "Judge calibration: not run yet." in report
     assert "| SL-1 | Bank Gateway overrun (Integrations) | 3 | 4 |" in report
 
 

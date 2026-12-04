@@ -17,6 +17,8 @@ dependencies = [
 
 [project.scripts]
 copilot = "delivery_copilot.cli.main:app"
+# Eval-only: a separate command, because product code must never reach the judge (Story 4.3).
+copilot-judge = "evals.judge.cli:app"
 
 [dependency-groups]
 dev = [
@@ -250,3 +252,18 @@ forbidden_modules = [
     "mcp_delivery_data",
 ]
 allow_indirect_imports = true
+# The judge's command is the eval-only composition root: secrets are read in bootstrap (AD-11).
+ignore_imports = ["evals.judge.cli -> delivery_copilot.bootstrap.judge"]
+
+[[tool.importlinter.contracts]]
+# The judge's model grades the product, so the product can never call it, also indirectly.
+name = "Product code never reaches the eval judge"
+type = "forbidden"
+source_modules = [
+    "delivery_contracts",
+    "delivery_copilot",
+    "mcp_delivery_data",
+    "evals.command",
+    "evals.report_command",
+]
+forbidden_modules = ["evals.judge.mistral", "evals.judge.cli"]

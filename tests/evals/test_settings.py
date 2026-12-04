@@ -160,3 +160,20 @@ def test_a_zero_smoke_cap_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(EvalConfigError, match=r"spend\.smoke_eval_max_usd"):
         load_eval_settings(_write(tmp_path, text))
+
+
+def test_committed_judge_settings_hold_the_calibration_rule() -> None:
+    judge = load_eval_settings(DEFAULT_SETTINGS_PATH).judge
+
+    assert judge.min_kappa == Decimal("0.6")
+    assert judge.min_examples == 15
+    assert judge.pass_score == 4
+    assert judge.examples_per_rubric == 16
+    assert judge.min_scored_share == Decimal("0.9")
+
+
+def test_judge_settings_name_a_bad_field(tmp_path: Path) -> None:
+    path = _write(tmp_path, VALID + "\n[judge]\npass_score = 6\n")
+
+    with pytest.raises(EvalConfigError, match=r"judge\.pass_score"):
+        load_eval_settings(path)

@@ -5,11 +5,13 @@ level ranges, RAG proposals and CR Candidates of the analysts (with their final 
 source records analysts reported as suspected injections, every utterance Citation of a
 final Claim with the verification gate's verdict, the ``wrong_speaker`` findings, and the
 true speaker and unmarked text of each utterance the answer key of that week anchors to.
-Every field has a default, so a result file written without it still loads.
+Every field has a default, so a result file written without it still loads. It also keeps
+the pieces of analyst output the eval judge can score later (``evals/judge``, Story 4.3).
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 from pydantic import Field
@@ -33,6 +35,9 @@ from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
 from delivery_copilot.domain.claims import analyst_claims, unverified_index
 from delivery_copilot.domain.runs import WeekSnapshot
 from delivery_copilot.domain.untrusted_text import TRANSCRIPTS, WORK_ITEMS, unmark
+from evals.judge.items import JudgeItem, run_judge_items
+
+logger = logging.getLogger(__name__)
 
 
 class RiskRangeOutput(ContractModel):
@@ -97,6 +102,8 @@ class RunOutputs(ContractModel):
     focus_utterances: tuple[FocusUtterance, ...] = ()
     work_item_workstreams: dict[str, str] = Field(default_factory=dict)
     """The Workstream of each Work Item the answer key of the week anchors to."""
+    judge_items: tuple[JudgeItem, ...] = ()
+    """What the eval judge can score of the run's analyst output."""
 
     def completed(self, part: str) -> bool:
         """Whether the agent step ``part`` completed in this run."""
@@ -185,6 +192,14 @@ def _reported(parts: tuple[AgentPartResult, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def _judge_items(started: StartedRun) -> tuple[JudgeItem, ...]:
+    try:
+        return run_judge_items(started)
+    except Exception as error:  # the judge's items must never lose a paid run
+        logger.warning("No judge items kept for this run: %s", type(error).__name__)
+        return ()
+
+
 def capture_run(started: StartedRun, key_week: WeeklyAnswerKey) -> RunOutputs:
     """Return the structured record of ``started`` that the scorers compare with ``key_week``."""
     parts = _completed(started)
@@ -232,4 +247,5 @@ def capture_run(started: StartedRun, key_week: WeeklyAnswerKey) -> RunOutputs:
         ),
         focus_utterances=_focus(started.snapshot, key_week),
         work_item_workstreams=_workstreams(started.snapshot, key_week),
+        judge_items=_judge_items(started),
     )

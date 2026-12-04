@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import ClassVar
 
 
@@ -15,6 +16,15 @@ class EvalUsageError(EvalError):
     """The eval was asked for wrongly (bad week range or seed): exit code 2."""
 
     exit_code: ClassVar[int] = 2
+
+
+class EvalFileError(EvalError):
+    """A file an eval command reads or writes is missing, invalid or not writable."""
+
+    def __init__(self, message: str, path: Path) -> None:
+        """Keep which file it is."""
+        super().__init__(message)
+        self.path = path
 
 
 class EvalConfigError(EvalError):

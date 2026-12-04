@@ -70,6 +70,11 @@ VIOLATIONS = [
         "evals/leak.py",
         "import mcp_delivery_data",
     ),
+    (
+        "Product code never reaches the eval judge",
+        "src/delivery_copilot/application/leak.py",
+        "import evals.judge.mistral",
+    ),
 ]
 
 
@@ -140,3 +145,20 @@ def test_only_the_cli_main_to_eval_command_edge_is_allowed(
 
     assert "Copilot never imports evals or the source server BROKEN" in output
     assert "delivery_copilot.cli.leak" in output
+
+
+def test_the_eval_command_cannot_reach_the_judge_through_another_module(
+    tmp_path: Path, repo_root: Path, venv_bin: Path
+) -> None:
+    ignore = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(repo_root / "src", tmp_path / "src", ignore=ignore)
+    shutil.copytree(repo_root / "evals", tmp_path / "evals", ignore=ignore)
+    shutil.copy(repo_root / "pyproject.toml", tmp_path / "pyproject.toml")
+    plan = tmp_path / "evals" / "plan.py"
+    plan.write_text(plan.read_text() + "\nimport evals.judge.mistral\n")
+    env = os.environ | {"PYTHONPATH": f"{tmp_path / 'src'}{os.pathsep}{tmp_path}"}
+
+    output = _lint_imports(venv_bin, tmp_path, env)
+
+    assert "Product code never reaches the eval judge BROKEN" in output
+    assert "evals.command -> evals.plan" in output
