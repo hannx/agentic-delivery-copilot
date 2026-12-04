@@ -8,7 +8,7 @@ before (U05). The model is the fake LLM: its canned outputs are the analysts' re
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -17,6 +17,7 @@ from typing import Any
 
 import anyio
 import pytest
+from fake_support_verifier import FakeVerdicts
 from pydantic import BaseModel
 
 from delivery_contracts.boundary import ValidationResult
@@ -27,17 +28,26 @@ from delivery_contracts.program_config import ProgramConfig, RunBudget
 from delivery_contracts.raid import RiskAnalystOutput
 from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_contracts.signals import Citation, UtteranceCitation, WorkItemCitation
+from delivery_contracts.support_verifier import SupportAgreement, SupportFinding
 from delivery_contracts.transcripts import Transcript
 from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.agents.claim_revision import CLAIM_REVISION_RULE
+from delivery_copilot.application import verification_gate
 from delivery_copilot.application.agent_steps import AgentInputs, AgentRunContext, AgentStep
+from delivery_copilot.application.support_verifier import SupportVerifier
 from delivery_copilot.application.verification_gate import (
     CAP_NOTE,
     MAX_REVISIONS,
     run_verification_gate,
 )
-from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.agent_run import (
+    AgentPartResult,
+    AgentPartStatus,
+    AgentRunSummary,
+    SupportStatus,
+)
 from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claim_checks import ClaimRecords, ClaimRules, check_claim
 from delivery_copilot.domain.claims import Claim
 from delivery_copilot.domain.compute import ComputeResult
 from delivery_copilot.domain.runs import RunRecord, WeekSnapshot
@@ -185,11 +195,11 @@ def _part(output: BaseModel | None, step: AgentStep = RISK_STEP, **changes: Any)
 @dataclass
 class _Gate:
     config: ProgramConfig
-    canned: dict[AgentRole, Sequence[BaseModel | BaseException]] = field(default_factory=dict)
+    canned: dict[AgentRole, Any] = field(default_factory=dict)
     tracer: _Tracer = field(default_factory=_Tracer)
     error_log: _ErrorLog = field(default_factory=_ErrorLog)
     request: str | None = None
-    verifier: Any = None
+    verifier: SupportVerifier | None = None
     fake: FakeLLM | None = None
 
     def run(
@@ -462,88 +472,195 @@ def test_a_crash_while_revising_ends_that_analysts_loop(config: ProgramConfig) -
     assert part.unverified_claims[0].note == "not revised further: the revision crashed"
 
 
-class _Verifier:
-    """Fails the support of every Claim it is given, once."""
-
-    def __init__(self) -> None:
-        self.seen: list[tuple[str, tuple[str, ...]]] = []
-
-    async def verify(
-        self, part: str, claims: Sequence[Claim]
-    ) -> Mapping[str, Sequence[CheckResult]]:
-        self.seen.append((part, tuple(claim.location for claim in claims)))
-        if len(self.seen) > 1:
-            return {}
-        unsupported = CheckResult.failed(
-            "citation_support", ErrorType.UNSUPPORTED_CLAIM, "the Citation does not say it"
-        )
-        return {claim.location: (unsupported, CheckResult.ok("other")) for claim in claims}
+OWN_WORDS = "The gateway holds up the work"
+REASONS = ("raid_entries[0].likelihood.reason", "raid_entries[0].impact.reason")
+PROVISIONAL = "provisional: the model's agreement with the author is not measured yet"
 
 
-def test_support_verdicts_on_claims_that_passed_code_join_the_revise_loop(
+def _verifier(**findings: SupportFinding) -> dict[AgentRole, Any]:
+    """The fake verifier: ``own`` is its finding on the Claim in own words."""
+    return {AgentRole.SUPPORT_VERIFIER: FakeVerdicts({OWN_WORDS: findings["own"]})}
+
+
+def test_a_supported_claim_is_verified_without_a_revision(config: ProgramConfig) -> None:
+    gate = _Gate(config, canned=_verifier(own=SupportFinding.SUPPORTED), verifier=SupportVerifier())
+
+    summary = gate.run(_part(_risk(RIGHT, text=OWN_WORDS)))
+
+    [part] = summary.parts
+    assert (part.revisions, part.unverified_claims, gate.error_log.entries) == (0, (), [])
+    [judged] = part.judged_claims
+    assert (judged.location, judged.finding) == (LOCATION, SupportFinding.SUPPORTED)
+    assert judged.pair.text == OWN_WORDS
+    assert TAX_QUOTE in judged.pair.evidence
+    assert summary.support == SupportStatus(agreement=None)
+    assert summary.cost.calls == 1
+
+
+def test_an_unsupported_claim_is_revised_twice_then_kept_unverified_as_provisional(
     config: ProgramConfig,
 ) -> None:
-    verifier = _Verifier()
+    revisions = [_revision(RIGHT, text=f"{OWN_WORDS} {word}") for word in ("now", "today")]
+    other = FakeVerdicts(default=SupportFinding.OTHER_SUBJECT)
     gate = _Gate(
         config,
-        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT, text="It was said")]},
-        verifier=verifier,
+        canned={AgentRole.RISK_ANALYST: revisions, AgentRole.SUPPORT_VERIFIER: other},
+        verifier=SupportVerifier(),
     )
 
-    [part] = gate.run(_part(_risk(RIGHT))).parts
+    [part] = gate.run(_part(_risk(RIGHT, text=OWN_WORDS))).parts
 
-    locations = (LOCATION, "raid_entries[0].likelihood.reason", "raid_entries[0].impact.reason")
-    # Every Claim sent back is checked again, revised or not; the second verdict passes.
-    assert verifier.seen == [("risk", locations), ("risk", locations)]
+    assert part.revisions == 2
     assert gate.found() == [(ErrorType.UNSUPPORTED_CLAIM, "citation_support")] * 3
-    assert part.revisions == 1
-    assert part.unverified_claims == ()
-    assert isinstance(part.output, RiskAnalystOutput)
-    assert part.output.raid_entries[0].description.text == "It was said"
+    assert [entry.detail for entry in gate.error_log.entries] == [
+        f"risk {LOCATION}, attempt {attempt}: the cited text is about another subject"
+        for attempt in (1, 2, 3)
+    ]
+    [unverified] = part.unverified_claims
+    assert unverified.claim.text == f"{OWN_WORDS} today"
+    assert unverified.reason == (
+        "citation_support: the cited text is about another subject;"
+        f" still failing after 2 revisions; {PROVISIONAL}"
+    )
+    assert [judged.pair.text for judged in part.judged_claims] == [
+        OWN_WORDS,
+        f"{OWN_WORDS} now",
+        f"{OWN_WORDS} today",
+    ]
+    # The analyst is told what to fix, not how far the verifier is trusted.
+    assert all("provisional" not in request.user_prompt for request in gate.requests())
 
 
-class _RaisingVerifier:
-    """Raises on its ``fail_on``-th call, as a broken support verifier would."""
+def test_with_a_measured_agreement_the_reason_is_not_provisional(config: ProgramConfig) -> None:
+    agreement = SupportAgreement(
+        verifier_version="v", compared=24, agreed=20, unsupported=6, caught=4
+    )
+    gate = _Gate(
+        config,
+        canned=_verifier(own=SupportFinding.SAYS_LESS),
+        verifier=SupportVerifier(agreement),
+    )
 
-    def __init__(self, fail_on: int = 1) -> None:
-        self.fail_on = fail_on
-        self.calls = 0
+    summary = gate.run(_part(_risk(RIGHT, text=OWN_WORDS)))
 
-    async def verify(
-        self, part: str, claims: Sequence[Claim]
-    ) -> Mapping[str, Sequence[CheckResult]]:
-        self.calls += 1
-        if self.calls == self.fail_on:
-            raise RuntimeError("verifier down")
-        return {}
+    assert "provisional" not in summary.parts[0].unverified_claims[0].reason
+    assert summary.support == SupportStatus(agreement=agreement)
+
+
+def test_a_claim_fixed_after_a_support_verdict_is_verified(config: ProgramConfig) -> None:
+    fixed = "The work waits for the gateway"
+    verdicts = FakeVerdicts(
+        {OWN_WORDS: SupportFinding.SAYS_OPPOSITE, fixed: SupportFinding.SUPPORTED}
+    )
+    gate = _Gate(
+        config,
+        canned={
+            AgentRole.RISK_ANALYST: [_revision(RIGHT, text=fixed)],
+            AgentRole.SUPPORT_VERIFIER: verdicts,
+        },
+        verifier=SupportVerifier(),
+    )
+
+    [part] = gate.run(_part(_risk(RIGHT, text=OWN_WORDS))).parts
+
+    assert (part.revisions, part.unverified_claims) == (1, ())
+    # Spend is settled before each verifier call: it never runs beside a revision.
+    assert [request.role for request in gate.requests()] == [
+        AgentRole.SUPPORT_VERIFIER,
+        AgentRole.RISK_ANALYST,
+        AgentRole.SUPPORT_VERIFIER,
+    ]
+
+
+def test_claims_code_settles_never_reach_the_model(config: ProgramConfig) -> None:
+    gate = _Gate(
+        config,
+        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]},
+        verifier=SupportVerifier(),
+    )
+
+    # A quote only, uncited reasons; the first text fails a code check.
+    gate.run(_part(_risk(MISATTRIBUTED)))
+
+    assert [request.role for request in gate.requests()] == [AgentRole.RISK_ANALYST]
+
+
+def test_a_failed_verifier_call_shows_the_claim_as_not_checked_and_sends_nothing_back(
+    config: ProgramConfig,
+) -> None:
+    gate = _Gate(
+        config,
+        canned={AgentRole.SUPPORT_VERIFIER: [LLMCallError("bad", detail="no JSON")]},
+        verifier=SupportVerifier(),
+    )
+
+    [part] = gate.run(_part(_risk(RIGHT, text=OWN_WORDS))).parts
+
+    assert len(gate.requests()) == 1
+    assert gate.found() == [(ErrorType.AGENT_CALL_FAILED, "agent_call")]
+    [unverified] = part.unverified_claims
+    assert unverified.failed == ()
+    assert unverified.reason == (
+        "not checked by the model: the call ended (Failed: the agent call did not complete)"
+    )
+    assert part.judged_claims == ()
+
+
+def test_at_the_cap_claims_are_not_checked_with_one_entry_for_all_analysts(
+    config: ProgramConfig,
+) -> None:
+    gate = _Gate(
+        config,
+        canned=_verifier(own=SupportFinding.SUPPORTED),
+        verifier=SupportVerifier(),
+        tracer=_spent("1.00"),
+    )
+    twin = _step("twin", AgentRole.RISK_ANALYST, RiskAnalystOutput)
+
+    summary = gate.run(
+        _part(_risk(RIGHT, text=OWN_WORDS)),
+        _part(_risk(RIGHT, text=OWN_WORDS), twin),
+        steps=(RISK_STEP, twin),
+    )
+
+    assert gate.requests() == []
+    assert gate.found() == [(ErrorType.BUDGET_EXHAUSTED, "spend_cap")]
+    assert [part.unverified_claims[0].note for part in summary.parts] == [
+        "not checked by the model: the run's spend cap was reached"
+    ] * 2
+
+
+def _crash_on(monkeypatch: pytest.MonkeyPatch, call: int) -> None:
+    """Make the code check of one Claim crash on its ``call``-th use."""
+    calls = iter(range(1, 1000))
+
+    def check(claim: Claim, records: ClaimRecords, rules: ClaimRules) -> tuple[CheckResult, ...]:
+        if next(calls) == call:
+            raise RuntimeError("check down")
+        return check_claim(claim, records, rules)
+
+    monkeypatch.setattr(verification_gate, "check_claim", check)
 
 
 def test_a_crash_in_the_first_check_keeps_every_claim_unchecked_not_passed(
-    config: ProgramConfig,
+    config: ProgramConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    gate = _Gate(config, verifier=_RaisingVerifier())
+    _crash_on(monkeypatch, 1)
+    gate = _Gate(config)
 
     [part] = gate.run(_part(_risk(RIGHT))).parts
 
     assert gate.requests() == []
-    assert [u.claim.location for u in part.unverified_claims] == [
-        LOCATION,
-        "raid_entries[0].likelihood.reason",
-        "raid_entries[0].impact.reason",
-    ]
+    assert [u.claim.location for u in part.unverified_claims] == [LOCATION, *REASONS]
     assert all(u.failed == () for u in part.unverified_claims)
     assert {u.reason for u in part.unverified_claims} == {"not checked: the gate crashed"}
 
 
 def test_a_crash_in_the_recheck_keeps_the_text_and_its_verdict_together(
-    config: ProgramConfig,
+    config: ProgramConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Code fails the misattribution; the verifier is asked first on the re-check, and crashes.
-    gate = _Gate(
-        config,
-        canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]},
-        verifier=_RaisingVerifier(fail_on=2),
-    )
+    _crash_on(monkeypatch, 4)  # after the three Claims of the first check
+    gate = _Gate(config, canned={AgentRole.RISK_ANALYST: [_revision(RIGHT)]})
     original = _risk(MISATTRIBUTED)
 
     [part] = gate.run(_part(original)).parts

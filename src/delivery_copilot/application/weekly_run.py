@@ -47,7 +47,8 @@ from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.application.overrides import run_review
 from delivery_copilot.application.run_pack import PackDrafter
 from delivery_copilot.application.run_report import discover_sections
-from delivery_copilot.application.verification_gate import SupportVerifier, run_verification_gate
+from delivery_copilot.application.support_verifier import SupportVerifier
+from delivery_copilot.application.verification_gate import run_verification_gate
 from delivery_copilot.domain.agent_run import AgentRunSummary
 from delivery_copilot.domain.checks import error_log_entry
 from delivery_copilot.domain.compute import ComputeInputs, ComputeResult, ComputeStep, run_compute
@@ -264,8 +265,8 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             Claims go through the verification gate.
         llm_factory: Builds the run's guarded LLMPort; needed when there are agent steps.
             It is called once per run: the steps and the gate's revisions share the port.
-        support_verifier: Judges Citation support in the verification gate (Story 3.10);
-            None checks Claims with code only.
+        support_verifier: Switches on the model check of Citation support in the verification
+            gate (Story 3.10); None checks Claims with code only.
         pack_drafter: Drafts the SteerCo Pack after the agent steps and saves its first
             version; None, or a run without agent steps, has no pack.
 

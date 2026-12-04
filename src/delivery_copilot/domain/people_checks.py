@@ -10,8 +10,7 @@ The Run Report talks about records and roles, never about people. Two pure check
   (a verbatim quote of what someone said is checked against its source instead).
 
 Details are written by code and never echo the matched name or phrase. The phrase list
-catches plain wording only; the model-based support verifier (Story 3.10) and the Critic
-(Phase 2) are the backstop.
+catches plain wording only; the Critic (Phase 2) is the backstop.
 """
 
 from __future__ import annotations

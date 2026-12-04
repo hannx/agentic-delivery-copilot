@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_support_verifier import ALL_SUPPORTED
 from mcp import Client
 from pydantic import BaseModel
 
@@ -112,7 +113,7 @@ class _FakeFactory:
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
         fake = FakeLLM(
-            {AgentRole.SCOPE_ANALYST: [self.output]},
+            {AgentRole.SCOPE_ANALYST: [self.output], AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED},
             tracer=context.tracer,
             usage=Usage(input_tokens=1000, output_tokens=200),
             cost_usd=Decimal("0.05"),
@@ -177,7 +178,7 @@ def test_week_6_shows_the_reopened_work_item_as_a_cr_candidate(
     assert "Change Request" not in scope.replace(DM_DECIDES_TEXT, "")
 
     # The request: the Scope Analyst role, the reopened Work Item and selected records only.
-    [request] = factory.fakes[0].requests
+    request = factory.fakes[0].requests[0]
     assert request.role is AgentRole.SCOPE_ANALYST
     document: dict[str, Any] = json.loads(request.user_prompt)
     assert document["week"] == 6

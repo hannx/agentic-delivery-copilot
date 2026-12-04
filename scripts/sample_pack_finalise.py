@@ -31,7 +31,6 @@ from demo_fake_run import (
     in_process_source,
     run_demo_week,
 )
-from pydantic import BaseModel
 from sample_run_pack import (
     EXTRA_EXTRACT,
     EXTRACT_ITEM,
@@ -143,7 +142,7 @@ class CarelessModel(FakeAnalysts):
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
         """Return the fake model of one run."""
-        canned: dict[AgentRole, list[BaseModel]] = {r: [o] for r, o in self.outputs.items()}
+        canned = self.canned()
         draft = [careless_core(), careless_rest()]
         canned[AgentRole.PACK_WRITER] = [*draft, *draft, *draft, careless_cover()]
         return FakeLLM(canned, tracer=context.tracer, usage=CALL_USAGE, cost_usd=CALL_COST)

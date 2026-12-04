@@ -17,6 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from fake_support_verifier import ALL_SUPPORTED
 from mcp import Client
 from pydantic import BaseModel
 
@@ -135,6 +136,7 @@ class _Factory:
                 AgentRole.RISK_ANALYST: [RISK, *self.revisions],
                 AgentRole.FINANCE_ANALYST: [FinanceAnalystOutput()],
                 AgentRole.SCOPE_ANALYST: [ScopeAnalystOutput()],
+                AgentRole.SUPPORT_VERIFIER: ALL_SUPPORTED,
             },
             tracer=context.tracer,
             usage=Usage(input_tokens=1000, output_tokens=200),

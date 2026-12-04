@@ -45,7 +45,8 @@ from delivery_copilot.application.agent_steps import (
     LLMFactory,
     run_agent_steps,
 )
-from delivery_copilot.application.verification_gate import SupportVerifier, run_verification_gate
+from delivery_copilot.application.support_verifier import SupportVerifier
+from delivery_copilot.application.verification_gate import run_verification_gate
 from delivery_copilot.application.weekly_run import TracerFactory
 from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus
 from delivery_copilot.domain.compute import ComputeResult

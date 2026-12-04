@@ -28,6 +28,10 @@ from delivery_copilot.application.followup import (
 )
 from delivery_copilot.application.weekly_run import TracerFactory
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
+from delivery_copilot.bootstrap.support_verifier import (
+    DEFAULT_SUPPORT_AGREEMENT,
+    build_support_verifier,
+)
 from delivery_copilot.bootstrap.tracing import build_redactor, build_tracer
 from delivery_copilot.bootstrap.weekly_run import (
     DEFAULT_CONFIG_DIR,
@@ -52,12 +56,14 @@ def ask_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     tracer_factory: TracerFactory | None = None,
     llm_mode: LLMMode = "live",
     llm_factory: LLMFactory | None = None,
+    support_agreement: Path = DEFAULT_SUPPORT_AGREEMENT,
 ) -> AnsweredFollowup:
     """Ask ``question`` on run ``run_id`` and return the finished Follow-up.
 
     Without ``program_id`` the run's Program is found from the state. The calls go through a
     port guarded by the Follow-up's hooks (``llm_mode``), or through ``llm_factory`` when one
-    is given (tests and the demo pass a fake model).
+    is given (tests and the demo pass a fake model). ``support_agreement`` is the support
+    verifier's measured agreement, as in the Weekly Run.
 
     Raises:
         UnknownProgramError: If ``program_id`` is not a valid Program ID.
@@ -93,6 +99,7 @@ def ask_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             tracer_factory=tracer_factory or (lambda fid: build_tracer(fid, env)),
             renderer=HtmlFollowupReportRenderer(),
             llm_factory=run_llm_factory,
+            support_verifier=build_support_verifier(config, support_agreement),
         )
 
     return anyio.run(ask)

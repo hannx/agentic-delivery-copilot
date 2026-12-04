@@ -56,11 +56,11 @@ class _Model(FakeAnalysts):
         self.llm: FakeLLM | None = None
 
     def __call__(self, context: AgentRunContext) -> LLMPort:
-        canned: dict[AgentRole, list[BaseModel | BaseException]] = {
-            role: [output] for role, output in self.outputs.items()
-        }
-        canned[AgentRole.PACK_WRITER] = list(self.pack)
-        self.llm = FakeLLM(canned, tracer=context.tracer, cost_usd=self.cost)
+        self.llm = FakeLLM(
+            {**self.canned(), AgentRole.PACK_WRITER: list(self.pack)},
+            tracer=context.tracer,
+            cost_usd=self.cost,
+        )
         return self.llm
 
     @property
@@ -104,12 +104,12 @@ def test_a_run_drafts_the_pack_and_saves_version_1_with_its_files(tmp_path: Path
     assert "[Owner]" in _page(started)
     budget = started.record.agent_budget
     assert budget is not None
-    assert budget.calls == 6
-    assert budget.cost_usd == 6 * CALL_COST
+    assert budget.calls == 8  # three analysts, two verifier calls, three Pack writer calls
+    assert budget.cost_usd == 8 * CALL_COST
     context = started.record.pack_context
     assert context is not None
     assert str(context.meeting_date) == "2026-04-08"
-    left = Decimal(5) - 3 * CALL_COST
+    left = Decimal(5) - 5 * CALL_COST
     assert (
         model.pack_caps[:2] == [left * 6 / 7 / 6] * 2
     )  # two drafts, four revisions, one cover message
@@ -177,8 +177,9 @@ def test_the_cli_names_the_pack_and_how_to_change_it_or_what_is_missing(tmp_path
 
 
 def test_when_the_pack_spends_the_cap_the_cover_message_is_not_called(tmp_path: Path) -> None:
-    model = _Model(run_core_output(), run_rest_output(), run_cover_output(), cost=Decimal(1))
-    started = _run(tmp_path, model)  # three analysts and two pack calls spend the whole cap
+    model = _Model(run_core_output(), run_rest_output(), run_cover_output(), cost=Decimal("0.72"))
+    # Three analysts, two verifier calls and two pack calls spend the whole cap.
+    started = _run(tmp_path, model)
     assert len(model.pack_caps) == 2
     assert _version(tmp_path, started).cover_message == PLACEHOLDER_BULLETS
     [entry] = _entries(tmp_path, started)

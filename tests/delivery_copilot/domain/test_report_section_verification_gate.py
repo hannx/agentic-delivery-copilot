@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -14,15 +15,24 @@ from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.raid import RiskAnalystOutput
 from delivery_contracts.scope import ScopeAnalystOutput
+from delivery_contracts.support_verifier import SupportAgreement, SupportFinding
 from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
-from delivery_copilot.domain.agent_run import AgentPartResult, AgentPartStatus, AgentRunSummary
+from delivery_copilot.domain.agent_run import (
+    AgentPartResult,
+    AgentPartStatus,
+    AgentRunSummary,
+    SupportStatus,
+)
 from delivery_copilot.domain.checks import CheckResult
+from delivery_copilot.domain.claim_support import JudgedClaim, SupportPair, support_result
 from delivery_copilot.domain.claims import UnverifiedClaim, analyst_claims
 from delivery_copilot.domain.report_section_verification_gate import (
+    CODE_TEXT,
     NO_ANALYST_TEXT,
+    PACK_TEXT,
     SECTION,
-    SUPPORT_TEXT,
     AnalystGateRow,
+    SupportCounts,
     UnverifiedRow,
 )
 from delivery_copilot.domain.run_report import ReportInputs, build_run_report
@@ -131,14 +141,82 @@ def test_the_page_lists_every_unverified_claim_with_its_reason(config: ProgramCo
     html = _html(_inputs(config, _risk()))
 
     for needle in (
-        SUPPORT_TEXT,
+        CODE_TEXT,
+        PACK_TEXT,
         "<h3>Risk Analyst (risk)</h3>",
         "Claims checked: 2. Revisions made: 2. Unverified Claims: 1.",
         "<code>signals[0].reason</code>: The gateway may be late",
         "Unverified: speaker_ids_match: utterance TR-07-3-U06 was said by Speaker ID P-018",
     ):
         assert needle in html, needle
-    assert "not yet checked by a model" in SUPPORT_TEXT
+    assert "No model checked whether the cited text supports each Claim." in html
+
+
+def _judged(location: str, finding: SupportFinding, text: str = "Own words") -> JudgedClaim:
+    return JudgedClaim(location, SupportPair(text, "Cited"), finding)
+
+
+def _with_support(
+    config: ProgramConfig, agreement: SupportAgreement | None
+) -> tuple[AnalystGateRow, str]:
+    """A risk analyst with four judged Claims: one fixed, one still rejected; one not judged."""
+    [claim, reason] = analyst_claims(OUTPUT)
+    rejected = support_result(SupportFinding.OTHER_SUBJECT, claim)
+    part = replace(
+        _risk(),
+        unverified_claims=(
+            UnverifiedClaim(claim, (rejected,), "still failing after 2 revisions"),
+            UnverifiedClaim(reason, (), "not checked by the model: the call crashed"),
+        ),
+        judged_claims=(
+            _judged("a", SupportFinding.SUPPORTED),
+            _judged("b", SupportFinding.SAYS_LESS),
+            _judged("b", SupportFinding.SUPPORTED, "Other words"),
+            _judged(claim.location, SupportFinding.OTHER_SUBJECT),
+            _judged(claim.location, SupportFinding.OTHER_SUBJECT, "Other words"),
+        ),
+    )
+    inputs = _inputs(config, part)
+    assert inputs.agents is not None
+    agents = replace(inputs.agents, support=SupportStatus(agreement))
+    inputs = replace(inputs, agents=agents)
+    rows = SECTION.build(inputs)["rows"]
+    assert isinstance(rows, tuple)
+    return rows[0], _html(inputs)
+
+
+def test_each_analyst_shows_what_the_model_judged_rejected_and_did_not_check(
+    config: ProgramConfig,
+) -> None:
+    row, html = _with_support(config, None)
+
+    assert row.support == SupportCounts(
+        judged=3, not_supported=2, still_not_supported=1, not_checked=1
+    )
+    assert (
+        "Claims judged by the model: 3. Found not supported: 2 (still not supported at the end: 1)."
+        " Not checked: 1." in html
+    )
+    assert "Its verdicts are provisional" in html
+    assert PACK_TEXT in html
+    assert "SteerCo Pack" in PACK_TEXT
+
+
+def test_a_measured_agreement_replaces_provisional(config: ProgramConfig) -> None:
+    agreement = SupportAgreement(
+        verifier_version="v", compared=24, agreed=20, unsupported=6, caught=4
+    )
+
+    _, html = _with_support(config, agreement)
+
+    assert "agreed with the author on 20 of 24 labelled Claims" in html
+    assert "caught 4 of the 6 the author found not supported" in html
+    assert "provisional" not in html
+
+
+def test_a_claim_nobody_checked_does_not_read_as_failed(config: ProgramConfig) -> None:
+    _, html = _with_support(config, None)
+    assert "Unverified: not checked by the model: the call crashed" in html
 
 
 def test_an_analyst_whose_claims_all_passed_says_so(config: ProgramConfig) -> None:
