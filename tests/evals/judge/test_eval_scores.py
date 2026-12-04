@@ -63,6 +63,7 @@ def _calibration(kappa: Fraction = Fraction(4, 5)) -> Calibration:
         pending=0,
         not_scored=0,
         outdated=0,
+        approved=True,
     )
 
 
@@ -152,3 +153,28 @@ def test_an_eval_without_scores_says_so(make_result: Factory) -> None:
     assert found.planned == 0
     assert score_text(found, SETTINGS) == "no items to score"
     assert verdict_text(found, _calibration(), SETTINGS, RULE) == "no score"
+
+
+def test_too_few_scored_items_give_no_verdict(make_result: Factory) -> None:
+    result = _with_items(make_result("eval-1", code_only=False), *"abcdefghij")
+    tasks = eval_tasks(result, SETTINGS)
+
+    def verdict(scored: int) -> str:
+        records = [_record(task, 5 if n < scored else None) for n, task in enumerate(tasks)]
+        found = eval_rubric_score(result, records, RUBRIC, SETTINGS)
+        return verdict_text(found, _calibration(), SETTINGS, RULE)
+
+    assert verdict(9).startswith("pass")  # 9 of 10 is exactly 0.9
+    assert verdict(8) == "no pass or fail: only 8 of 10 items have a score (0.9 of them needed)"
+
+
+def test_scores_of_an_older_judge_are_to_score_again(make_result: Factory) -> None:
+    result = _with_items(make_result("eval-1", code_only=False), "a")
+    old = [
+        _record(task, 5).model_copy(update={"judge_version": "old"})
+        for task in eval_tasks(result, SETTINGS)
+    ]
+
+    found = eval_rubric_score(result, old, RUBRIC, SETTINGS)
+
+    assert (found.scored, found.pending) == (0, 1)

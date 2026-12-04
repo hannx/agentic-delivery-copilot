@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from delivery_contracts.answer_key import AnswerKey
-from evals.judge.eval_scores import JudgeResults
+from evals.judge.eval_scores import JudgeResults, JudgeUnreadable
 from evals.matcher_changes import MatcherChange
 from evals.plan import FULL_LAYER, SMOKE_LAYER
 from evals.report_text import (
@@ -71,7 +71,7 @@ class ReportContext:
     skipped: tuple[str, ...]
     key: AnswerKey
     changes: tuple[MatcherChange, ...]
-    judge: JudgeResults | None = None
+    judge: JudgeResults | JudgeUnreadable | None = None
     """The judge's scores and calibration; None when nothing about the judge is read."""
     dev: Quoted | None = field(init=False)
     heldout: Quoted | None = field(init=False)

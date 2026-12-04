@@ -18,6 +18,7 @@ from delivery_copilot.ports.trace import TracePort
 from evals.judge.examples import ScoreRecord, item_id
 from evals.judge.items import JudgeItem
 from evals.judge.port import (
+    JudgeCallFailedError,
     JudgeError,
     JudgeInvalidReplyError,
     JudgePort,
@@ -25,7 +26,7 @@ from evals.judge.port import (
     JudgeReply,
     JudgeRequest,
 )
-from evals.judge.prompting import build_request, judge_version
+from evals.judge.prompting import build_request, judge_version, with_reminder
 from evals.judge.rubrics import Rubric, RubricId
 from evals.settings import JudgeSettings
 
@@ -35,6 +36,8 @@ CHARS_PER_TOKEN: Final = 3
 is on the high side."""
 ASKS: Final = 2
 """How often the judge is asked about one item before it is recorded as not scored."""
+MAX_REFUSALS: Final = 3
+"""Refused items in a row that show the request format is at fault, not the items."""
 TRACE_NAME: Final = "eval_judge"
 
 
@@ -94,7 +97,7 @@ def _call_estimate(request: JudgeRequest, settings: JudgeSettings) -> Decimal:
 def estimate_usd(
     tasks: Iterable[ScoreTask], rubrics: Mapping[RubricId, Rubric], settings: JudgeSettings
 ) -> Decimal:
-    """What scoring ``tasks`` costs at most when no item is asked about twice."""
+    """About what scoring ``tasks`` costs, when no item is asked about twice."""
     requests = (build_request(task.item, rubrics[task.item.rubric]) for task in tasks)
     return sum((_call_estimate(request, settings) for request in requests), Decimal(0))
 
@@ -112,19 +115,23 @@ class _Scorer:
 
     def score(self, task: ScoreTask) -> ScoreRecord:
         """Ask about ``task`` up to :data:`ASKS` times and return its record."""
-        session = self.session
-        rubric = session.rubrics[task.item.rubric]
-        request = build_request(task.item, rubric)
+        request = build_request(task.item, self.session.rubrics[task.item.rubric])
         self.item_cost = Decimal(0)
-        value, reason = None, ""
+        reason = ""
         for _ in range(ASKS):
             try:
                 reply = self._ask(task.item, request)
             except JudgeInvalidReplyError as error:
                 reason = str(error)
+                request = with_reminder(request)
                 continue
-            value, reason = reply.score.score, reply.score.reason
-            break
+            return self.record(task, reply.score.score, reply.score.reason)
+        return self.record(task, None, reason)
+
+    def record(self, task: ScoreTask, value: int | None, reason: str) -> ScoreRecord:
+        """The record of ``task``; ``value`` is None when there is no score."""
+        session = self.session
+        rubric = session.rubrics[task.item.rubric]
         return ScoreRecord(
             item_id=item_id(task.item),
             repeat=task.repeat,
@@ -194,21 +201,36 @@ def score_tasks(
 ) -> ScoringOutcome:
     """Score ``tasks`` in order, calling ``save`` after each one.
 
+    An item the API refuses is recorded as not scored once another item is accepted or the
+    tasks end; :data:`MAX_REFUSALS` in a row stop the command and none of them is recorded.
+
     Raises:
-        JudgeError: If the key, the account or a request is refused; what was scored before
+        JudgeError: If the key, the account or every request is refused; what was scored before
             is saved.
     """
     scorer = _Scorer(session)
     outcome = ScoringOutcome(remaining=len(tasks))
-    try:
-        for task in tasks:
-            record = scorer.score(task)
+    refused: list[ScoreRecord] = []
+
+    def keep(records: Iterable[ScoreRecord]) -> None:
+        for record in records:
             save(record)
             outcome.remaining -= 1
-            if record.score is None:
-                outcome.not_scored += 1
-            else:
-                outcome.scored += 1
+            outcome.not_scored += record.score is None
+            outcome.scored += record.score is not None
+
+    try:
+        for task in tasks:
+            try:
+                record = scorer.score(task)
+            except JudgeCallFailedError as error:
+                refused.append(scorer.record(task, None, str(error)))
+                if len(refused) == MAX_REFUSALS:
+                    raise
+                continue
+            keep([*refused, record])
+            refused.clear()
+        keep(refused)
     except JudgeRateLimitedError as error:
         outcome.stopped, outcome.detail = StopReason.PAUSED, str(error)
     except _SpendCapReached:

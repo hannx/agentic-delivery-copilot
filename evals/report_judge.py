@@ -7,12 +7,18 @@ and pass or fail only where that agreement allows it.
 from __future__ import annotations
 
 from evals.judge.calibration import Calibration, calibrate
-from evals.judge.eval_scores import JudgeResults, eval_rubric_score, score_text, verdict_text
+from evals.judge.eval_scores import (
+    JudgeResults,
+    JudgeUnreadable,
+    eval_rubric_score,
+    score_text,
+    verdict_text,
+)
 from evals.judge.examples import LABELS_FILE, SCORES_FILE
 from evals.judge.prompting import judge_version
 from evals.judge.rubrics import Rubric
 from evals.report_context import Quoted, ReportContext
-from evals.report_format import Source, table
+from evals.report_format import Source, escape, table
 from evals.report_text import HELDOUT_NOT_RUN, JUDGE_NOT_RUN, JUDGE_TEXT
 
 HEADER = (
@@ -83,7 +89,7 @@ def _row(ctx: ReportContext, judge: JudgeResults, rubric: Rubric) -> list[str]:
             f"{_traces(links)})"
         )
     return [
-        rubric.title,
+        escape(rubric.title),
         rubric.status.value,
         *_eval_cells(ctx.dev, NO_EVAL, rubric, calibration, judge),
         *_eval_cells(ctx.heldout, HELDOUT_NOT_RUN, rubric, calibration, judge),
@@ -95,6 +101,8 @@ def _row(ctx: ReportContext, judge: JudgeResults, rubric: Rubric) -> list[str]:
 def judge_section(ctx: ReportContext) -> list[str]:
     """The judge's scores and its calibration, or that it has not run."""
     judge = ctx.judge
+    if isinstance(judge, JudgeUnreadable):
+        return [f"Judge calibration could not be read: `{judge.file}` is invalid or unreadable."]
     if judge is None or not judge.has_run:
         return [f"Judge calibration: {JUDGE_NOT_RUN}", "", JUDGE_TEXT]
     rows = [_row(ctx, judge, rubric) for rubric in judge.rubrics.values()]

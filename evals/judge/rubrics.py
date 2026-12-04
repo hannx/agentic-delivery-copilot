@@ -12,7 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from evals.errors import EvalConfigError
+from evals.errors import EvalFileError
 
 DEFAULT_RUBRICS_DIR: Final = Path(__file__).resolve().parents[1] / "rubrics"
 STATUS_PREFIX: Final = "Status:"
@@ -56,7 +56,7 @@ def load_rubric(rubric_id: RubricId, folder: Path = DEFAULT_RUBRICS_DIR) -> Rubr
     """Return the rubric ``rubric_id`` in ``folder``.
 
     Raises:
-        EvalConfigError: If the file cannot be read, has no title, or does not have exactly
+        EvalFileError: If the file cannot be read, has no title, or does not have exactly
             one status line with a known status.
     """
     path = folder / f"{rubric_id.value}.md"
@@ -64,17 +64,17 @@ def load_rubric(rubric_id: RubricId, folder: Path = DEFAULT_RUBRICS_DIR) -> Rubr
         lines = [line.rstrip() for line in path.read_text(encoding="utf-8").splitlines()]
     except (OSError, UnicodeDecodeError) as error:
         msg = f"rubric {path} cannot be read ({type(error).__name__})"
-        raise EvalConfigError(msg) from error
+        raise EvalFileError(msg, path) from error
     found = [line.removeprefix(STATUS_PREFIX).strip() for line in lines if _is_status(line)]
     if len(found) != 1 or found[0] not in set(RubricStatus):
         known = " or ".join(f'"{STATUS_PREFIX} {status.value}"' for status in RubricStatus)
         msg = f"rubric {path} must have exactly one status line: {known}"
-        raise EvalConfigError(msg)
+        raise EvalFileError(msg, path)
     title, *body = [line for line in lines if not _is_status(line)] or [""]
     text = "\n".join(body).strip()
     if not title.startswith(TITLE_PREFIX) or not text:
         msg = f"rubric {path} must start with a title line ('# ...') followed by its text"
-        raise EvalConfigError(msg)
+        raise EvalFileError(msg, path)
     return Rubric(
         rubric_id=rubric_id,
         title=title.removeprefix(TITLE_PREFIX).strip(),
@@ -92,6 +92,6 @@ def load_rubrics(folder: Path = DEFAULT_RUBRICS_DIR) -> dict[RubricId, Rubric]:
     """Return every rubric in ``folder``, in :class:`RubricId` order.
 
     Raises:
-        EvalConfigError: As :func:`load_rubric`.
+        EvalFileError: As :func:`load_rubric`.
     """
     return {rubric_id: load_rubric(rubric_id, folder) for rubric_id in RubricId}

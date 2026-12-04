@@ -15,7 +15,9 @@ from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord
 from evals.judge import collecting
+from evals.judge.cli import JudgeCli, collect_examples
 from evals.judge.collecting import eval_candidates, pack_candidates
+from evals.judge.examples import JudgeStore
 from evals.judge.items import JudgeItem
 from evals.judge.rubrics import RubricId
 from evals.outputs import RunOutputs
@@ -114,3 +116,13 @@ def test_the_file_names_are_those_of_the_run_store() -> None:
     folder = f"{run_store_files.REVIEW_FOLDER}/{run_store_files.PACK_FOLDER}"
     assert f"{folder}/{name}.json" == collecting.FIRST_DRAFT
     assert collecting.RUN_RECORD == run_store_files.RUN_RECORD_FILE
+
+
+def test_collect_takes_a_stored_pack_draft_without_any_eval(tmp_path: Path) -> None:
+    _pack_run(tmp_path / "runs", "07-a", 3)
+    store = JudgeStore(tmp_path / "judge")
+
+    collect_examples(JudgeCli(store=store), tmp_path / "no-evals", tmp_path / "runs")
+
+    found = store.load().examples
+    assert {example.item.rubric for example in found} == {RubricId.STEERCO_PACK_TONE}

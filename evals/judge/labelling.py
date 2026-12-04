@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from evals.judge.examples import Example, Label
-from evals.judge.rubrics import Rubric, RubricId
+from evals.judge.rubrics import Rubric, RubricId, RubricStatus
 from evals.judge.text import printable
 
 WIDTH: Final = 92
@@ -20,6 +20,7 @@ QUOTE: Final = "  | "
 """Starts every line of shown source text, so it cannot pass for the command's own words."""
 SCORES: Final = frozenset("12345")
 QUESTION: Final = "Your score, 1 to 5 (s = skip for now, b = back, q = stop): "
+FINISH: Final = "That was the last example. Enter = finish, b = correct your last answer: "
 ASK_AGAIN: Final = "Please type one number from 1 to 5, or s, b or q."
 
 
@@ -53,7 +54,6 @@ class _Session:
     echo: Callable[[str], None]
     answered: set[int] = field(default_factory=set)
     """Positions in the queue answered or skipped in this session."""
-    shown_rubrics: set[RubricId] = field(default_factory=set)
 
     def version(self, example: Example) -> str:
         return self.rubrics[example.item.rubric].version
@@ -78,9 +78,7 @@ class _Session:
 
     def show(self, example: Example) -> None:
         rubric = self.rubrics[example.item.rubric]
-        if rubric.rubric_id not in self.shown_rubrics:
-            self.shown_rubrics.add(rubric.rubric_id)
-            self.echo(f"\n{'=' * WIDTH}\nHow to score: {rubric.title}\n\n{_wrapped(rubric.text)}")
+        self.echo(f"\n{'=' * WIDTH}\nHow to score: {rubric.title}\n\n{_wrapped(rubric.text)}")
         same = [item for item in self.examples if item.item.rubric is rubric.rubric_id]
         self.echo(
             f"\n{'-' * WIDTH}\n{rubric.title}, example {same.index(example) + 1} of {len(same)} "
@@ -93,8 +91,19 @@ class _Session:
         if label is not None:
             self.echo(f"Your answer so far: {label.score} (s keeps it)")
 
+    def warn_of_drafts(self, queue: Sequence[Example]) -> None:
+        used = dict.fromkeys(example.item.rubric for example in queue)
+        rubrics = [self.rubrics[rubric_id] for rubric_id in used]
+        drafts = [rubric.title for rubric in rubrics if rubric.status is RubricStatus.DRAFT]
+        if drafts:
+            self.echo(
+                f"Rubrics that are still a draft: {', '.join(drafts)}. If you reword one later, "
+                "the labels made with it no longer count."
+            )
+
     def run(self, queue: Sequence[Example]) -> bool:
         """Ask about ``queue``; return whether the author stopped early."""
+        self.warn_of_drafts(queue)
         position: int | None = 0
         while position is not None:
             self.show(queue[position])
@@ -109,9 +118,21 @@ class _Session:
             if answer != "s":
                 self.store(queue[position], int(answer))
             self.answered.add(position)
+            last = position
             left = (index for index in range(len(queue)) if index not in self.answered)
             position = next(left, None)
+            if position is None and self.wants_correction():
+                position = last
         return False
+
+    def wants_correction(self) -> bool:
+        while True:
+            try:
+                answer = self.read(FINISH).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                return False  # everything is answered and saved
+            if answer in {"", "b", "q"}:
+                return answer == "b"
 
     def ask(self) -> str:
         while True:

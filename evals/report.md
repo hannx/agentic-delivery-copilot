@@ -199,6 +199,7 @@ Computed from the dev answer key (`evals/answer_keys/42/answer_key.json`, genera
 - The data is synthetic: cleaner and smaller than a real Program's, so scores here are likely higher than real data would give.
 - The author wrote the storylines and the prompts, so the golden set may share the blind spots of the prompts it tests.
 - Judge calibration rests on one rater (the author) and on examples of the development seed; until the judge has run, no judge score exists.
+- The judge's agreement (kappa) rests on few examples per rubric, so one or two labels can move it across its limit. If the copilot's output holds few poor texts, kappa comes out low or cannot be measured.
 - The held-out seed is not run until prompts are frozen (Story 7.2), so every score here is on the development seed the prompts were tuned on.
 - Week runs store no trace URL yet, so their numbers read `no trace`.
 - Matcher changes are listed from a changelog kept by hand; nothing detects a change to the matcher automatically.

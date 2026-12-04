@@ -18,7 +18,7 @@ from typing import Final, Self
 from pydantic import Field, ValidationError, model_validator
 
 from delivery_contracts.base import ContractModel
-from evals.errors import EvalError
+from evals.errors import EvalFileError
 from evals.judge.items import JudgeItem
 from evals.judge.port import ScoreValue
 from evals.judge.rubrics import RubricId, short_hash
@@ -29,7 +29,7 @@ LABELS_FILE: Final = "labels.json"
 SCORES_FILE: Final = "scores.json"
 
 
-class JudgeDataError(EvalError):
+class JudgeDataError(EvalFileError):
     """A stored judge file cannot be read, is invalid or cannot be written."""
 
 
@@ -114,10 +114,10 @@ class RecordFile[M: ContractModel]:
             detail = error.errors()[0]
             where = ".".join(str(part) for part in detail["loc"])
             msg = f"judge file {self.path} is invalid: {where or 'record'}: {detail['msg']}"
-            raise JudgeDataError(msg) from error
+            raise JudgeDataError(msg, self.path) from error
         except (OSError, ValueError, TypeError) as error:
             msg = f"judge file {self.path} cannot be read ({type(error).__name__})"
-            raise JudgeDataError(msg) from error
+            raise JudgeDataError(msg, self.path) from error
 
     def save(self, records: Iterable[M]) -> None:
         """Replace the file's records in one step.
@@ -134,7 +134,7 @@ class RecordFile[M: ContractModel]:
             os.replace(temporary, self.path)
         except OSError as error:
             msg = f"judge file {self.path} cannot be written: {error.strerror}"
-            raise JudgeDataError(msg) from error
+            raise JudgeDataError(msg, self.path) from error
 
 
 @dataclass(frozen=True)

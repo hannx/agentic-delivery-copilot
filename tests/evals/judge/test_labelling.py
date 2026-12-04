@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import replace
+
 import pytest
 
 from evals.judge.examples import Example, Label
 from evals.judge.items import JudgeItem
 from evals.judge.labelling import LabelOutcome, label_examples
-from evals.judge.rubrics import RubricId, load_rubrics
+from evals.judge.rubrics import Rubric, RubricId, RubricStatus
 
-RUBRICS = load_rubrics()
+RUBRICS = {
+    rubric_id: Rubric(
+        rubric_id, rubric_id.value, "- 5: best\n- 1: worst", RubricStatus.APPROVED, "v1"
+    )
+    for rubric_id in RubricId
+}
 
 
 def _example(text: str, rubric: RubricId = RubricId.RISK_DESCRIPTION) -> Example:
@@ -36,12 +44,15 @@ class _Author:
         raise answer
 
     def label(
-        self, labels: tuple[Label, ...] = (), examples: tuple[Example, ...] = EXAMPLES
+        self,
+        labels: tuple[Label, ...] = (),
+        examples: tuple[Example, ...] = EXAMPLES,
+        rubrics: Mapping[RubricId, Rubric] = RUBRICS,
     ) -> LabelOutcome:
         return label_examples(
             examples,
             labels,
-            RUBRICS,
+            rubrics,
             save=lambda found: self.saved.append(tuple(found)),
             read=self.read,
             echo=self.lines.append,
@@ -57,7 +68,7 @@ class _Author:
         return "\n".join(self.lines)
 
 
-def test_the_rubric_is_shown_once_then_evidence_text_and_the_question() -> None:
+def test_each_example_is_shown_with_its_rubric_evidence_and_question() -> None:
     author = _Author("4", "5", "1")
 
     outcome = author.label()
@@ -66,8 +77,9 @@ def test_the_rubric_is_shown_once_then_evidence_text_and_the_question() -> None:
     assert [len(saved) for saved in author.saved] == [1, 2, 3]  # saved after every label
     assert (outcome.labelled, outcome.total, outcome.stopped) == (3, 3, False)
     rubric = RUBRICS[RubricId.RISK_DESCRIPTION]
-    assert author.screen.count("- 5: Cause, event and effect") == 1
+    assert author.screen.count("- 5: best") == 3
     assert rubric.title in author.screen
+    assert "draft" not in author.screen
     assert author.screen.index("About First") < author.screen.index("  | First")
     assert "example 2 of 3" in author.screen
     assert "1 to 5" in author.screen
@@ -157,3 +169,24 @@ def test_nothing_to_label_asks_nothing() -> None:
     outcome = author.label(done)
 
     assert (outcome.labelled, author.saved, author.lines) == (3, [], [])
+
+
+def test_the_last_answer_can_be_corrected_before_finishing() -> None:
+    author = _Author("1", "2", "3", "x", "b", "5", "")
+
+    outcome = author.label()
+
+    assert author.scores == {"First": 1, "Second": 2, "Third": 5}
+    assert not outcome.stopped
+    assert author.answers == []
+
+
+def test_a_draft_rubric_is_said_once_before_the_first_example() -> None:
+    drafts = {key: replace(rubric, status=RubricStatus.DRAFT) for key, rubric in RUBRICS.items()}
+    author = _Author("1", "2", "3", "")
+
+    author.label(rubrics=drafts)
+
+    assert author.screen.count("still a draft") == 1
+    assert "no longer count" in author.screen
+    assert author.screen.index("still a draft") < author.screen.index("example 1 of 3")

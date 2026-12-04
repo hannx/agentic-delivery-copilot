@@ -15,7 +15,7 @@ from fractions import Fraction
 from typing import Final
 
 from evals.judge.examples import JudgeData
-from evals.judge.rubrics import Rubric, RubricId
+from evals.judge.rubrics import Rubric, RubricId, RubricStatus
 from evals.settings import JudgeSettings
 
 SHOWN_PLACES: Final = 2
@@ -56,6 +56,7 @@ class Calibration:
         pending: Labelled examples the judge has not been asked about yet.
         not_scored: Labelled examples the judge gave no valid score.
         outdated: Labels that do not count because the rubric's text changed after them.
+        approved: Whether the owner approved the rubric's text.
     """
 
     rubric: RubricId
@@ -64,6 +65,7 @@ class Calibration:
     pending: int
     not_scored: int
     outdated: int
+    approved: bool
 
     @property
     def labelled(self) -> int:
@@ -100,11 +102,14 @@ def calibrate(rubric: Rubric, data: JudgeData, judge_version: str) -> Calibratio
         pending=len(labels) - len(pairs),
         not_scored=len(pairs) - len(scored),
         outdated=len({label.example_id for label in mine} - labels.keys()),
+        approved=rubric.status is RubricStatus.APPROVED,
     )
 
 
 def threshold_block(calibration: Calibration, settings: JudgeSettings) -> str | None:
     """Why no pass or fail may be given on this rubric; None when it may."""
+    if not calibration.approved:
+        return "the rubric is still a draft: the owner has to approve it"
     if calibration.pending:
         return f"calibration is unfinished: {calibration.pending} labelled examples to score"
     if calibration.compared < settings.min_examples:

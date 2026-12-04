@@ -18,7 +18,7 @@ You need no coding knowledge. Copy each grey command into Terminal and press Ent
 | 6 | Let the judge score the copilot's output | a few minutes | shown before it starts; at most about $1 |
 | 7 | Write the report | under a minute | free |
 
-Times are estimates. The cost of step 2 is ten Weekly Runs at the one price measured so far ($0.1743); that eval stops at $20 whatever happens.
+Times are estimates. The cost of step 2 is ten Weekly Runs at the one price measured so far ($0.1743); the Weekly Runs together stop at $20. The one Follow-up question comes after them and is not part of that cap: it has its own cap of $5 (`[run_budget]` in `config/programs/PRG-ERP.toml`).
 
 **Before you start.** Open Terminal in the project folder: in Finder, right-click the folder, then Services, then New Terminal at Folder. Use the same Terminal window for all steps, or set the keys again in a new one.
 
@@ -64,7 +64,7 @@ This picks up to 16 examples for each of three rubrics, up to 48 in all. "SteerC
 uv run copilot-judge label
 ```
 
-You see the rubric once, then one text at a time with its evidence. Type a number from 1 to 5. You can also type `s` to skip for now, `b` to go back and correct your previous answer, and `q` to stop. Every answer is saved at once; run the same command again to continue.
+You see one text at a time, with its rubric and its evidence. Type a number from 1 to 5. You can also type `s` to skip for now, `b` to go back and correct your previous answer, and `q` to stop. After the last example, press Enter to finish or type `b` to correct your last answer. Every answer is saved at once; run the same command again to continue.
 
 Score what the rubric says, not what you think the judge would say. You will not see the judge's scores, and the judge has not scored anything yet. Use the whole scale: if every label is a 4, agreement cannot be measured.
 
@@ -96,7 +96,7 @@ It shows the cost and asks before it sends anything: type `y`. The judge scores 
 - **kappa**, the agreement between you and the judge: 1 is perfect, 0 is what guessing gives.
 - how many **labelled examples** it rests on.
 
-The judge's scores may pass or fail the copilot only where kappa is at least 0.6 and there are at least 15 labelled examples. Anywhere else they are shown without pass or fail. A low kappa is a result, not a mistake: it says this judge cannot be trusted on this question yet.
+The judge's scores may pass or fail the copilot only where kappa is at least 0.6 and there are at least 15 labelled examples. Anywhere else, and as long as a rubric is still a draft, they are shown without pass or fail. With about 16 examples, one or two labels can move kappa across 0.6, so read it as a rough measure. If the copilot wrote few poor texts, kappa comes out low or cannot be measured. A low kappa is a result, not a mistake: it says this judge cannot be trusted on this question yet.
 
 ### Step 6: score the copilot's output
 

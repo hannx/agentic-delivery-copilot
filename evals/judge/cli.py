@@ -90,7 +90,7 @@ def _usd(amount: Decimal) -> str:
     return f"${amount.quantize(CENT, rounding=ROUND_CEILING)}"
 
 
-def _no_output_text(deps: JudgeCli, settings: EvalSettings, eval_root: Path) -> str:
+def _no_output_text(settings: EvalSettings, eval_root: Path) -> str:
     """What to run when no stored eval holds agent output, and what it costs."""
     cap = settings.spend.full_eval_max_usd
     measured = estimate_cost(
@@ -101,7 +101,7 @@ def _no_output_text(deps: JudgeCli, settings: EvalSettings, eval_root: Path) -> 
         "no stored eval holds agent output for the judge. Make one (it calls Claude and asks "
         f"before it starts):\n\n  {EVAL_COMMAND}\n\n"
         f"Estimated cost: about {_usd(per_run * EVAL_WEEKS)} for {EVAL_WEEKS} Weekly Runs "
-        f"(measured), plus one Follow-up; spend cap {_usd(cap)}."
+        f"(measured), plus one Follow-up; spend cap of the Weekly Runs {_usd(cap)}."
     )
 
 
@@ -110,12 +110,10 @@ def collect_examples(deps: JudgeCli, eval_root: Path, runs_dir: Path) -> None:
     settings = deps.settings()
     existing = deps.store.examples.load()
     results, _ = read_results(eval_root)
-    candidates = eval_candidates(results)
+    candidates = [*eval_candidates(results), *pack_candidates(runs_dir)]
     if not candidates:
-        raise EvalError(_no_output_text(deps, settings, eval_root))
-    chosen = choose_examples(
-        [*candidates, *pack_candidates(runs_dir)], existing, settings.judge.examples_per_rubric
-    )
+        raise EvalError(_no_output_text(settings, eval_root))
+    chosen = choose_examples(candidates, existing, settings.judge.examples_per_rubric)
     deps.store.examples.save(chosen)
     for rubric in deps.rubrics().values():
         count = sum(example.item.rubric is rubric.rubric_id for example in chosen)
@@ -178,8 +176,8 @@ def _score(
     *,
     yes: bool,
     retry: bool,
-) -> bool:
-    """Score what is left of ``tasks`` into ``file``; return whether the spend cap stopped it.
+) -> StopReason | None:
+    """Score what is left of ``tasks`` into ``file``; return why it stopped early, if it did.
 
     Raises:
         typer.Exit: If the cost was declined; nothing is sent.
@@ -188,14 +186,14 @@ def _score(
     records = list(file.load())
     todo = _todo(tasks, records, rubrics, judge_version(settings.model), retry=retry)
     if not todo:
-        return False
+        return None
     key = judge_api_key(deps.env)
     if key is None:
         raise JudgeAccountError(NO_KEY)
     judge = deps.make_judge(key, settings)
     typer.echo(
         f"The judge ({settings.model}) will score {len(todo)} texts of synthetic data. Estimated "
-        f"cost: at most {_usd(estimate_usd(todo, rubrics, settings))}; spend cap "
+        f"cost: about {_usd(estimate_usd(todo, rubrics, settings))}; spend cap "
         f"{_usd(settings.max_usd)}."
     )
     if not yes and not typer.confirm("Send them to the judge?"):
@@ -213,11 +211,17 @@ def _score(
     outcome = score_tasks(todo, JudgeSession(judge, tracer, settings, rubrics, link), save)
     for line in _outcome_lines(outcome):
         typer.echo(line)
-    return outcome.stopped is StopReason.SPEND_CAP
+    return outcome.stopped
 
 
-def _calibration_line(rubric: Rubric, found: Calibration, settings: JudgeSettings) -> str:
-    block = threshold_block(found, settings)
+def _exit_code(stopped: StopReason | None) -> int:
+    return 1 if stopped is StopReason.SPEND_CAP else 0
+
+
+def _calibration_line(
+    rubric: Rubric, found: Calibration, settings: JudgeSettings, *, complete: bool
+) -> str:
+    block = threshold_block(found, settings) or (None if complete else "scoring is unfinished")
     text = (
         f"{rubric.title}: kappa {found.kappa_text(settings)}, {found.compared} labelled examples; "
         + ("a threshold may be used" if block is None else f"no threshold: {block}")
@@ -241,12 +245,12 @@ def calibrate_judge(deps: JudgeCli, *, yes: bool, retry: bool) -> int:
         for example in data.examples
         if (example.example_id, rubrics[example.item.rubric].version) in labelled
     ]
-    capped = _score(deps, tasks, deps.store.scores, yes=yes, retry=retry)
+    stopped = _score(deps, tasks, deps.store.scores, yes=yes, retry=retry)
     data = deps.store.load()
     for rubric in rubrics.values():
         found = calibrate(rubric, data, judge_version(settings.model))
-        typer.echo(_calibration_line(rubric, found, settings))
-    return 1 if capped else 0
+        typer.echo(_calibration_line(rubric, found, settings, complete=stopped is None))
+    return _exit_code(stopped)
 
 
 def _eval_to_score(deps: JudgeCli, eval_root: Path, eval_id: str | None) -> EvalResult:
@@ -256,11 +260,14 @@ def _eval_to_score(deps: JudgeCli, eval_root: Path, eval_id: str | None) -> Eval
         if found is None:
             msg = f"no stored eval is called {eval_id!r}"
             raise EvalUsageError(msg)
+        if not eval_tasks(found, deps.settings().judge):
+            msg = f"{eval_id} holds nothing for the judge: choose an eval that called the model"
+            raise EvalError(msg)
     else:
         quoted = quoted_eval(results, DEV_SEED)
         found = None if quoted is None else quoted.result
     if found is None or not eval_tasks(found, deps.settings().judge):
-        raise EvalError(_no_output_text(deps, deps.settings(), eval_root))
+        raise EvalError(_no_output_text(deps.settings(), eval_root))
     return found
 
 
@@ -272,7 +279,7 @@ def score_eval(
     result = _eval_to_score(deps, eval_root, eval_id)
     file = judge_file(eval_root / result.eval_id)
     tasks = eval_tasks(result, settings.judge)
-    capped = _score(deps, tasks, file, yes=yes, retry=retry)
+    stopped = _score(deps, tasks, file, yes=yes, retry=retry)
     data, records = deps.store.load(), file.load()
     typer.echo(f"Judge scores of {result.eval_id}:")
     for rubric in deps.rubrics().values():
@@ -280,8 +287,9 @@ def score_eval(
         calibration = calibrate(rubric, data, judge_version(settings.judge.model))
         verdict = verdict_text(found, calibration, settings.judge, settings.repeats)
         typer.echo(f"{rubric.title}: {score_text(found, settings.judge)}; {verdict}")
-    typer.echo("Next: uv run copilot eval-report")
-    return 1 if capped else 0
+    if stopped is None:
+        typer.echo("Next: uv run copilot eval-report")
+    return _exit_code(stopped)
 
 
 YesOption = Annotated[bool, typer.Option("--yes", help="Do not ask before calling the judge.")]

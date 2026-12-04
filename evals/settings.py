@@ -77,6 +77,8 @@ class JudgeSettings(ContractModel):
     """Agreement with the author a rubric needs before its scores may pass or fail."""
     min_examples: Count = 15
     """Labelled examples a rubric needs before its scores may pass or fail."""
+    min_scored_share: Rate = Decimal("0.9")
+    """Share of an eval's planned items that need a score before it may pass or fail."""
     pass_score: Annotated[int, Field(strict=True, ge=1, le=5)] = 4
     examples_per_rubric: Count = 16
     items_per_rubric_and_repeat: Count = 30

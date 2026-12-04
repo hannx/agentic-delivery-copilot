@@ -169,7 +169,7 @@ def test_committed_judge_settings_hold_the_calibration_rule() -> None:
     assert judge.min_examples == 15
     assert judge.pass_score == 4
     assert judge.examples_per_rubric == 16
-    assert judge.max_usd == Decimal(1)
+    assert judge.min_scored_share == Decimal("0.9")
 
 
 def test_judge_settings_name_a_bad_field(tmp_path: Path) -> None:

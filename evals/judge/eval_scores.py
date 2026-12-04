@@ -43,6 +43,13 @@ class JudgeResults:
         return bool(self.data.labels or self.data.scores or any(self.eval_scores.values()))
 
 
+@dataclass(frozen=True)
+class JudgeUnreadable:
+    """A judge file the eval report could not read: its folder and file name, no local path."""
+
+    file: str
+
+
 def judge_file(eval_dir: Path) -> RecordFile[ScoreRecord]:
     """The judge's scores of the eval in ``eval_dir``."""
     return RecordFile(eval_dir / JUDGE_FILE, ScoreRecord)
@@ -149,6 +156,11 @@ def verdict_text(
         return f"no pass or fail: {block}"
     if score.pending:
         return "no pass or fail: scoring is unfinished"
+    if Fraction(score.scored, score.planned) < Fraction(settings.min_scored_share):
+        return (
+            f"no pass or fail: only {score.scored} of {score.planned} items have a score "
+            f"({settings.min_scored_share} of them needed)"
+        )
     median = statistics.median(score.means)
     limit = settings.pass_score
     text = f"pass ({limit} of 5 or more)" if median >= limit else f"fail (below {limit} of 5)"

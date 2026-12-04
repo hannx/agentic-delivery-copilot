@@ -10,8 +10,16 @@ from fractions import Fraction
 
 import pytest
 
-from evals.judge.calibration import Calibration, quadratic_weighted_kappa, shown, threshold_block
-from evals.judge.rubrics import RubricId
+from evals.judge.calibration import (
+    Calibration,
+    calibrate,
+    quadratic_weighted_kappa,
+    shown,
+    threshold_block,
+)
+from evals.judge.examples import Example, JudgeData, Label, ScoreRecord
+from evals.judge.items import JudgeItem
+from evals.judge.rubrics import Rubric, RubricId, RubricStatus
 from evals.settings import JudgeSettings
 
 
@@ -42,7 +50,12 @@ def test_kappa_is_undefined_without_variation_or_examples() -> None:
 
 
 def _calibration(
-    kappa: Fraction | None, compared: int, *, pending: int = 0, not_scored: int = 0
+    kappa: Fraction | None,
+    compared: int,
+    *,
+    pending: int = 0,
+    not_scored: int = 0,
+    approved: bool = True,
 ) -> Calibration:
     return Calibration(
         rubric=RubricId.CLAIM_SUPPORT,
@@ -51,6 +64,7 @@ def _calibration(
         pending=pending,
         not_scored=not_scored,
         outdated=0,
+        approved=approved,
     )
 
 
@@ -87,3 +101,30 @@ def test_a_value_is_never_shown_on_the_passing_side_of_a_threshold_it_fails(
 
     assert (Fraction(text) >= Fraction(threshold)) == (value >= Fraction(threshold))
     assert text == expected
+
+
+def test_a_draft_rubric_gives_no_pass_or_fail() -> None:
+    block = threshold_block(_calibration(Fraction(1), 16, approved=False), JudgeSettings())
+
+    assert block is not None
+    assert "draft" in block
+
+
+def test_scores_of_an_older_judge_do_not_count() -> None:
+    item = JudgeItem(rubric=RubricId.RISK_DESCRIPTION, text="A", part="risk", location="x")
+    example = Example.from_item(item, "eval-1")
+    rubric = Rubric(RubricId.RISK_DESCRIPTION, "Risk", "text", RubricStatus.APPROVED, "v1")
+    score = ScoreRecord(
+        item_id=example.example_id,
+        rubric=item.rubric,
+        rubric_version="v1",
+        judge_version="old",
+        score=5,
+        reason="r",
+    )
+    label = Label(example_id=example.example_id, rubric_version="v1", score=5)
+    data = JudgeData((example,), (label,), (score,))
+
+    assert calibrate(rubric, data, "old").compared == 1
+    now = calibrate(rubric, data, "new")
+    assert (now.compared, now.pending) == (0, 1)

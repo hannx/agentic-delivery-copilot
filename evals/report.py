@@ -21,7 +21,7 @@ from delivery_contracts.answer_key import (
 )
 from evals.followup_scoring import followup_cost_unknown
 from evals.injection_scoring import seeded_injections
-from evals.judge.eval_scores import JudgeResults
+from evals.judge.eval_scores import JudgeResults, JudgeUnreadable
 from evals.matcher_changes import MatcherChange
 from evals.report_context import SEED_NAMES, ReportContext, layer
 from evals.report_failures import known_failures
@@ -270,7 +270,7 @@ def build_report(
     skipped: Sequence[str],
     key: AnswerKey,
     changes: Sequence[MatcherChange],
-    judge: JudgeResults | None = None,
+    judge: JudgeResults | JudgeUnreadable | None = None,
 ) -> str:
     """Return the eval report as Markdown, built only from its inputs."""
     ctx = ReportContext(

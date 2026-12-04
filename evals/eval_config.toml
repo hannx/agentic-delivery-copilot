@@ -40,6 +40,7 @@ output_usd_per_million = "2.10"
 max_usd = "1"                      # spend cap of one calibrate or score command
 min_kappa = "0.6"                  # agreement needed before a score may pass or fail
 min_examples = 15                  # labelled examples needed before a score may pass or fail
+min_scored_share = "0.9"           # share of an eval's items that need a score for pass or fail
 pass_score = 4                     # the judge threshold, of 5
 examples_per_rubric = 16           # examples the author labels, per rubric
 items_per_rubric_and_repeat = 30   # items of an eval the judge scores, at most
