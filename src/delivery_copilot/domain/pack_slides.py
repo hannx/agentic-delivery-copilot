@@ -76,6 +76,13 @@ class PackSlides:
         first = self.order.index(kind) + 1
         return first + int(match["index"] or 0) if kind is SlideKind.DECISION_DETAIL else first
 
+    def place(self, location: str) -> str:
+        """Where the DM finds ``location``: ``slide 4``, ``cover message`` or ``no slide``."""
+        if location.startswith(COVER_MESSAGE):
+            return "cover message"
+        number = self.number(location)
+        return "no slide" if number is None else f"slide {number}"
+
     def shows(self, location: str) -> bool:
         """Whether a slide, its notes or the cover message shows ``location``."""
         return location.startswith(COVER_MESSAGE) or self.number(location) is not None

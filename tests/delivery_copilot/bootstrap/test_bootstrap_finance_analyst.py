@@ -164,6 +164,7 @@ def config_dir(tmp_path: Path, repo_root: Path) -> Path:
 
 def _run(config_dir: Path, runs: Path, factory: _Factory) -> StartedRun:
     return run_weekly(
+        draft_pack=False,
         program_id="PRG-ERP",
         week=WEEK,
         config_dir=config_dir,
@@ -282,6 +283,7 @@ def test_a_revision_that_fixes_the_claim_puts_it_in_place(config_dir: Path, tmp_
 
 def test_an_explicit_code_only_run_calls_no_analyst(config_dir: Path, tmp_path: Path) -> None:
     started = run_weekly(
+        draft_pack=False,
         agent_steps=(),
         program_id="PRG-ERP",
         week=WEEK,

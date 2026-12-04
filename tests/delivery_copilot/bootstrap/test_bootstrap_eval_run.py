@@ -130,6 +130,7 @@ def test_the_eval_runner_passes_its_agent_steps_and_model(
             program_id="PRG-ERP", week=1, runs_dir=tmp_path
         )
     assert passed["agent_steps"] is None
+    assert passed["draft_pack"] is False  # the eval pays for no pack
 
 
 def test_the_weekly_run_and_the_eval_read_one_agent_step_list(

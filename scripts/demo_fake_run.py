@@ -163,8 +163,13 @@ def run_demo_week(  # noqa: PLR0913  # each option of a demo week, as a keyword
     clock: Clock | None = None,
     analysts: FakeAnalysts | None = None,
     disabled_operations: Sequence[SourceOperation] = (),
+    draft_pack: bool = False,
 ) -> StartedRun:
-    """Run ``week`` of the demo Program with the fake analysts and return the run."""
+    """Run ``week`` of the demo Program with the fake analysts and return the run.
+
+    The fake analysts draft no SteerCo Pack; ``draft_pack`` needs ``analysts`` that also
+    answer the Pack writer's calls (``sample_pack_finalise.py``).
+    """
     return run_weekly(
         program_id=PROGRAM_ID,
         week=week,
@@ -176,6 +181,7 @@ def run_demo_week(  # noqa: PLR0913  # each option of a demo week, as a keyword
         tracer_factory=lambda run_id: build_tracer(run_id, env={}),
         llm_factory=analysts or FakeAnalysts(),
         disabled_operations=disabled_operations,
+        draft_pack=draft_pack,
     )
 
 

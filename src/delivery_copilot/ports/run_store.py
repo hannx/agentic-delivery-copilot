@@ -10,7 +10,7 @@ from typing import Protocol
 from delivery_contracts.facts import Fact
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import TrackedSignal
-from delivery_copilot.domain.pack_versions import PackVersion
+from delivery_copilot.domain.pack_versions import PackVersion, RenderedPack
 from delivery_copilot.domain.runs import RunRecord
 
 
@@ -113,15 +113,15 @@ class PackVersionStorePort(Protocol):
         ...
 
     def write_pack_version(
-        self, record: RunRecord, version: PackVersion, pptx: bytes | None = None
+        self, record: RunRecord, version: PackVersion, rendered: RenderedPack | None = None
     ) -> tuple[Path, ...]:
-        """Write ``version`` as ``steerco-pack-v<n>.json`` (and its .pptx when given).
+        """Write ``version`` as JSON (and its .pptx and cover message text when given).
 
         Files are created exclusively: an existing version is never overwritten, and a
         failed write leaves none of the version's files behind.
 
         Returns:
-            The written files: the JSON first, then the .pptx if any.
+            The written files: the JSON first, then the .pptx and the cover message.
 
         Raises:
             RunNotInReviewError: If the run has no ``review/`` folder.

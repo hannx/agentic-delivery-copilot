@@ -35,7 +35,7 @@ from delivery_copilot.domain.errors import (
 )
 from delivery_copilot.domain.followup import FollowupRecord
 from delivery_copilot.domain.history import SignalStatus, TrackedSignal
-from delivery_copilot.domain.pack_versions import PackVersion
+from delivery_copilot.domain.pack_versions import PackVersion, RenderedPack
 from delivery_copilot.domain.runs import DatasetLoad, RunRecord
 
 NOW = datetime(2026, 11, 27, 9, 5, 7, tzinfo=UTC)
@@ -365,9 +365,14 @@ def test_a_pack_version_is_written_as_json_into_review_pack(tmp_path: Path) -> N
 def test_a_pptx_is_written_beside_the_json_when_given(tmp_path: Path) -> None:
     store = FileRunStore(tmp_path / "runs")
     store.create_run(_record())
-    paths = store.write_pack_version(_record(), _pack_version(2), b"deck")
-    assert [p.name for p in paths] == ["steerco-pack-v2.json", "steerco-pack-v2.pptx"]
+    paths = store.write_pack_version(_record(), _pack_version(2), RenderedPack(b"deck", "note"))
+    assert [p.name for p in paths] == [
+        "steerco-pack-v2.json",
+        "steerco-pack-v2.pptx",
+        "cover-message-v2.txt",
+    ]
     assert paths[1].read_bytes() == b"deck"
+    assert paths[2].read_text(encoding="utf-8") == "note"
 
 
 def test_a_pack_version_is_never_overwritten(tmp_path: Path) -> None:
@@ -399,7 +404,7 @@ def test_a_failed_pptx_leaves_no_json_of_the_version(tmp_path: Path) -> None:
     pptx.parent.mkdir()
     pptx.write_bytes(b"orphan")
     with pytest.raises(RunFolderExistsError, match=r"steerco-pack-v2\.pptx"):
-        store.write_pack_version(_record(), _pack_version(2), b"deck")
+        store.write_pack_version(_record(), _pack_version(2), RenderedPack(b"deck", "note"))
     assert not store.pack_version_path(_record(), 2).exists()
     assert pptx.read_bytes() == b"orphan"
 
@@ -428,7 +433,7 @@ def test_discarding_an_unlogged_version_removes_its_files_only(tmp_path: Path) -
     paths = store.write_pack_version(
         _record(),
         _pack_version().next_version(_pack_version().pack, _pack_version().slide_notes),
-        b"deck",
+        RenderedPack(b"deck", "note"),
     )
     store.discard_pack_version(_record(), paths)
     assert not any(path.exists() for path in paths)

@@ -2,8 +2,9 @@
 
 The view is pure data: a header (Program, week, run ID, created time, duration, request,
 labels), one data-gap notice per source operation that had a gap or quarantined records, one
-missing-analysis notice per agent step that did not complete, the report sections in order,
-and the run cost. A renderer turns it into a page; it never computes.
+missing-analysis notice per agent step that did not complete or part missing from the SteerCo
+Pack, the report sections in order, and the run cost. A renderer turns it into a page; it
+never computes.
 
 Sections are discovered, not listed: each is a domain module ``report_section_<key>.py``
 exposing ``SECTION`` (a :class:`SectionSpec`), with a template partial named after the key.
@@ -20,6 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Final, Literal
 
 from delivery_contracts.error_log import ErrorLogEntry
+from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.program import Program
 from delivery_contracts.program_config import ProgramConfig
 from delivery_contracts.source import (
@@ -37,6 +39,7 @@ from delivery_copilot.domain.tracing import RunCost
 
 if TYPE_CHECKING:
     from delivery_copilot.domain.overrides import RunReview
+    from delivery_copilot.domain.run_pack import RunPack
     from delivery_copilot.domain.run_signals import RunSignals
 
 SECTION_KEY_PATTERN: Final = r"^[a-z][a-z0-9_]*$"
@@ -91,6 +94,8 @@ class ReportInputs:
     review: RunReview | None = None
     """The run's Review Items and Overrides: own, carried from the previous final week and
     lapsed (Story 5.1); the Overrides section shows the run's own items when None."""
+    pack: RunPack | None = None
+    """The outcome of drafting the run's SteerCo Pack (Story 5.7); None when none was asked."""
 
 
 @dataclass(frozen=True)
@@ -283,18 +288,31 @@ def _program_name(snapshot: WeekSnapshot) -> str | None:
     return programs[0].name if programs else None
 
 
-def _agent_notices(agents: AgentRunSummary | None) -> tuple[AgentNotice, ...]:
-    if agents is None:
-        return ()
-    return tuple(
-        AgentNotice(
-            part=part.part,
-            role=part.role.value,
-            status=part.status_text,
-            label=analysis_label(part.part),
-            detail=part.detail,
-        )
-        for part in agents.incomplete_parts
+def _agent_notices(inputs: ReportInputs) -> tuple[AgentNotice, ...]:
+    """One notice per incomplete agent step, then one per part missing from the pack."""
+    steps = () if inputs.agents is None else inputs.agents.incomplete_parts
+    missing = () if inputs.pack is None else inputs.pack.notices
+    return (
+        *(
+            AgentNotice(
+                part=part.part,
+                role=part.role.value,
+                status=part.status_text,
+                label=analysis_label(part.part),
+                detail=part.detail,
+            )
+            for part in steps
+        ),
+        *(
+            AgentNotice(
+                part="pack",
+                role=AgentRole.PACK_WRITER.value,
+                status=notice.status,
+                label=notice.what,
+                detail=notice.detail,
+            )
+            for notice in missing
+        ),
     )
 
 
@@ -328,7 +346,7 @@ def build_run_report(inputs: ReportInputs, sections: Sequence[SectionSpec]) -> R
             for spec in specs
         ),
         run_cost=format_run_cost(inputs.run_cost),
-        agent_notices=_agent_notices(inputs.agents),
+        agent_notices=_agent_notices(inputs),
         budget_line=None if inputs.agents is None else format_budget_line(inputs.agents),
         duration=format_duration(record.created_at, record.finished_at),
     )

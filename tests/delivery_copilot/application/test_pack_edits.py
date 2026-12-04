@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -23,6 +22,7 @@ from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.application.pack_edits import (
     AppliedEdit,
+    PackRenderer,
     build_pack_edit_request,
     handle_pack_edit,
     save_first_pack_version,
@@ -44,6 +44,7 @@ from delivery_copilot.domain.pack_versions import (
     PackEditEntry,
     PackEditLog,
     PackVersion,
+    RenderedPack,
 )
 from delivery_copilot.domain.runs import RunRecord
 from delivery_copilot.domain.untrusted_text import OPEN_MARKER
@@ -152,7 +153,7 @@ def _run(
     setup: _Setup,
     request: str = "Shorten the first decision title",
     *,
-    renderer: Callable[[PackVersion], bytes] | None = None,
+    renderer: PackRenderer | None = None,
     max_budget_usd: Decimal | None = None,
 ) -> AppliedEdit:
     async def edit() -> AppliedEdit:
@@ -216,9 +217,13 @@ def test_a_renderer_writes_the_pptx_beside_the_first_version(tmp_path: Path) -> 
         store=setup.store,
         edit_log=setup.state,
         clock=_Clock(),
-        renderer=lambda version: f"deck v{version.version}".encode(),
+        renderer=lambda version: RenderedPack(f"deck v{version.version}".encode(), "note"),
     )
-    assert [p.name for p in saved.paths] == ["steerco-pack-v1.json", "steerco-pack-v1.pptx"]
+    assert [p.name for p in saved.paths] == [
+        "steerco-pack-v1.json",
+        "steerco-pack-v1.pptx",
+        "cover-message-v1.txt",
+    ]
     assert saved.paths[1].read_bytes() == b"deck v1"
 
 
@@ -390,7 +395,7 @@ def test_an_edit_log_that_cannot_be_written_leaves_no_version_file(tmp_path: Pat
     setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
     setup.state.broken_edit_log = True
     with pytest.raises(StateError, match="locked"):
-        _run(setup, renderer=lambda version: b"deck")
+        _run(setup, renderer=lambda version: RenderedPack(b"deck", "note"))
     v2 = setup.store.pack_version_path(_record(), 2)
     assert not v2.exists()
     assert not v2.with_suffix(".pptx").exists()
@@ -455,7 +460,7 @@ def test_a_renderer_renders_the_new_version_beside_its_json(tmp_path: Path) -> N
     setup = _setup(tmp_path, _edit(("decisions[0].title", CLEAN_TITLE)))
     applied = _run(
         setup,
-        renderer=lambda v: f"v{v.version}: {v.pack.decisions[0].title}".encode(),
+        renderer=lambda v: RenderedPack(f"v{v.version}: {v.pack.decisions[0].title}".encode(), "n"),
     )
     pptx = setup.store.pack_version_path(_record(), 2).with_suffix(".pptx")
     assert applied.paths[1] == pptx

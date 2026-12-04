@@ -19,7 +19,9 @@ as unverified (Story 3.9); if it revised a Claim or left one unverified, the Sig
 merged and linked again from the gated outputs. The run record's agent budget is taken after
 the gate, so it counts the revision calls. The run's Review Items (what the DM can
 override) are built from the same inputs, the Overrides carried from the previous final
-week are shown on the page, and the items are recorded with the run (FR-25, Story 5.1).
+week are shown on the page, and the items are recorded with the run (FR-25, Story 5.1). A
+run with agent calls then drafts the SteerCo Pack (:mod:`~delivery_copilot.application.run_pack`,
+Story 5.7) when given a drafter; its first version is saved once the run is recorded.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from delivery_copilot.application.agent_steps import (
 )
 from delivery_copilot.application.compute import discover_compute_steps
 from delivery_copilot.application.overrides import run_review
+from delivery_copilot.application.run_pack import PackDrafter
 from delivery_copilot.application.run_report import discover_sections
 from delivery_copilot.application.verification_gate import SupportVerifier, run_verification_gate
 from delivery_copilot.domain.agent_run import AgentRunSummary
@@ -56,7 +59,8 @@ from delivery_copilot.domain.errors import (
 from delivery_copilot.domain.history import PreviousWeek, RunHistory, continue_signals
 from delivery_copilot.domain.id_collisions import check_id_collisions
 from delivery_copilot.domain.injections import week_injections
-from delivery_copilot.domain.overrides import review_items
+from delivery_copilot.domain.overrides import ReviewItem, RunReview, review_items
+from delivery_copilot.domain.run_pack import RunPack
 from delivery_copilot.domain.run_report import ReportInputs, SectionSpec, build_run_report
 from delivery_copilot.domain.run_signals import RunSignals, build_run_signals
 from delivery_copilot.domain.runs import AgentBudgetRecord, RunRecord, WeekSnapshot, make_run_id
@@ -96,6 +100,10 @@ class StartedRun:
     """The merged Signals with the analysts' re-IDed work (Risks, CR Candidates, RAG)."""
     error_log: tuple[ErrorLogEntry, ...] = ()
     """The Error Log entries the run wrote (injections, gate findings, failed calls)."""
+    pack: RunPack | None = None
+    """The outcome of drafting the SteerCo Pack; None when the run was not asked for one."""
+    pack_paths: tuple[Path, ...] = ()
+    """The files of the pack's first version; none without a pack."""
 
 
 def _record_injections(
@@ -174,16 +182,15 @@ class _AgentOutcome:
     run_signals: RunSignals
 
 
-def _check_agents(agent_steps: Sequence[AgentStep], llm_factory: LLMFactory | None) -> None:
-    if agent_steps and llm_factory is None:
-        msg = "agent steps need an llm_factory"
-        raise ValueError(msg)
-
-
-def _check_request(request: str | None) -> None:
+def _check_arguments(
+    request: str | None, agent_steps: Sequence[AgentStep], llm_factory: LLMFactory | None
+) -> None:
     if request is not None and not request.strip():
         msg = "request must not be blank"
         raise InvalidRequestError(msg)
+    if agent_steps and llm_factory is None:
+        msg = "agent steps need an llm_factory"
+        raise ValueError(msg)
 
 
 def _served_program(programs: tuple[Program, ...], program_id: str) -> Program:
@@ -204,6 +211,22 @@ def _check_week(program: Program, week: int) -> None:
         raise WeekOutOfRangeError(msg)
 
 
+def _review(
+    state: StatePort,
+    record: RunRecord,
+    previous: PreviousWeek | None,
+    items: tuple[ReviewItem, ...],
+) -> RunReview:
+    """The run's Review Items with the Overrides carried from the previous final week."""
+    return run_review(
+        state,
+        program_id=record.program_id,
+        run_id=record.run_id,
+        previous_run_id=None if previous is None else previous.run_id,
+        items=items,
+    )
+
+
 async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use case needs
     *,
     config: ProgramConfig,
@@ -220,6 +243,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
     agent_steps: Sequence[AgentStep] = (),
     llm_factory: LLMFactory | None = None,
     support_verifier: SupportVerifier | None = None,
+    pack_drafter: PackDrafter | None = None,
 ) -> StartedRun:
     """Start the Weekly Run of ``week``: load and validate it and create its run folder.
 
@@ -242,6 +266,8 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             It is called once per run: the steps and the gate's revisions share the port.
         support_verifier: Judges Citation support in the verification gate (Story 3.10);
             None checks Claims with code only.
+        pack_drafter: Drafts the SteerCo Pack after the agent steps and saves its first
+            version; None, or a run without agent steps, has no pack.
 
     Raises:
         ValueError: If there are agent steps but no ``llm_factory``.
@@ -257,8 +283,7 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         RunReportTemplateError: If a Run Report section cannot be rendered.
         StateError: If the state cannot be read or the run cannot be recorded.
     """
-    _check_request(request)
-    _check_agents(agent_steps, llm_factory)
+    _check_arguments(request, agent_steps, llm_factory)
     steps = discover_compute_steps() if compute_steps is None else compute_steps
     program = _served_program(await source.list_programs(), config.program_id)
     _check_week(program, week)
@@ -280,20 +305,22 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         history = continue_signals(computed.signals, previous)
         computed = replace(computed, signals=history.current_signals)
         agents: AgentRunSummary | None = None
+        llm: LLMPort | None = None
+        context = AgentRunContext(
+            program_id=program.program_id,
+            run_id=run_id,
+            run_folder=run_store.run_folder(record),
+            tracer=tracer,
+        )
         if agent_steps and llm_factory is not None:
-            context = AgentRunContext(
-                program_id=program.program_id,
-                run_id=run_id,
-                run_folder=run_store.run_folder(record),
-                tracer=tracer,
-            )
+            llm = llm_factory(context)
             outcome = await _AgentRun(
                 steps=agent_steps,
                 inputs=AgentInputs(
                     record=record, snapshot=snapshot, config=config, computed=computed
                 ),
                 context=context,
-                llm=llm_factory(context),
+                llm=llm,
                 error_log=state,
                 clock=clock,
                 support_verifier=support_verifier,
@@ -326,20 +353,21 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
             run_signals=run_signals,
         )
         items = review_items(inputs)
-        review = run_review(
-            state,
-            program_id=program.program_id,
-            run_id=run_id,
-            previous_run_id=None if previous is None else previous.run_id,
-            items=items,
-        )
-        inputs = replace(inputs, review=review)
+        inputs = replace(inputs, review=_review(state, record, previous, items))
+        drafted = None
+        if pack_drafter is not None and llm is not None:
+            drafted = await pack_drafter.draft(inputs, program, llm=llm, context=context)
+            inputs = pack_drafter.with_pack(inputs, drafted, context)
+            record = inputs.record
         report = build_run_report(inputs, discover_sections() if sections is None else sections)
         html = renderer.render_run_report(report)  # before the folder: a failure leaves none
         run_folder = run_store.create_run(record)
         report_path = run_store.write_run_report(record, html)
         state.record_run(record, history, computed.registry)
         state.record_review_items(record, items)
+        saved = (
+            () if drafted is None or pack_drafter is None else pack_drafter.save(record, drafted)
+        )
     finally:
         tracer.flush()
     logger.info(
@@ -370,7 +398,9 @@ async def start_weekly_run(  # noqa: PLR0913  # one keyword per port the use cas
         computed=computed,
         history=history,
         signals=run_signals.signals,
-        agents=agents,
+        agents=inputs.agents,
         run_signals=run_signals,
         error_log=tuple(inputs.error_log),
+        pack=inputs.pack,
+        pack_paths=saved,
     )

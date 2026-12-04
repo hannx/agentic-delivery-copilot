@@ -24,11 +24,13 @@ from delivery_copilot.adapters.run_report_html import HtmlRunReportRenderer
 from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
 from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
 from delivery_copilot.application.finance_analyst import finance_analyst_step
 from delivery_copilot.application.overrides import RecordedOverride, handle_override
 from delivery_copilot.application.risk_analyst import risk_analyst_step
+from delivery_copilot.application.run_pack import PackDrafter
 from delivery_copilot.application.scope_analyst import scope_analyst_step
 from delivery_copilot.application.weekly_run import StartedRun, TracerFactory, start_weekly_run
 from delivery_copilot.bootstrap.llm import LLMMode, build_guarded_llm
@@ -128,6 +130,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     llm_mode: LLMMode = "live",
     agent_steps: Sequence[AgentStep] | None = None,
     llm_factory: LLMFactory | None = None,
+    draft_pack: bool = True,
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
 
@@ -136,6 +139,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     None the run makes the Weekly Run's analyst calls (:func:`weekly_agent_steps`); ``()``
     makes it code-only. The calls go through a port guarded by the run's hooks
     (``llm_mode``), or through ``llm_factory`` when one is given (tests pass a fake model).
+    A run with analyst calls then drafts the SteerCo Pack, unless ``draft_pack`` is False.
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -155,7 +159,9 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
         return build_tracer(run_id, env)
 
     state = SqliteState(runs_dir)
+    run_store = FileRunStore(runs_dir)
     run_clock = clock or SystemClock()
+    drafter = PackDrafter(state, run_store, PptxSteercoRenderer(), run_clock)
     run_llm_factory = llm_factory or functools.partial(
         build_guarded_llm,
         config=config,
@@ -172,13 +178,14 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
             week=week,
             request=request,
             source=source,
-            run_store=FileRunStore(runs_dir),
+            run_store=run_store,
             state=state,
             clock=run_clock,
             tracer_factory=tracer_factory or default_tracer,
             renderer=HtmlRunReportRenderer(),
             agent_steps=weekly_agent_steps(config) if agent_steps is None else tuple(agent_steps),
             llm_factory=run_llm_factory,
+            pack_drafter=drafter if draft_pack else None,
         )
 
     return anyio.run(start)

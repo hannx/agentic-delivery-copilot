@@ -210,6 +210,7 @@ def _run(  # the run's options a test varies
     disabled: tuple[SourceOperation, ...] = (),
 ) -> StartedRun:
     return run_weekly(
+        draft_pack=False,
         program_id="PRG-ERP",
         week=week,
         request=request,

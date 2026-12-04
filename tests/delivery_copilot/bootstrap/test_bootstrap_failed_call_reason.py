@@ -88,6 +88,7 @@ def test_a_rejected_call_shows_its_redacted_reason_in_log_error_log_and_page(
 
     with caplog.at_level(logging.WARNING):
         started = run_weekly(
+            draft_pack=False,
             program_id="PRG-ERP",
             week=5,
             config_dir=config_dir,

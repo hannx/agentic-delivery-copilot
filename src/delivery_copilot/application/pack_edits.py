@@ -23,6 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Final
 
+from delivery_contracts.cover_message import CoverMessageOutput
 from delivery_contracts.facts import FactAudience, FactRegistry
 from delivery_contracts.model_roles import AgentRole
 from delivery_contracts.pack_editor import PackEditOutput
@@ -56,6 +57,7 @@ from delivery_copilot.domain.pack_versions import (
     PackEditEntry,
     PackEditLog,
     PackVersion,
+    RenderedPack,
     first_version_entry,
 )
 from delivery_copilot.domain.runs import RunRecord
@@ -68,8 +70,8 @@ from delivery_copilot.ports.state import ErrorLogPort, PackEditLogPort, PackEdit
 PACK_EDITOR_PROMPT: Final = "pack_editor"
 ERROR_DETAIL: Final = "Pack edit to version {version}: {detail}"
 
-PackRenderer = Callable[[PackVersion], bytes]
-"""Renders a version as a .pptx; the CLI has none (building the deck needs the week)."""
+PackRenderer = Callable[[PackVersion], RenderedPack]
+"""Renders a version's .pptx and cover message text."""
 EditorFactory = Callable[[RunRecord], LLMPort]
 """Builds the run's guarded LLMPort once the run is known to be editable."""
 
@@ -153,8 +155,9 @@ def save_first_pack_version(  # noqa: PLR0913  # the draft, its run and every po
     edit_log: PackEditLogPort,
     clock: Clock,
     renderer: PackRenderer | None = None,
+    cover_message: CoverMessageOutput | None = None,
 ) -> SavedVersion:
-    """Write ``draft`` as version 1 of the run's pack and log it as the first draft.
+    """Write ``draft`` and its cover message as version 1 of the pack; log the first draft.
 
     Raises:
         PackEditRejectedError: If the run's pack already has a version.
@@ -165,7 +168,7 @@ def save_first_pack_version(  # noqa: PLR0913  # the draft, its run and every po
     if edit_log.pack_edit_log(record.program_id, record.run_id).version_count:
         msg = f"run {record.run_id} already has a SteerCo Pack draft; edit it instead"
         raise PackEditRejectedError(msg)
-    version = PackVersion.from_draft(draft, FIRST_VERSION)
+    version = PackVersion.from_draft(draft, FIRST_VERSION, cover_message)
     paths = store.write_pack_version(
         record, version, None if renderer is None else renderer(version)
     )
@@ -300,8 +303,8 @@ async def handle_pack_edit(  # noqa: PLR0913  # the command and every port used
         warnings=check.kinds,
         recorded_at=clock.now(),
     )
-    pptx = None if renderer is None else renderer(applied.version)
-    paths = store.write_pack_version(record, applied.version, pptx)
+    rendered = None if renderer is None else renderer(applied.version)
+    paths = store.write_pack_version(record, applied.version, rendered)
     _log_or_remove(state, store, entry, (record, paths))
     _record_failures(state, check.failures, entry=entry)
     logger.info(  # locations and kinds only: never the pack's text or the DM's request

@@ -155,6 +155,14 @@ class PackEditEntry(ContractModel):
     recorded_at: AwareDatetime
 
 
+@dataclass(frozen=True)
+class RenderedPack:
+    """The files of a version a person opens: the .pptx and the cover message's text."""
+
+    pptx: bytes
+    cover_text: str
+
+
 def first_version_entry(program_id: str, run_id: str, recorded_at: datetime) -> PackEditEntry:
     """Return the edit-log entry of version 1, the Pack writer's first draft."""
     return PackEditEntry(

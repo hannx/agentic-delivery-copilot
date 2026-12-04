@@ -5,8 +5,8 @@ pattern again here, and the folder must resolve inside the runs root. An existin
 is never overwritten. A Follow-up Run (Story 6.2) gets its own folder
 ``<run folder>/followups/<followup_id>/``, created exclusively, beside ``review/`` and
 ``final/`` and never inside them. The SteerCo Pack's numbered versions (Story 5.6) are
-``review/pack/steerco-pack-v<n>.json`` (and a ``.pptx`` beside one when rendered), each
-created exclusively.
+``review/pack/steerco-pack-v<n>.json``, with its ``.pptx`` and ``cover-message-v<n>.txt``
+beside it when rendered, each created exclusively.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from delivery_copilot.domain.followup import (
     FollowupRecord,
 )
 from delivery_copilot.domain.history import TrackedSignal
-from delivery_copilot.domain.pack_versions import PackVersion
+from delivery_copilot.domain.pack_versions import PackVersion, RenderedPack
 from delivery_copilot.domain.runs import RunRecord
 
 RUN_RECORD_FILE: Final = "run.json"
@@ -53,6 +53,7 @@ FOLLOWUP_REPORT_FILE: Final = "followup-report.html"
 FOLLOWUP_FILE: Final = "followup.json"
 PACK_FOLDER: Final = "pack"
 PACK_VERSION_NAME: Final = "steerco-pack-v{version}"
+COVER_VERSION_NAME: Final = "cover-message-v{version}.txt"
 JSON_SUFFIX: Final = ".json"
 PPTX_SUFFIX: Final = ".pptx"
 _FOLLOWUP_ID: Final = re.compile(FOLLOWUP_ID_PATTERN)
@@ -198,9 +199,9 @@ class FileRunStore:
         return self._folder(record) / REVIEW_FOLDER / PACK_FOLDER / f"{name}{JSON_SUFFIX}"
 
     def write_pack_version(
-        self, record: RunRecord, version: PackVersion, pptx: bytes | None = None
+        self, record: RunRecord, version: PackVersion, rendered: RenderedPack | None = None
     ) -> tuple[Path, ...]:
-        """Write ``version`` as JSON, and ``pptx`` beside it if given; return the files.
+        """Write ``version`` as JSON, and its rendered files beside it; return the files.
 
         Raises:
             ValueError: If a name is not simple or the folder would lie outside the root.
@@ -213,8 +214,10 @@ class FileRunStore:
             raise RunNotInReviewError(msg)
         path.parent.mkdir(exist_ok=True)
         files = {path: version.model_dump_json(indent=2).encode("utf-8") + b"\n"}
-        if pptx is not None:
-            files[path.with_suffix(PPTX_SUFFIX)] = pptx
+        if rendered is not None:
+            files[path.with_suffix(PPTX_SUFFIX)] = rendered.pptx
+            cover = path.with_name(COVER_VERSION_NAME.format(version=version.version))
+            files[cover] = rendered.cover_text.encode("utf-8")
         written: list[Path] = []
         try:
             for target, content in files.items():

@@ -250,6 +250,22 @@ def _comparison(started: StartedRun) -> str:
     return f"Compared with final week {previous.week} (run {previous.run_id})."
 
 
+def _pack_lines(started: StartedRun) -> list[str]:
+    """The run's SteerCo Pack and how to change it, and what is missing; none if not asked for."""
+    pack = started.pack
+    if pack is None:
+        return []
+    lines = [f"Notice: {notice.text}" for notice in pack.notices]
+    if pack.version is not None:
+        lines = [
+            f"SteerCo Pack version {pack.version.version} ({len(pack.open_items)} open items):",
+            *(f"- {path}" for path in started.pack_paths),
+            f'Change it with: copilot edit --run {started.record.run_id} "<request>"',
+            *lines,
+        ]
+    return lines
+
+
 def _followup_text(answered: AnsweredFollowup) -> str:
     followup = answered.followup
     return "\n".join(
@@ -394,7 +410,8 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             f"{len(record.gaps)} data gaps)"
         )
         typer.echo(f"Run Report: {started.report_path}")
-        typer.echo(_comparison(started))
+        for line in (_comparison(started), *_pack_lines(started)):
+            typer.echo(line)
 
     @app.command()
     def finalise(
