@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -10,7 +11,7 @@ from decimal import Decimal
 import pytest
 
 from delivery_copilot.domain.tracing import Usage
-from evals.judge.mistral import HttpResponse, MistralJudge
+from evals.judge.mistral import HttpResponse, HttpsTransport, MistralJudge
 from evals.judge.port import (
     JudgeAccountError,
     JudgeCallFailedError,
@@ -142,6 +143,7 @@ def test_a_cut_off_reply_and_a_body_without_choices_are_refused() -> None:
         ({"retry-after": "900"}, 10),  # capped
         ({"retry-after": "soon"}, 2),  # unreadable: the first backoff wait
         ({"retry-after": "nan"}, 2),
+        ({"retry-after": "Fri, 04 Dec 2026 09:00:05 +999999999999999999"}, 2),
         ({}, 2),
     ],
 )
@@ -215,3 +217,47 @@ def test_a_key_that_cannot_be_a_key_is_refused_without_showing_it(key: str) -> N
 
 def test_the_key_is_not_in_the_judges_repr() -> None:
     assert KEY not in repr(_judge(_Transport()))
+
+
+def test_an_explained_refusal_is_read_from_detail_too() -> None:
+    body = json.dumps({"detail": [{"msg": "unknown field"}]}).encode()
+
+    with pytest.raises(JudgeCallFailedError, match="unknown field"):
+        _judge(_Transport(HttpResponse(422, {}, body))).score(REQUEST)
+
+
+def test_the_real_transport_sends_the_request_as_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[object] = []
+
+    class _Response:
+        status = 200
+
+        def getheaders(self) -> list[tuple[str, str]]:
+            return [("X-A", "b")]
+
+        def read(self) -> bytes:
+            return b"{}"
+
+    class _Connection:
+        def __init__(self, host: str, *, timeout: float) -> None:
+            calls.append((host, timeout))
+
+        def request(self, method: str, path: str, *, body: bytes, headers: object) -> None:
+            calls.append((method, path, body, headers))
+
+        def getresponse(self) -> _Response:
+            return _Response()
+
+        def close(self) -> None:
+            calls.append("closed")
+
+    monkeypatch.setattr(http.client, "HTTPSConnection", _Connection)
+
+    response = HttpsTransport(7.0).post({"A": "1"}, b"body")
+
+    assert response == HttpResponse(200, {"X-A": "b"}, b"{}")
+    assert calls == [
+        ("api.mistral.ai", 7.0),
+        ("POST", "/v1/chat/completions", b"body", {"A": "1"}),
+        "closed",
+    ]

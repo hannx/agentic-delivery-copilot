@@ -261,10 +261,10 @@ class MistralJudge:
             return float(value)
         try:
             until = email.utils.parsedate_to_datetime(value)
-        except ValueError:
+            until = until if until.tzinfo else until.replace(tzinfo=UTC)
+            return math.ceil(max((until - self._now()).total_seconds(), 0))
+        except (ValueError, OverflowError):
             return None
-        until = until if until.tzinfo else until.replace(tzinfo=UTC)
-        return math.ceil(max((until - self._now()).total_seconds(), 0))
 
     def _result(self, response: HttpResponse) -> JudgeReply:
         if response.status == HTTPStatus.OK:
@@ -274,7 +274,7 @@ class MistralJudge:
         if response.status in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}:
             raise JudgeAccountError(KEY_REFUSED, Usage())
         data = _json(response.body)
-        detail = data.get("message") if isinstance(data, dict) else None
+        detail = (data.get("message") or data.get("detail")) if isinstance(data, dict) else None
         text = one_line(str(detail or "no reason given").replace(self._key, "[SECRET]"))
         msg = f"the judge's API refused the request (HTTP {response.status}): {text[:MAX_DETAIL]}"
         raise JudgeCallFailedError(msg, Usage())
