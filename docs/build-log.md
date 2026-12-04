@@ -22,7 +22,7 @@ How this project is built with AI: which agent did what, where a human decided, 
 
 ## Story entries
 
-One row per finished story (and 7.3 and 7.6, in owner review) and fix. "Caught" names what the independent review or the tests found before the change was accepted. Counts come from each spec's Review Triage Log (total: high, medium, low, false, and maybe-false when non-zero); bracketed notes explain rows the verdict line does not add up.
+One row per finished story (and 7.6, in owner review) and fix. "Caught" names what the independent review or the tests found before the change was accepted. Counts come from each spec's Review Triage Log (total: high, medium, low, false, and maybe-false when non-zero); bracketed notes explain rows the verdict line does not add up.
 
 | Story | Asked | Built | Caught by review or tests | Spec |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ One row per finished story (and 7.3 and 7.6, in owner review) and fix. "Caught" 
 | 6.1 | Deterministic query tools that register results as facts | Query tools for the Follow-up Run | 29 findings: 0 high, 8 medium, 14 low, 4 false, 3 maybe-false. The same fact ID twice in one batch was silently dropped; a Pareto share could exceed 100% | [spec](../_bmad-output/implementation-artifacts/spec-6-1-deterministic-query-tools-that-register-their-results-as-facts.md) |
 | 6.2 | Follow-up orchestrator with SDK subagents | Follow-up Run orchestrator | 32 findings: 0 high, 9 medium, 13 low, 3 false, 7 maybe-false. A Follow-up ID clash was found only after the model was paid; a truthy `run_in_background` passed the hook | [spec](../_bmad-output/implementation-artifacts/spec-6-2-follow-up-orchestrator-with-sdk-subagents.md) |
 | 6.3 | Follow-up eval case | Follow-up eval | 32 findings: 0 high, 7 medium, 15 low, 10 false. Non-Copilot errors crashed the eval and lost `result.json`; Follow-up cost was missing from Spend | [spec](../_bmad-output/implementation-artifacts/spec-6-3-follow-up-eval-case.md) |
-| 7.3 | (status: in owner review) Operating model note | `docs/operating-model.md` (details above) | 47 findings: 1 high, 13 medium, 25 low, 8 false. High: a misquoted source on the G-4 reason. Owner review pending | [spec](../_bmad-output/implementation-artifacts/spec-7-3-operating-model-note.md) |
+| 7.3 | Operating model note | `docs/operating-model.md` (details above) | 47 findings: 1 high, 13 medium, 25 low, 8 false. High: a misquoted source on the G-4 reason. Approved by the owner on 4 Dec 2026 | [spec](../_bmad-output/implementation-artifacts/spec-7-3-operating-model-note.md) |
 | 7.4 | Architecture section and five ADRs | Five ADRs and the README Architecture section (details above) | 24 findings: 0 high, 8 medium, 10 low, 6 false (corrected in 79cfe80). ADR 0005 described the unbuilt MessagingPort in the present tense | [spec](../_bmad-output/implementation-artifacts/spec-7-4-architecture-section-and-five-adrs.md) |
 | 7.6 | (status: in owner review) Build-log write-ups of caught failures | This log's story entries, write-ups and failure catalogue (details above) | 29 findings: 0 high, 7 medium, 18 low, 2 false, 2 maybe-false. An accuracy audit checked all 41 count lines against the specs, plus test names, outside figures and commit hashes. Owner review pending | [spec](../_bmad-output/implementation-artifacts/spec-7-6-build-log-write-ups-of-caught-failures.md) |
 

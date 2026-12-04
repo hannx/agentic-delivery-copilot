@@ -47,6 +47,7 @@ A story joins a wave only when everything it reads already exists on `main`. Two
 | 24 | 5.3 | Started 2026-12-03 on the owner's "Start wave 24". Reads 5.2's pack model (merged); 5.3 owns the Pack writer agent, its prompt and the SteerCo guideline Skill file; no other story is in flight |
 | 25 | 5.4, 5.5 | Started 2026-12-03 on the owner's "Start wave 25". Both read 5.3's Pack writer (merged). 5.4 owns the cover message (new module); 5.5 owns the client-safe and number checks and the pack revise loop. 5.5 checks any client text it is given; the coordinator wires 5.4's cover message into 5.5's checks after both merge. 5.5's judge-scored tone eval waits for 4.3 |
 | 26 | 5.6 | Started 2026-12-03 on the owner's "let's do 1 more story" (weekly usage 59%, one story only). Reads 5.3's Pack writer and 5.5's checks (merged); 5.6 owns the pack editor call, numbered versions under `review/` and the edit log. 5.7 (finalise, send copy) follows and uses its versions and edit log. Merged 2c3c69c on 2026-12-03 |
+| 27 | 5.7 | Started 2026-12-04 on the owner's "Start wave 27". Reads 5.5's checks and 5.6's versions and edit log (merged). 5.7 owns readiness checks, pack finalisation and the send copy, and also the missing step that saves a drafted pack into a real run (no other story owns it) |
 | 17 | 3.10 | Citation support verifier enters 3.9's revise loop. **Owner step:** label 20-30 Claim-source pairs |
 
 Epics 4 to 7 are planned into waves when Epic 3 is merged.
