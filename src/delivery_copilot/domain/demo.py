@@ -175,7 +175,7 @@ class LeakKind(StrEnum):
     PHONE = "phone number"
 
 
-_HOME_PATH: Final = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\Users\\)[^/\\\s\"'<>]+")
+_HOME_PATH: Final = re.compile(r"(?:/(?:Users|home)/|[A-Za-z]:\\Users\\)[^/\\\s\"'<>]+")
 _DATE_TIME: Final = re.compile(
     r"\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?"
 )

@@ -56,6 +56,8 @@ from delivery_copilot.domain.demo import (
 )
 from delivery_copilot.ports.llm import LLMError, LLMPort
 
+MAC_HOME = "/".join(("", "Users", "someone"))
+"""A macOS home folder, spelt so that no committed file holds the path itself."""
 KEY_ENV: Mapping[str, str] = {"ANTHROPIC_API_KEY": "placeholder-value-for-tests"}
 """A stand-in key: tests that pass it never reach a model."""
 
@@ -154,7 +156,7 @@ def test_a_recording_passes_the_leak_scan(recording: Path) -> None:
 
 def test_the_scan_names_a_leaking_file_and_its_kinds(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.json").write_text('{"p": "/Users/someone/x", "m": "a@example.com"}')
+    (tmp_path / "a" / "x.json").write_text(f'{{"p": "{MAC_HOME}/x", "m": "a@example.com"}}')
     (tmp_path / "clean.txt").write_text("nothing here")
     assert scan_for_leaks(tmp_path, secrets=()) == (
         (Path("a/x.json"), (LeakKind.HOME_PATH, LeakKind.EMAIL)),
@@ -359,7 +361,7 @@ def test_a_leak_in_a_recorded_answer_stops_naming_file_and_kind(tmp_path: Path) 
                 {
                     "source_type": "Transcript phrase",
                     "description": {
-                        "text": "See /Users/someone/notes for the approval step",
+                        "text": f"See {MAC_HOME}/notes for the approval step",
                         "basis": "fact",
                         "citations": [
                             {

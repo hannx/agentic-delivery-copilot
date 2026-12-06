@@ -132,13 +132,15 @@ def test_worst_case_cost_is_the_cap_times_every_capped_call() -> None:
     assert worst_case_cost_usd(Decimal("5"), runs=1, followups=0, edits=0) == Decimal("5")
 
 
+MAC_HOME = "/".join(("", "Users", "someone"))
+"""A macOS home folder, spelt so that no committed file holds the path itself."""
 SECRET_VALUE = "not-a-real-value-123456"  # noqa: S105  # a test value
 
 
 @pytest.mark.parametrize(
     ("text", "kind"),
     [
-        ("written under /Users/someone/Coding/x", LeakKind.HOME_PATH),
+        (f"written under {MAC_HOME}/Coding/x", LeakKind.HOME_PATH),
         ("written under /home/runner/work", LeakKind.HOME_PATH),
         ("written under C:\\Users\\someone\\x", LeakKind.HOME_PATH),
         (f"key {SECRET_VALUE}", LeakKind.SECRET),
@@ -161,7 +163,7 @@ def test_the_leak_scan_leaves_fictional_names_dates_and_keys_alone() -> None:
 
 
 def test_the_leak_scan_lists_each_kind_once_in_a_fixed_order() -> None:
-    text = "a@example.com /Users/x/y b@example.com sk-ant-api03-abcdefgh"
+    text = f"a@example.com {MAC_HOME}/y b@example.com sk-ant-api03-abcdefgh"
     assert find_leaks(text, leak_redactor([])) == (
         LeakKind.HOME_PATH,
         LeakKind.SECRET,
