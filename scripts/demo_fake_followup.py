@@ -19,12 +19,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
+from claude_agent_sdk import SdkMcpTool
 from demo_fake_run import DEMO_RUNS_DIR, in_process_source
 from pydantic import BaseModel
 
 from delivery_contracts.claim_revision import ClaimRevisionOutput
 from delivery_contracts.followup import FollowupAnswer
-from delivery_copilot.agents.query_tools import rank_skus_tool
+from delivery_copilot.agents.query_tools import RANK_SKUS, rank_skus_tool
 from delivery_copilot.application.agent_steps import AgentRunContext
 from delivery_copilot.application.followup import AnsweredFollowup
 from delivery_copilot.bootstrap.followup import ask_weekly
@@ -92,6 +93,8 @@ class FakeOrchestrator:
         literal_claim: Add a Claim holding a literal number, for the gate to catch.
         revisions: What each revision call returns, in order; then no change.
         error: Raised by the first call instead of answering (a model failure or a stop).
+        tools: The toolbox whose ranking tool it calls, as the SDK would; the product's
+            ranking tool if it has none.
     """
 
     def __init__(
@@ -101,12 +104,14 @@ class FakeOrchestrator:
         literal_claim: bool = False,
         revisions: Sequence[ClaimRevisionOutput] = (),
         error: BaseException | None = None,
+        tools: Sequence[SdkMcpTool[Any]] = (),
     ) -> None:
         """Script the fake's answers."""
         self.tracer = tracer
         self.literal_claim = literal_claim
         self.revisions = deque(revisions)
         self.error = error
+        self.ranking_tool = next((t for t in tools if t.name == RANK_SKUS), rank_skus_tool)
         # Any: requests ask for different output schemas.
         self.requests: list[LLMRequest[Any]] = []
 
@@ -133,7 +138,7 @@ class FakeOrchestrator:
         return output
 
     async def _answer(self) -> FollowupAnswer:
-        result = await rank_skus_tool.handler({})
+        result = await self.ranking_tool.handler({})
         [content] = result["content"]
         if result.get("is_error"):
             msg = f"the ranking tool gave no answer: {content['text']}"
