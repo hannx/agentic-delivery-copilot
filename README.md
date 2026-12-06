@@ -235,3 +235,7 @@ Decisions and their reasons: [five ADRs](docs/adr/README.md). More diagrams: [`d
 - `evals/` — answer key, golden dataset, rubrics, eval runner
 - `tests/` — mirrors `src/` and `evals/`
 - `scripts/` — repository tooling (domain coverage gate, Langfuse smoke check, fake-analyst demo run)
+
+## Demo
+
+`uv run copilot demo` replays UJ-1 offline in under 3 minutes, with no API key, network or cost: weekly Run Reports, an Override with a reason, a Follow-up question, pack edits and the finalised SteerCo Pack, all from a committed recording of real model calls. Every line, page and the index at `out/demo/index.html` says it was replayed. The owner records it once with `uv run copilot demo --record` (asks first; worst case USD 25 from the spend caps). Until then, `uv run copilot demo --recording tests/fixtures/demo_fake_recording --allow-fake-model` replays a recording made with a fake model, labelled `FAKE MODEL`. How to record, re-record and run a week live: [`docs/demo.md`](docs/demo.md).
