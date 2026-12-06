@@ -1,0 +1,25 @@
+{
+  "input_sha256": "b041915e49a4273c1d2eb4c01cb2b1ae2ecdd83d39290941efd62a0200c4e045",
+  "request": {
+    "schema_title": "PackEditOutput",
+    "system_prompt_sha256": "4441275695b6a9afbc4a0a966d3f5f12aab70de8faa70397aec3f143e671883b",
+    "user_prompt_sha256": "075549ac43960bd1b9ae874ddc2856f4236b94d01fe7b8574555e63f222fbc4d"
+  },
+  "response": {
+    "changes": [
+      {
+        "citations": null,
+        "location": "benefits.title",
+        "new_text": "Benefits tracking starts after go-live"
+      },
+      {
+        "citations": null,
+        "location": "notes.benefits[0]",
+        "new_text": "Say that tracking starts after go-live."
+      }
+    ],
+    "summary": "Benefits timing stated"
+  },
+  "role": "conversational_editor",
+  "tool_calls": []
+}

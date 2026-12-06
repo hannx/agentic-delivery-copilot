@@ -1,4 +1,4 @@
-"""The ``copilot`` command line (AD-13): run, finalise, override, ask, edit, eval, eval-report.
+"""The ``copilot`` command line (AD-13): run, finalise, override, ask, edit, demo, eval, more.
 
 ``copilot run --program <id> --week <n>`` starts a Weekly Run and says which final week it was
 compared with; ``copilot finalise --run <run_id>`` makes a run final once its SteerCo Pack is
@@ -21,10 +21,12 @@ missed (SM-C3). ``copilot report-miss`` logs such an error on a recorded run
 (``cli/report_miss.py``, Story 5.8). ``copilot edit --run <run_id> "<request>"`` changes the
 run's SteerCo Pack draft in plain language and writes its next version (``cli/edit.py``, Story
 5.6); ``copilot justify-number`` keeps a pack number that differs from its source
-(``cli/justify_number.py``, Story 5.7). ``copilot eval-report`` writes ``evals/report.md`` from
-the stored eval results, with no model call (Story 4.5). This module is the one declared place
-where product code imports ``evals`` (``evals.command`` and ``evals.report_command``): it wires
-the composition root's week runner into the eval, so ``evals`` never imports adapters.
+(``cli/justify_number.py``, Story 5.7). ``copilot demo`` replays UJ-1 offline from its
+recording, records it, or runs one week live (``cli/demo.py``, Story 7.1). ``copilot
+eval-report`` writes ``evals/report.md`` from the stored eval results, with no model call
+(Story 4.5). This module is the one declared place where product code imports ``evals``
+(``evals.command`` and ``evals.report_command``): it wires the composition root's week runner
+into the eval, so ``evals`` never imports adapters.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from delivery_contracts.source import SourceOperation
 from delivery_copilot.application.finalise import FinalisedRun
 from delivery_copilot.application.followup import AnsweredFollowup
 from delivery_copilot.application.weekly_run import StartedRun
+from delivery_copilot.bootstrap.demo import run_demo
 from delivery_copilot.bootstrap.eval_run import (
     DEFAULT_EVAL_ROOT,
     EvalFollowupAsker,
@@ -60,6 +63,7 @@ from delivery_copilot.bootstrap.weekly_run import (
     override_weekly,
     run_weekly,
 )
+from delivery_copilot.cli.demo import Demo, add_demo
 from delivery_copilot.cli.edit import Editor, add_edit
 from delivery_copilot.cli.justify_number import Justifier, add_justify_number
 from delivery_copilot.cli.override import Overrider, build_override_app
@@ -335,6 +339,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     eval_reporter: Callable[..., int] = report_evals,
     editor: Editor = edit_pack_weekly,
     justifier: Justifier = justify_number_weekly,
+    demo: Demo = run_demo,
 ) -> typer.Typer:
     """Return the ``copilot`` app.
 
@@ -349,6 +354,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             tests.
         editor: Applies the DM's edit to a run's SteerCo Pack; replaced by a fake in tests.
         justifier: Records a justified pack number; replaced by a fake in tests.
+        demo: Replays, records or runs the UJ-1 demo; replaced by a fake in tests.
         env: Where secrets are read; ``os.environ`` if None.
         configure: Sets up redacted logging from ``env``.
     """
@@ -358,6 +364,7 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
     add_report_miss(app, reporter, env, configure)
     add_edit(app, editor, env, configure)
     add_justify_number(app, justifier, env, configure)
+    add_demo(app, demo, env, configure)
     _add_eval(app, evaluator, env, configure)
     _add_eval_report(app, eval_reporter, env, configure)
 

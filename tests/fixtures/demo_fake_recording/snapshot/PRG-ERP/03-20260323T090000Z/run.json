@@ -1,0 +1,125 @@
+{
+  "run_id": "03-20260323T090000Z",
+  "program_id": "PRG-ERP",
+  "week": 3,
+  "request": null,
+  "status": "review",
+  "created_at": "2026-03-23T09:00:00Z",
+  "datasets": [
+    {
+      "name": "assumptions",
+      "valid_count": 8,
+      "quarantined_count": 0
+    },
+    {
+      "name": "change_requests",
+      "valid_count": 2,
+      "quarantined_count": 0
+    },
+    {
+      "name": "contingency_drawdowns",
+      "valid_count": 2,
+      "quarantined_count": 0
+    },
+    {
+      "name": "contingency_reserve",
+      "valid_count": 1,
+      "quarantined_count": 0
+    },
+    {
+      "name": "contract",
+      "valid_count": 1,
+      "quarantined_count": 0
+    },
+    {
+      "name": "dependencies",
+      "valid_count": 10,
+      "quarantined_count": 0
+    },
+    {
+      "name": "master_data_tables",
+      "valid_count": 18,
+      "quarantined_count": 0
+    },
+    {
+      "name": "milestone_payments",
+      "valid_count": 5,
+      "quarantined_count": 0
+    },
+    {
+      "name": "milestones",
+      "valid_count": 5,
+      "quarantined_count": 0
+    },
+    {
+      "name": "people",
+      "valid_count": 30,
+      "quarantined_count": 0
+    },
+    {
+      "name": "planned_value",
+      "valid_count": 249,
+      "quarantined_count": 0
+    },
+    {
+      "name": "program",
+      "valid_count": 1,
+      "quarantined_count": 0
+    },
+    {
+      "name": "rate_card",
+      "valid_count": 14,
+      "quarantined_count": 0
+    },
+    {
+      "name": "skus",
+      "valid_count": 40,
+      "quarantined_count": 0
+    },
+    {
+      "name": "staffing",
+      "valid_count": 90,
+      "quarantined_count": 0
+    },
+    {
+      "name": "transcripts",
+      "valid_count": 12,
+      "quarantined_count": 0
+    },
+    {
+      "name": "uat_scenarios",
+      "valid_count": 60,
+      "quarantined_count": 0
+    },
+    {
+      "name": "work_items",
+      "valid_count": 170,
+      "quarantined_count": 0
+    },
+    {
+      "name": "workstream_budgets",
+      "valid_count": 4,
+      "quarantined_count": 0
+    },
+    {
+      "name": "workstreams",
+      "valid_count": 4,
+      "quarantined_count": 0
+    }
+  ],
+  "gaps": [],
+  "source": {
+    "kind": "mcp_stdio",
+    "module": "mcp_delivery_data.server",
+    "args": [
+      "--seed",
+      "42"
+    ],
+    "timeout_seconds": 30.0,
+    "disabled_operations": []
+  },
+  "config_sha256": "ffd86578c6ba2be30c04abe1c2cd3f8beecc0fab9c4a2836f9f112432b615a2b",
+  "agent_budget": null,
+  "finished_at": "2026-03-23T09:00:01Z",
+  "pack_context": null
+}

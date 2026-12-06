@@ -1,0 +1,30 @@
+{
+  "input_sha256": "d11a3f5af821ba8b47a87a40f68e7037cdd9f4e440756036bb03de6b9314b0fb",
+  "request": {
+    "schema_title": "SupportVerdicts",
+    "system_prompt_sha256": "5ddc22d08f4bc96c4cf31f7e1f119fca217e0e50d0a949e1d2dd7248611cb394",
+    "user_prompt_sha256": "852b25393f07497d98f30490cc7b8e70b8b370975ca746bc7aadea9fc60be250"
+  },
+  "response": {
+    "verdicts": [
+      {
+        "claim_id": "C1",
+        "finding": "supported"
+      },
+      {
+        "claim_id": "C2",
+        "finding": "supported"
+      },
+      {
+        "claim_id": "C3",
+        "finding": "supported"
+      },
+      {
+        "claim_id": "C4",
+        "finding": "supported"
+      }
+    ]
+  },
+  "role": "support_verifier",
+  "tool_calls": []
+}

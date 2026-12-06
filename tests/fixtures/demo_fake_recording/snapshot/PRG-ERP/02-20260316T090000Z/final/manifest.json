@@ -1,0 +1,12 @@
+{
+  "run_id": "02-20260316T090000Z",
+  "program_id": "PRG-ERP",
+  "week": 2,
+  "status": "final",
+  "finalised_at": "2026-03-16T09:10:00+00:00",
+  "files": {
+    "run-report.html": "ac0797fa47a7bbbf3c04e832b4033ab700762a6f06c4b10de73565c5919c7974",
+    "fact-registry.json": "215c897b708390f806dd0a28a30bd32a1a9a5532a49dd3853f1b4916feeed181",
+    "signals.json": "4b640c6fabab71dd03a70d87de74d052638c7d544106daeca8fa3ca871848c95"
+  }
+}

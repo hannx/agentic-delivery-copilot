@@ -1,0 +1,51 @@
+{
+  "input_sha256": "2001adf8ad1f38465cc4146f0f53e6bbd5c7ad5ed0a507f72dd55948b4dae45c",
+  "request": {
+    "schema_title": "FollowupAnswer",
+    "system_prompt_sha256": "e40e41f87aabd766ca9c9cad19d43f503b59aee56daae7a76715268f7b9f6674",
+    "user_prompt_sha256": "5bec58c50e65918d1781fb946a00d459039695494e4fc28bf2762a0bd6fff454"
+  },
+  "response": {
+    "claims": [
+      {
+        "answers_request": true,
+        "basis": "fact",
+        "citations": [
+          {
+            "fact_id": "pareto_sku_count.program",
+            "kind": "fact"
+          },
+          {
+            "fact_id": "pareto_scenario_share.program",
+            "kind": "fact"
+          },
+          {
+            "fact_id": "uat_blocked_scenarios.program",
+            "kind": "fact"
+          }
+        ],
+        "text": "[[fact:pareto_sku_count.program]] of [[fact:sku_count.program]] SKUs (SKU-11526, SKU-29484, SKU-95848, SKU-24802, SKU-30568, SKU-39358, SKU-91033, SKU-63907) are the primary blockers of [[fact:pareto_scenario_share.program]] of the [[fact:uat_blocked_scenarios.program]] blocked UAT scenarios."
+      },
+      {
+        "answers_request": true,
+        "basis": "inference",
+        "citations": [
+          {
+            "fact_id": "pareto_scenario_share.program",
+            "kind": "fact"
+          }
+        ],
+        "text": "Cleansing these SKUs first would unblock most of UAT."
+      }
+    ],
+    "signals": [],
+    "suspected_injections": []
+  },
+  "role": "followup_orchestrator",
+  "tool_calls": [
+    {
+      "arguments": {},
+      "name": "rank_skus_by_blocked_uat_scenarios"
+    }
+  ]
+}

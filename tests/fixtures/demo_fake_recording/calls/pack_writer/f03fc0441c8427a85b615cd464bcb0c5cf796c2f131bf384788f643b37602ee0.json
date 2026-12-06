@@ -1,0 +1,57 @@
+{
+  "input_sha256": "f03fc0441c8427a85b615cd464bcb0c5cf796c2f131bf384788f643b37602ee0",
+  "request": {
+    "schema_title": "PackRestOutput",
+    "system_prompt_sha256": "7eab30fd6e334a391b0a350867c50a0352ca10b84fc78e4ed2c6c9fe4b3c3999",
+    "user_prompt_sha256": "374d87d955bef008419d461cf98446c7506ba0efd04e849e1c11c803af28f585"
+  },
+  "response": {
+    "actions_title": "The rehearsal is the focus of the next period",
+    "appendix": {
+      "claims": [
+        {
+          "citations": [],
+          "text": "The baseline contract value is [[fact:contract_value.program]]"
+        }
+      ],
+      "title": "Figures come from the weekly Program data"
+    },
+    "budget": {
+      "rows": [
+        {
+          "figure": {
+            "citations": [],
+            "text": "[[fact:contract_value.program]]"
+          },
+          "line": "Contract value"
+        }
+      ],
+      "so_what": [
+        {
+          "citations": [],
+          "text": "No new spend is requested"
+        }
+      ],
+      "title": "The contract value is unchanged this period"
+    },
+    "next_period": [
+      {
+        "citations": [],
+        "text": "Start the rehearsal with the cleansed tables"
+      }
+    ],
+    "notes": {
+      "actions": [
+        "Agree who confirms the date."
+      ],
+      "appendix": [
+        "Offer this slide only if asked."
+      ],
+      "budget": [
+        "Say that nothing changed."
+      ]
+    }
+  },
+  "role": "pack_writer",
+  "tool_calls": []
+}
