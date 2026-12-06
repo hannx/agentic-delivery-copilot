@@ -1,0 +1,519 @@
+"""The demo replays UJ-1 offline from a recording, and records one (FR-67, AD-14, Story 7.1).
+
+Every recording here is made with the fake model of ``scripts/record_fake_demo.py`` through
+the in-process source: no key, no network, no model call.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from collections.abc import Callable, Mapping
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+import pytest
+from claude_agent_sdk import SdkMcpTool
+from demo_fake_run import in_process_source
+from record_fake_demo import FakeDemoModel
+
+from delivery_contracts.pack_editor import PackEditOutput, TextChange
+from delivery_contracts.scope import ScopeAnalystOutput
+from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
+from delivery_copilot.application.agent_steps import AgentRunContext
+from delivery_copilot.bootstrap.demo import live_demo, run_demo
+from delivery_copilot.bootstrap.demo_gate import DemoDeclinedError, DemoKeyMissingError
+from delivery_copilot.bootstrap.demo_record import (
+    SCRIPTED_EDITS,
+    LeakFoundError,
+    PackNotReadyForRecordingError,
+    RecordingFailedError,
+    record_demo,
+)
+from delivery_copilot.bootstrap.demo_replay import (
+    CALLS_FOLDER,
+    MANIFEST_FILE,
+    SNAPSHOT_FOLDER,
+    FakeRecordingRefusedError,
+    NothingRecordedError,
+    OutFolderNotDemoError,
+    ReplayStoppedError,
+    replay_demo,
+)
+from delivery_copilot.bootstrap.demo_steps import BANNER_CLASS, INDEX_PAGE, scan_for_leaks
+from delivery_copilot.bootstrap.weekly_run import DEFAULT_CONFIG_DIR
+from delivery_copilot.domain.demo import (
+    DemoError,
+    DemoManifest,
+    EditStep,
+    FinaliseStep,
+    FollowupStep,
+    LeakKind,
+    OverrideStep,
+    RecordingOrigin,
+    WeeklyRunStep,
+)
+from delivery_copilot.ports.llm import LLMError, LLMPort
+
+KEY_ENV: Mapping[str, str] = {"ANTHROPIC_API_KEY": "placeholder-value-for-tests"}
+"""A stand-in key: tests that pass it never reach a model."""
+
+
+class Lines(list[str]):
+    """Collects what the demo prints."""
+
+    def __call__(self, line: str) -> None:
+        """Keep ``line``."""
+        self.append(line)
+
+
+def _record(
+    recording: Path,
+    cache: Path,
+    model: Callable[[AgentRunContext, Any], LLMPort] | None = None,
+    lines: Lines | None = None,
+) -> DemoManifest:
+    return record_demo(
+        recording=recording,
+        cache=cache,
+        env={},
+        config_dir=DEFAULT_CONFIG_DIR,
+        source_factory=in_process_source,
+        inner=model or FakeDemoModel(),
+        echo=lines if lines is not None else Lines(),
+        confirm=lambda _prompt: True,
+    )
+
+
+@pytest.fixture(scope="module")
+def recording(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("demo")
+    path = root / "demo-recorded"
+    _record(path, root / "cache")
+    return path
+
+
+def _replay(recording: Path, out: Path, lines: Lines | None = None, *, allow: bool = True) -> Any:
+    return replay_demo(
+        recording=recording,
+        out=out,
+        allow_fake_model=allow,
+        config_dir=DEFAULT_CONFIG_DIR,
+        source_factory=in_process_source,
+        echo=lines if lines is not None else Lines(),
+    )
+
+
+# --- recording with a fake inner model (AC 3) ---
+
+
+def test_a_recording_holds_manifest_call_records_and_snapshot(recording: Path) -> None:
+    manifest = DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text())
+    assert manifest.origin is RecordingOrigin.FAKE_MODEL
+    assert manifest.snapshot_weeks == (1, 2, 3)
+    assert [type(step) for step in manifest.steps] == [
+        WeeklyRunStep,
+        OverrideStep,
+        FinaliseStep,
+        WeeklyRunStep,
+        FollowupStep,
+        OverrideStep,
+        EditStep,
+        EditStep,
+        FinaliseStep,
+    ]
+    assert [step.request for step in manifest.steps if isinstance(step, EditStep)] == list(
+        SCRIPTED_EDITS
+    )
+    roles = {path.parent.name for path in (recording / CALLS_FOLDER).glob("*/*.json")}
+    assert {"risk_analyst", "pack_writer", "followup_orchestrator", "conversational_editor"} <= (
+        roles
+    )
+    assert (recording / SNAPSHOT_FOLDER / "PRG-ERP").is_dir()
+
+
+def test_the_recording_keeps_the_ranking_tool_call_of_the_followup(recording: Path) -> None:
+    [record] = (recording / CALLS_FOLDER / "followup_orchestrator").glob("*.json")
+    calls = json.loads(record.read_text())["tool_calls"]
+    assert [call["name"] for call in calls] == ["rank_skus_by_blocked_uat_scenarios"]
+
+
+def test_the_override_is_chosen_from_the_runs_review_items(recording: Path) -> None:
+    manifest = DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text())
+    overrides = [step for step in manifest.steps if isinstance(step, OverrideStep)]
+    assert [(o.target_id, o.status.value) for o in overrides] == [
+        ("WS-FIN", "Amber"),
+        ("WS-FIN", "Amber"),
+    ]
+
+
+def test_a_recording_passes_the_leak_scan(recording: Path) -> None:
+    assert scan_for_leaks(recording, secrets=()) == ()
+
+
+def test_the_scan_names_a_leaking_file_and_its_kinds(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "x.json").write_text('{"p": "/Users/someone/x", "m": "a@example.com"}')
+    (tmp_path / "clean.txt").write_text("nothing here")
+    assert scan_for_leaks(tmp_path, secrets=()) == (
+        (Path("a/x.json"), (LeakKind.HOME_PATH, LeakKind.EMAIL)),
+    )
+
+
+def test_the_scan_reads_inside_zipped_files(tmp_path: Path) -> None:
+    import zipfile  # noqa: PLC0415  # only this test writes a zip
+
+    with zipfile.ZipFile(tmp_path / "deck.pptx", "w") as deck:
+        deck.writestr("ppt/slides/slide1.xml", "<a>placeholder-value-for-tests</a>")
+    assert scan_for_leaks(tmp_path, secrets=KEY_ENV.values()) == (
+        (Path("deck.pptx"), (LeakKind.SECRET,)),
+    )
+
+
+def test_the_scan_reads_a_sqlite_state_value_by_value(tmp_path: Path) -> None:
+    import sqlite3  # noqa: PLC0415  # only this test writes a database
+
+    with closing(sqlite3.connect(tmp_path / "state.sqlite3")) as connection, connection:
+        connection.execute("CREATE TABLE facts (run_id TEXT, fact_id TEXT, owner TEXT)")
+        connection.execute(
+            "INSERT INTO facts VALUES (?, ?, ?)", ("01-20260309T090000Z", "cpi.ws_int", None)
+        )
+    assert scan_for_leaks(tmp_path, secrets=()) == ()
+    with closing(sqlite3.connect(tmp_path / "state.sqlite3")) as connection, connection:
+        connection.execute("INSERT INTO facts VALUES ('x', 'y', 'someone@example.com')")
+    assert scan_for_leaks(tmp_path, secrets=()) == ((Path("state.sqlite3"), (LeakKind.EMAIL,)),)
+
+
+# --- replay (AC 1, 2) ---
+
+
+def test_replay_runs_every_step_and_labels_every_output(recording: Path, tmp_path: Path) -> None:
+    lines = Lines()
+    out = tmp_path / "out"
+    replayed = _replay(recording, out, lines)
+    manifest = DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text())
+    assert replayed.steps == len(manifest.steps)
+    assert lines
+    assert all("FAKE MODEL" in line for line in lines)
+    assert any("finalised" in line for line in lines)
+    pages = list((out / "runs").rglob("*.html"))
+    assert pages
+    for page in [*pages, out / INDEX_PAGE]:
+        assert BANNER_CLASS in page.read_text(), page
+
+
+def test_the_index_page_says_where_each_output_landed(recording: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _replay(recording, out)
+    index = (out / INDEX_PAGE).read_text()
+    manifest = DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text())
+    for step in manifest.steps:
+        if isinstance(step, WeeklyRunStep):
+            assert f"runs/PRG-ERP/{step.run_id}/review/run-report.html" in index
+    assert "FAKE MODEL" in index
+
+
+def test_replay_twice_into_the_same_out_folder_replaces_it(recording: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _replay(recording, out)
+    _replay(recording, out)
+    assert (out / INDEX_PAGE).is_file()
+
+
+def test_replay_refuses_an_out_folder_that_is_not_a_demo_output(
+    recording: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "keep.txt").write_text("mine")
+    with pytest.raises(OutFolderNotDemoError, match="--out"):
+        _replay(recording, tmp_path)
+    assert [path.name for path in tmp_path.iterdir()] == ["keep.txt"]
+
+
+def test_nothing_recorded_yet_says_how_to_record_and_writes_nothing(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    with pytest.raises(NothingRecordedError, match=r"docs/demo\.md") as caught:
+        _replay(tmp_path / "none", out)
+    assert "copilot demo --record" in str(caught.value)
+    assert not out.exists()
+
+
+def test_a_fake_model_recording_is_refused_without_the_flag(
+    recording: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    with pytest.raises(FakeRecordingRefusedError, match="--allow-fake-model"):
+        _replay(recording, out, allow=False)
+    assert not out.exists()
+
+
+def test_a_missing_call_stops_the_replay_naming_step_role_and_key(
+    recording: Path, tmp_path: Path
+) -> None:
+    drifted = tmp_path / "drifted"
+    shutil.copytree(recording, drifted)
+    removed = sorted((drifted / CALLS_FOLDER / "conversational_editor").glob("*.json"))[0]
+    removed.unlink()
+    with pytest.raises(ReplayStoppedError) as caught:
+        _replay(drifted, tmp_path / "out")
+    message = str(caught.value)
+    assert "pack edit on run 05-" in message
+    assert "conversational_editor" in message
+    assert removed.stem in message
+    assert "copilot demo --record" in message
+
+
+# --- recording: refusals and failures ---
+
+
+def test_record_without_the_key_says_so_and_calls_nothing(tmp_path: Path) -> None:
+    with pytest.raises(DemoKeyMissingError, match="ANTHROPIC_API_KEY"):
+        record_demo(
+            recording=tmp_path / "rec",
+            cache=tmp_path / "cache",
+            env={},
+            config_dir=DEFAULT_CONFIG_DIR,
+            source_factory=in_process_source,
+            echo=Lines(),
+            confirm=lambda _prompt: True,
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_record_states_the_worst_case_cost_and_stops_when_declined(tmp_path: Path) -> None:
+    prompts: list[str] = []
+
+    def decline(prompt: str) -> bool:
+        prompts.append(prompt)
+        return False
+
+    lines = Lines()
+    with pytest.raises(DemoDeclinedError, match="nothing was spent"):
+        record_demo(
+            recording=tmp_path / "rec",
+            cache=tmp_path / "cache",
+            edits=(*SCRIPTED_EDITS, "Shorten the first decision title"),
+            env=KEY_ENV,
+            config_dir=DEFAULT_CONFIG_DIR,
+            source_factory=in_process_source,
+            echo=lines,
+            confirm=decline,
+        )
+    # 2 Weekly Runs + 1 Follow-up + 3 edits, each capped at USD 5.
+    assert any("USD 30" in line for line in lines), lines
+    assert prompts
+    assert "placeholder-value-for-tests" not in "\n".join([*lines, *prompts])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_record_with_yes_does_not_ask(tmp_path: Path) -> None:
+    def never(prompt: str) -> bool:
+        raise AssertionError(prompt)
+
+    with pytest.raises(DemoKeyMissingError):
+        record_demo(
+            recording=tmp_path / "rec",
+            cache=tmp_path / "cache",
+            env={},
+            assume_yes=True,
+            config_dir=DEFAULT_CONFIG_DIR,
+            source_factory=in_process_source,
+            echo=Lines(),
+            confirm=never,
+        )
+
+
+def _unchanged(recording: Path) -> Path:
+    recording.mkdir(parents=True)
+    (recording / MANIFEST_FILE).write_text("earlier recording")
+    return recording
+
+
+def test_a_pack_not_ready_lists_failures_keeps_paid_calls_and_the_recording(
+    tmp_path: Path,
+) -> None:
+    titles = ("One decision keeps the rehearsal date", "The rehearsal date needs one decision")
+    useless = {
+        request: PackEditOutput(
+            summary="Title changed",
+            changes=(TextChange(location="decisions_title", new_text=title),),
+        )
+        for request, title in zip(SCRIPTED_EDITS, titles, strict=True)
+    }
+    model = FakeDemoModel(edits=useless)
+    recording = _unchanged(tmp_path / "rec")
+    with pytest.raises(PackNotReadyForRecordingError) as caught:
+        _record(recording, tmp_path / "cache", model)
+    message = str(caught.value)
+    assert "owner" in message
+    assert '--edit "' in message
+    assert "cache" in message
+    assert list((tmp_path / "cache" / CALLS_FOLDER).glob("pack_writer/*.json"))
+    assert (recording / MANIFEST_FILE).read_text() == "earlier recording"
+
+
+def test_a_leak_in_a_recorded_answer_stops_naming_file_and_kind(tmp_path: Path) -> None:
+    leaking = ScopeAnalystOutput.model_validate(
+        {
+            "cr_candidates": [
+                {
+                    "source_type": "Transcript phrase",
+                    "description": {
+                        "text": "See /Users/someone/notes for the approval step",
+                        "basis": "fact",
+                        "citations": [
+                            {
+                                "kind": "utterance",
+                                "utterance_id": "TR-05-1-U08",
+                                "speaker_id": "P-009",
+                            }
+                        ],
+                    },
+                }
+            ]
+        }
+    )
+    recording = _unchanged(tmp_path / "rec")
+    with pytest.raises(LeakFoundError) as caught:
+        _record(recording, tmp_path / "cache", FakeDemoModel(scope=leaking))
+    message = str(caught.value)
+    assert "scope_analyst" in message
+    assert "home-folder path" in message
+    assert (recording / MANIFEST_FILE).read_text() == "earlier recording"
+
+
+class _Failing:
+    """A model whose every call fails: a re-recording must not reach it."""
+
+    async def call(self, request: Any) -> Any:
+        raise LLMError("no model call may be made")
+
+
+def test_a_re_recording_reuses_the_committed_calls(recording: Path, tmp_path: Path) -> None:
+    again = tmp_path / "again"
+    shutil.copytree(recording, again)
+
+    def failing(context: AgentRunContext, tools: Any) -> LLMPort:
+        return _Failing()
+
+    manifest = _record(again, tmp_path / "cache", failing)
+    assert manifest == DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text())
+
+
+def test_a_recording_that_does_not_replay_is_not_kept(tmp_path: Path) -> None:
+    class Unrecorded:
+        """Answers like the fake model but records no tool call, so replay loses facts."""
+
+        def __init__(self) -> None:
+            self.model = FakeDemoModel()
+
+        def __call__(self, context: AgentRunContext, tools: Any) -> LLMPort:
+            plain: list[SdkMcpTool[Any]] = list(PRODUCT_TOOLS)
+            return self.model(context, plain)
+
+    recording = _unchanged(tmp_path / "rec")
+    with pytest.raises(RecordingFailedError, match="does not replay"):
+        _record(recording, tmp_path / "cache", Unrecorded())
+    assert (recording / MANIFEST_FILE).read_text() == "earlier recording"
+
+
+# --- live ---
+
+
+def test_live_needs_the_key(tmp_path: Path) -> None:
+    with pytest.raises(DemoKeyMissingError):
+        live_demo(
+            week=5,
+            out=tmp_path / "out",
+            env={},
+            config_dir=DEFAULT_CONFIG_DIR,
+            source_factory=in_process_source,
+            echo=Lines(),
+            confirm=lambda _prompt: True,
+        )
+    assert not (tmp_path / "out").exists()
+
+
+def test_live_builds_earlier_weeks_code_only_then_runs_the_week(tmp_path: Path) -> None:
+    lines = Lines()
+    model = FakeDemoModel()
+    started = live_demo(
+        week=2,
+        out=tmp_path / "out",
+        env=KEY_ENV,
+        config_dir=DEFAULT_CONFIG_DIR,
+        source_factory=in_process_source,
+        echo=lines,
+        confirm=lambda _prompt: True,
+        llm_factory=lambda context: model(context, PRODUCT_TOOLS),
+    )
+    assert started.record.week == 2
+    assert started.history.previous is not None
+    assert started.history.previous.week == 1
+    assert any("USD 5" in line for line in lines)
+    assert any(line.startswith("[live]") and "Run Report" in line for line in lines)
+
+
+def test_live_declined_writes_nothing(tmp_path: Path) -> None:
+    with pytest.raises(DemoDeclinedError):
+        live_demo(
+            week=5,
+            out=tmp_path / "out",
+            env=KEY_ENV,
+            config_dir=DEFAULT_CONFIG_DIR,
+            source_factory=in_process_source,
+            echo=Lines(),
+            confirm=lambda _prompt: False,
+        )
+    assert not (tmp_path / "out").exists()
+
+
+# --- the command's dispatch ---
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"record": True, "live": True}, "not both"),
+        ({"week": 5}, "--week goes with --live"),
+        ({"edits": ("x",)}, "--edit goes with --record"),
+    ],
+)
+def test_options_that_do_not_fit_together_are_refused(
+    options: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(DemoError, match=message):
+        run_demo(echo=Lines(), confirm=lambda _prompt: True, **options)
+
+
+def test_the_default_replays_and_says_how_long_it_took(recording: Path, tmp_path: Path) -> None:
+    lines = Lines()
+    ticks = iter([10.0, 12.5])
+    run_demo(
+        recording=recording,
+        out=tmp_path / "out",
+        allow_fake_model=True,
+        echo=lines,
+        confirm=lambda _prompt: True,
+        source_factory=in_process_source,
+        clock=lambda: next(ticks),
+    )
+    assert lines[-1] == "[FAKE MODEL] Replayed 9 steps in 2.5 s; no model called."
+
+
+def test_record_adds_the_owners_edits_to_the_scripted_ones(tmp_path: Path) -> None:
+    lines = Lines()
+    with pytest.raises(DemoDeclinedError):
+        run_demo(
+            record=True,
+            edits=("Shorten the first decision title",),
+            env=KEY_ENV,
+            echo=lines,
+            confirm=lambda _prompt: False,
+        )
+    assert any("3 edit(s)" in line for line in lines)
+
+
+def test_live_runs_the_asked_week(tmp_path: Path) -> None:
+    with pytest.raises(DemoKeyMissingError):
+        run_demo(live=True, week=3, out=tmp_path / "out", env={}, echo=Lines(), confirm=bool)

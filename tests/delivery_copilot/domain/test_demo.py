@@ -167,3 +167,20 @@ def test_the_leak_scan_lists_each_kind_once_in_a_fixed_order() -> None:
         LeakKind.SECRET,
         LeakKind.EMAIL,
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Created 2026-03-09 09:00:00 UTC",
+        "finalised_at 2026-03-09T09:00:01+00:00",
+        "at 2026-03-09T09:00:01.123456Z",
+    ],
+)
+def test_a_date_and_time_is_not_a_phone_number(text: str) -> None:
+    assert find_leaks(text, leak_redactor([])) == ()
+
+
+def test_a_phone_next_to_a_date_and_time_is_still_found() -> None:
+    text = "Created 2026-03-09 09:00:00 UTC, call +44 20 7946 0958"
+    assert find_leaks(text, leak_redactor([])) == (LeakKind.PHONE,)

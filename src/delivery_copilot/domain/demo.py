@@ -176,6 +176,10 @@ class LeakKind(StrEnum):
 
 
 _HOME_PATH: Final = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\Users\\)[^/\\\s\"'<>]+")
+_DATE_TIME: Final = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?"
+)
+"""A date and time, as pages and records write them; its digits are not a phone number."""
 _PLACEHOLDERS: Final = ((LeakKind.SECRET, SECRET), (LeakKind.EMAIL, EMAIL), (LeakKind.PHONE, PHONE))
 
 
@@ -188,8 +192,12 @@ def leak_redactor(secrets: Iterable[str]) -> Redactor:
 
 
 def find_leaks(text: str, redactor: Redactor) -> tuple[LeakKind, ...]:
-    """Return each kind of leak in ``text``, once, in :class:`LeakKind` order."""
+    """Return each kind of leak in ``text``, once, in :class:`LeakKind` order.
+
+    Dates with a time are set aside first: their digits look like a phone number.
+    """
     found = {LeakKind.HOME_PATH} if _HOME_PATH.search(text) else set()
+    text = _DATE_TIME.sub("<date-time>", text)
     redacted = redactor.redact(text)
     for kind, placeholder in _PLACEHOLDERS:
         if redacted.count(placeholder) > text.count(placeholder):
