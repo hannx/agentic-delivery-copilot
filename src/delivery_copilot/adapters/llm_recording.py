@@ -66,7 +66,7 @@ _JOURNAL: ContextVar[list[RecordedToolCall] | None] = ContextVar("tool_journal",
 
 
 @contextmanager
-def _tool_journal() -> Iterator[list[RecordedToolCall]]:
+def tool_journal() -> Iterator[list[RecordedToolCall]]:
     """Collect the journaled tool calls made until the block ends."""
     calls: list[RecordedToolCall] = []
     token = _JOURNAL.set(calls)
@@ -266,7 +266,7 @@ class RecordingLLM:
                     if target is not None and target is not source:
                         target.copy_from(source, request)
                 return answer
-        with _tool_journal() as tool_calls:
+        with tool_journal() as tool_calls:
             response = await self._inner.call(request)
         for target in (self._store, self._cache):
             if target is not None:
