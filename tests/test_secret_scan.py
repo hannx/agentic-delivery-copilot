@@ -29,6 +29,10 @@ CI_STEPS = [
     "scripts/check_domain_coverage.py",
     "sha256sum --check",
     "gitleaks git",
+    # The offline demo (Story 7.1): the real recording if committed, else the fake one.
+    "timeout 180 uv run copilot demo --out out/demo",
+    "timeout 180 uv run copilot demo --recording tests/fixtures/demo_fake_recording"
+    " --allow-fake-model",
 ]
 PRE_COMMIT_HOOKS = {"ruff-format", "ruff", "mypy", "lint-imports", "gitleaks"}
 

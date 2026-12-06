@@ -67,3 +67,26 @@ jobs:
 
       - name: Secret scan (full history)
         run: gitleaks git --redact --verbose .
+
+  # The offline demo (FR-67): replayed from its recording with no key, network or cost.
+  demo-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Replay the demo in under 3 minutes
+        run: |
+          if [ -f runs/demo-recorded/manifest.json ]; then
+            timeout 180 uv run copilot demo --out out/demo
+          else
+            echo "::warning::No real demo recording is committed yet (runs/demo-recorded); replaying the fake-model recording instead."
+            timeout 180 uv run copilot demo --recording tests/fixtures/demo_fake_recording --allow-fake-model --out out/demo
+          fi

@@ -23,8 +23,9 @@ _bmad/render/
 !/src/mcp_delivery_data/data/42/
 /evals/answer_keys/*
 !/evals/answer_keys/42/
-# Run folders; recorded demo runs are committed later (Epic 7).
-/runs/
+# Run folders. Only the recorded demo is committed (Story 7.1); its recording cache stays local.
+/runs/*
+!/runs/demo-recorded/
 # Eval folders: throwaway state scopes and results of `copilot eval` (Story 4.1).
 /eval_runs/
 /out/
