@@ -152,14 +152,18 @@ class Redactor:
         self._names = _words_pattern(names, repeat=True)
 
     @classmethod
-    def from_name_pools(cls, secrets: Iterable[str] = ()) -> Redactor:
+    def from_name_pools(
+        cls, secrets: Iterable[str] = (), extra_names: Iterable[str] = ()
+    ) -> Redactor:
         """Return a redactor for the committed name pools and the given secret values.
 
         Besides each full company name, its first word (e.g. ``Brightmoor``) is redacted,
-        since people shorten company names.
+        since people shorten company names. ``extra_names`` are redacted as people too, e.g.
+        names from a local list that is never committed (Story 7.5).
         """
         companies = (*COMPANY_NAMES, *(name.split()[0] for name in COMPANY_NAMES))
-        return cls(names=(*FIRST_NAMES, *LAST_NAMES), companies=companies, secrets=secrets)
+        names = (*FIRST_NAMES, *LAST_NAMES, *extra_names)
+        return cls(names=names, companies=companies, secrets=secrets)
 
     def redact(self, text: str) -> str:
         """Return ``text`` with every secret, email, phone, company and name replaced."""

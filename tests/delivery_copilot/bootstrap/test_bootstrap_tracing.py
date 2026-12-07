@@ -12,6 +12,11 @@ import pytest
 
 from delivery_copilot.adapters.llm_claude_sdk import CHILD_ENV
 from delivery_copilot.adapters.log_redaction import RedactingLogFilter
+from delivery_copilot.adapters.trace_file import (
+    JsonTraceFileSink,
+    read_trace_file,
+    trace_file_path,
+)
 from delivery_copilot.adapters.trace_langfuse import LangfuseTraceSink
 from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer
 from delivery_copilot.bootstrap.tracing import (
@@ -20,6 +25,7 @@ from delivery_copilot.bootstrap.tracing import (
     build_tracer,
     install_log_redaction,
 )
+from delivery_copilot.domain.tracing import TraceEvent, TraceKind
 
 FAKE_KEYS = {
     "LANGFUSE_PUBLIC_KEY": "pub-fake-0000-1111",
@@ -222,3 +228,34 @@ def test_install_again_with_another_redactor_updates_the_filter() -> None:
     assert second is first
     logger.warning("token opaque-new-value")
     assert stream.getvalue() == "token [SECRET]\n"
+
+
+def test_build_redactor_adds_extra_names() -> None:
+    assert build_redactor({}, extra_names=("Quorbel",)).redact("Quorbel") == "[PERSON]"
+
+
+def test_without_an_export_dir_there_is_no_export() -> None:
+    assert build_tracer("run-5", env={}).export is None
+
+
+def test_an_export_dir_adds_a_file_export_naming_the_langfuse_trace(tmp_path: Path) -> None:
+    def factory(**_: Any) -> FakeLangfuse:
+        return FakeLangfuse()
+
+    tracer = build_tracer("run-6", env=FAKE_KEYS, client_factory=factory, export_dir=tmp_path)
+    tracer.record(TraceEvent(kind=TraceKind.REVISION, name="claim_revision", input="Ada"))
+    tracer.flush()
+
+    assert isinstance(tracer.sink, LangfuseTraceSink)
+    assert isinstance(tracer.export, JsonTraceFileSink)
+    export = read_trace_file(trace_file_path(tmp_path, "run-6"))
+    assert (export.run_id, export.trace_id) == ("run-6", "t-run-6")
+    assert [event.input for event in export.events] == ["[PERSON]"]
+
+
+def test_an_export_without_langfuse_names_no_trace_id(tmp_path: Path) -> None:
+    tracer = build_tracer("run-7", env={}, export_dir=tmp_path)
+    tracer.flush()
+
+    assert isinstance(tracer.sink, InMemoryTraceSink)
+    assert read_trace_file(trace_file_path(tmp_path, "run-7")).trace_id is None

@@ -25,6 +25,7 @@ from delivery_copilot.adapters.run_store_files import FileRunStore
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.adapters.steerco_pptx import PptxSteercoRenderer
+from delivery_copilot.adapters.trace_file import trace_file_path
 from delivery_copilot.application.agent_steps import AgentStep, LLMFactory
 from delivery_copilot.application.final_pack import build_final_pack
 from delivery_copilot.application.finalise import FinalisedRun, finalise_run
@@ -138,6 +139,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     llm_factory: LLMFactory | None = None,
     draft_pack: bool = True,
     support_agreement: Path = DEFAULT_SUPPORT_AGREEMENT,
+    trace_export: Path | None = None,
 ) -> StartedRun:
     """Start the Weekly Run of ``week`` for ``program_id`` and return the created run.
 
@@ -148,7 +150,10 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     (``llm_mode``), or through ``llm_factory`` when one is given (tests pass a fake model).
     The support verifier judges the analysts' Claims; its verdicts are provisional unless
     ``support_agreement`` holds an agreement measured with its current version. A run with
-    analyst calls then drafts the SteerCo Pack, unless ``draft_pack`` is False.
+    analyst calls then drafts the SteerCo Pack, unless ``draft_pack`` is False. With
+    ``trace_export`` the run's redacted trace is also written to
+    ``<trace_export>/<run_id>.trace.json`` (:func:`trace_export_file`), unless
+    ``tracer_factory`` replaces the default tracer.
 
     Raises:
         ProgramConfigError: If the Program config is missing or invalid.
@@ -165,7 +170,7 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
     source = source_factory(config.source)
 
     def default_tracer(run_id: str) -> TracePort:
-        return build_tracer(run_id, env)
+        return build_tracer(run_id, env, export_dir=trace_export)
 
     state = SqliteState(runs_dir)
     run_store = FileRunStore(runs_dir)
@@ -199,6 +204,15 @@ def run_weekly(  # noqa: PLR0913  # every collaborator is injectable for tests
         )
 
     return anyio.run(start)
+
+
+def trace_export_file(export_dir: Path, run_id: str) -> Path:
+    """Return where ``copilot run --trace-export`` writes the trace of run ``run_id``.
+
+    It exists so the CLI can name the file without importing an adapter, which the import
+    contract forbids (only bootstrap reaches adapters).
+    """
+    return trace_file_path(export_dir, run_id)
 
 
 def _program_of_run(state: SqliteState, run_id: str) -> str:

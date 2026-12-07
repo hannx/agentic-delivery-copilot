@@ -218,11 +218,13 @@ def run_demo_week(  # noqa: PLR0913  # each option of a demo week, as a keyword
     analysts: FakeAnalysts | None = None,
     disabled_operations: Sequence[SourceOperation] = (),
     draft_pack: bool = False,
+    trace_export: Path | None = None,
 ) -> StartedRun:
     """Run ``week`` of the demo Program with the fake analysts and return the run.
 
     The fake analysts draft no SteerCo Pack; ``draft_pack`` needs ``analysts`` that also
-    answer the Pack writer's calls (``sample_pack_finalise.py``).
+    answer the Pack writer's calls (``sample_pack_finalise.py``). With ``trace_export`` the
+    run's redacted trace is written to ``<trace_export>/<run_id>.trace.json``.
     """
     return run_weekly(
         program_id=PROGRAM_ID,
@@ -232,7 +234,7 @@ def run_demo_week(  # noqa: PLR0913  # each option of a demo week, as a keyword
         env={},
         source_factory=in_process_source,
         clock=clock,
-        tracer_factory=lambda run_id: build_tracer(run_id, env={}),
+        tracer_factory=lambda run_id: build_tracer(run_id, env={}, export_dir=trace_export),
         llm_factory=analysts or FakeAnalysts(),
         disabled_operations=disabled_operations,
         draft_pack=draft_pack,

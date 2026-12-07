@@ -138,3 +138,7 @@ class UnjustifiableNumberError(CopilotError):
 
 class PackNotReadyError(CopilotError):
     """The SteerCo Pack fails a readiness check; the message lists every failure (FR-27)."""
+
+
+class TraceFileError(CopilotError):
+    """A trace export cannot be read, or is not one; the message names the file (Story 7.5)."""

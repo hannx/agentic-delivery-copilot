@@ -24,6 +24,7 @@ from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
 from delivery_copilot.adapters.log_redaction import RedactingLogFilter
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
+from delivery_copilot.adapters.trace_file import read_trace_file
 from delivery_copilot.adapters.trace_run import RunTracer
 from delivery_copilot.application.agent_steps import AgentRunContext
 from delivery_copilot.application.weekly_run import StartedRun
@@ -36,6 +37,7 @@ from delivery_copilot.bootstrap.weekly_run import (
     configure_logging,
     finalise_weekly,
     run_weekly,
+    trace_export_file,
     with_disabled_operations,
 )
 from delivery_copilot.domain.errors import (
@@ -620,3 +622,22 @@ def test_the_weekly_run_gets_a_guarded_llm_factory(
     options = port.build_options(request)
     assert options.hooks is not None
     assert options.max_turns == 12
+
+
+def test_a_trace_export_writes_the_runs_redacted_trace(config_dir: Path, tmp_path: Path) -> None:
+    started = run_weekly(
+        agent_steps=(),  # code-only: no model call
+        program_id="PRG-ERP",
+        week=3,
+        config_dir=config_dir,
+        runs_dir=tmp_path / "runs",
+        env={},
+        source_factory=_SourceFactorySpy(),
+        clock=_FixedClock(),
+        trace_export=tmp_path / "traces",
+    )
+
+    path = trace_export_file(tmp_path / "traces", started.record.run_id)
+    assert path == tmp_path / "traces" / "03-20261127T090507Z.trace.json"
+    export = read_trace_file(path)
+    assert (export.run_id, export.trace_id) == (started.record.run_id, None)

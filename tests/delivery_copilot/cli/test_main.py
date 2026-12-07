@@ -108,6 +108,33 @@ class _FinaliserSpy:
         )
 
 
+def test_trace_export_is_passed_and_its_file_named(tmp_path: Path) -> None:
+    spy = _RunnerSpy()
+    (tmp_path / f"{RUN_ID}.trace.json").write_text("{}", encoding="utf-8")  # as the run wrote it
+    code, out, _ = _invoke(
+        spy, "run", "--program", "PRG-ERP", "--week", "3", "--trace-export", str(tmp_path)
+    )
+    assert code == 0
+    assert spy.calls[0]["trace_export"] == tmp_path
+    assert f"Trace export: {tmp_path / RUN_ID}.trace.json" in out.replace("\n", "")
+
+
+def test_a_trace_export_that_was_not_written_is_not_named(tmp_path: Path) -> None:
+    code, out, _ = _invoke(
+        _RunnerSpy(), "run", "--program", "PRG-ERP", "--week", "3", "--trace-export", str(tmp_path)
+    )
+    assert code == 0
+    assert "Trace export: " not in out
+    assert "Trace export not written: see the warning above" in out
+
+
+def test_without_trace_export_nothing_is_exported() -> None:
+    spy = _RunnerSpy()
+    _, out, _ = _invoke(spy, "run", "--program", "PRG-ERP", "--week", "3")
+    assert "trace_export" not in spy.calls[0]
+    assert "Trace export" not in out
+
+
 class _LoggingSpy:
     def __init__(self) -> None:
         self.envs: list[Mapping[str, str] | None] = []

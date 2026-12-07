@@ -11,17 +11,20 @@ the verifier could not judge is not sent back; it is kept as unverified with the
 
 Failing Claims go back to the analyst that wrote them, in one revision call per analyst and
 round, for at most :data:`MAX_REVISIONS` rounds. Before each round the run's spend is checked
-against the cap: at the cap no revision call is made, one ``budget_exhausted`` entry is
-written and the Claims stay unverified. A revision call gets what is left of the cap shared
-evenly by the analysts being revised; one that fails, times out or stops is recorded as an
-analyst call is and ends that analyst's loop. The verifier is called only between rounds, so
-the spend it checks is complete. Each round records one ``revision`` trace event
-per analyst, naming the attempt, the failing locations and the check names. Code puts each
-revised Claim in place (:func:`apply_claim_revisions`); every Claim sent back, revised or
-left out by the model, is checked again. A Claim still failing is kept in the output and
-listed on its step's result as an :class:`UnverifiedClaim`, with its failed checks and why
-it was not revised further; a person's name in it is masked (G-1). A check that crashes on
-the first pass leaves every Claim of that analyst unverified, never passed.
+against the cap: at the cap no revision call is made, one ``budget_exhausted`` entry is written
+and the Claims stay unverified. A revision call gets what is left of the cap shared evenly by
+the analysts being revised; one that fails, times out or stops is recorded as an analyst call
+is and ends that analyst's loop. The verifier is called only between rounds, so the spend it
+checks is complete. Each round records one ``claim_revision`` trace event per analyst, naming
+the attempt, the failing locations and the check names, with each failing Claim's text and
+failed checks as its input; once the revised Claims were checked again, one ``claim_recheck``
+event names the locations that passed, still fail or could not be checked (or is marked as an
+error if the re-check crashed), so the trace alone shows fail, revise and result (Story 7.5).
+Code puts each revised Claim in place (:func:`apply_claim_revisions`); every Claim sent back,
+revised or left out by the model, is checked again. A Claim still failing is kept in the output
+and listed on its step's result as an :class:`UnverifiedClaim`, with its failed checks and why
+it was not revised further; a person's name in it is masked (G-1). A check that crashes on the
+first pass leaves every Claim of that analyst unverified, never passed.
 """
 
 from __future__ import annotations
@@ -75,9 +78,11 @@ from delivery_copilot.domain.claims import (
     analyst_claims,
     apply_claim_revisions,
 )
+from delivery_copilot.domain.gate_trace import CLAIM_RECHECK_EVENT, CLAIM_REVISION_EVENT
 from delivery_copilot.domain.guards import check_spend
 from delivery_copilot.domain.people_checks import mask_person_names, no_person_named
 from delivery_copilot.domain.query_session import QuerySession
+from delivery_copilot.domain.redaction import JsonLike
 from delivery_copilot.domain.tracing import TraceEvent, TraceKind
 from delivery_copilot.ports.clock import Clock
 from delivery_copilot.ports.llm import LLMPort
@@ -99,8 +104,10 @@ ESCAPED_NOTE: Final = (
     f"{NOT_CHECKED}it rejected the Claim, and the revised Claim is one it cannot judge"
 )
 CALL_NOTE_PREFIX: Final = "not revised further: the revision call ended ("
-REVISION_EVENT: Final = "claim_revision"
+REVISION_EVENT: Final = CLAIM_REVISION_EVENT
 """The name of a revision round's trace event."""
+RECHECK_EVENT: Final = CLAIM_RECHECK_EVENT
+"""The name of the trace event recording what a round's re-check found."""
 
 
 FailedChecks = dict[str, tuple[CheckResult, ...]]
@@ -249,8 +256,8 @@ class _Gate:
         }
         return judged, not_checked
 
-    def trace(self, analyst: _Analyst) -> None:
-        """Record the revision round about to start as one ``revision`` trace event."""
+    def trace(self, analyst: _Analyst, failing: Sequence[FailingClaim]) -> None:
+        """Record the revision round about to start: what failed goes in as its input."""
         checks = tuple(
             sorted({result.check for failed in analyst.failing.values() for result in failed})
         )
@@ -259,12 +266,62 @@ class _Gate:
                 kind=TraceKind.REVISION,
                 name=REVISION_EVENT,
                 role=analyst.step.role.value,
+                input={
+                    "claims": [
+                        {
+                            "location": item.claim.location,
+                            "text": item.claim.text,
+                            "failed_checks": _failed_checks(item.failed),
+                        }
+                        for item in failing
+                    ]
+                },
                 metadata={
                     "part": analyst.step.part,
                     "attempt": analyst.attempt,
                     "locations": tuple(analyst.failing),
                     "checks": checks,
                 },
+            )
+        )
+
+    def trace_recheck(self, analyst: _Analyst, sent_back: Sequence[str], found: _Checked) -> None:
+        """Record what the re-check of the Claims at ``sent_back`` found."""
+        self.context.tracer.record(
+            TraceEvent(
+                kind=TraceKind.REVISION,
+                name=RECHECK_EVENT,
+                role=analyst.step.role.value,
+                output={
+                    "still_failing": [
+                        {"location": location, "failed_checks": _failed_checks(failed)}
+                        for location, failed in found.failing.items()
+                    ]
+                },
+                metadata={
+                    "part": analyst.step.part,
+                    "attempt": analyst.attempt,
+                    "passed": tuple(
+                        location
+                        for location in sent_back
+                        if location not in found.failing and location not in found.not_checked
+                    ),
+                    "still_failing": tuple(found.failing),
+                    "not_checked": tuple(found.not_checked),
+                },
+            )
+        )
+
+    def trace_crashed_recheck(self, analyst: _Analyst) -> None:
+        """Record that the re-check of ``analyst``'s round crashed: nothing passed."""
+        self.context.tracer.record(
+            TraceEvent(
+                kind=TraceKind.REVISION,
+                name=RECHECK_EVENT,
+                role=analyst.step.role.value,
+                metadata={"part": analyst.step.part, "attempt": analyst.attempt, "passed": ()},
+                is_error=True,
+                error=CRASH_NOTE,
             )
         )
 
@@ -286,7 +343,7 @@ class _Gate:
         claims = {claim.location: claim for claim in analyst_claims(analyst.output)}
         failing = [FailingClaim(claims[loc], failed) for loc, failed in analyst.failing.items()]
         analyst.attempt += 1
-        self.trace(analyst)
+        self.trace(analyst, failing)
         revision = build_claim_revision_request(
             request, failing, attempt=analyst.attempt, max_budget_usd=share
         )
@@ -309,13 +366,16 @@ class _Gate:
         if output is None:
             return
         revised = {claim.location: claim for claim in analyst_claims(output)}
+        sent_back = tuple(analyst.failing)
         try:
-            checked = await self.check(analyst, [revised[loc] for loc in analyst.failing])
+            checked = await self.check(analyst, [revised[loc] for loc in sent_back])
         except Exception as error:  # one analyst's crash must not stop the others (NFR-4)
             # Type only: the message could hold source text or a local path.
             logger.warning("re-check of %s crashed: %s", analyst.step.part, type(error).__name__)
             analyst.note = CRASH_NOTE
+            self.trace_crashed_recheck(analyst)
             return
+        self.trace_recheck(analyst, sent_back, checked)
         # Only once the re-check returned: text and verdict always belong together.
         analyst.output, analyst.failing = output, checked.failing
         analyst.not_checked.update(checked.not_checked)
@@ -333,6 +393,11 @@ class _Gate:
             return
         analyst.failing, analyst.not_checked = checked.failing, checked.not_checked
         analyst.judged += checked.judged
+
+
+def _failed_checks(failed: Sequence[CheckResult]) -> list[JsonLike]:
+    """Each failed check as its name and code-written detail, for a trace event."""
+    return [{"check": result.check, "detail": result.detail} for result in failed]
 
 
 def _gated(agents: AgentRunSummary, steps: Sequence[AgentStep]) -> list[_Analyst]:

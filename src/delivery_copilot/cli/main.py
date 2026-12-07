@@ -26,7 +26,8 @@ recording, records it, or runs one week live (``cli/demo.py``, Story 7.1). ``cop
 eval-report`` writes ``evals/report.md`` from the stored eval results, with no model call
 (Story 4.5). This module is the one declared place where product code imports ``evals``
 (``evals.command`` and ``evals.report_command``): it wires the composition root's week runner
-into the eval, so ``evals`` never imports adapters.
+into the eval, so ``evals`` never imports adapters. ``copilot run --trace-export <dir>`` also
+writes the run's redacted trace to ``<dir>/<run_id>.trace.json`` and names the file (Story 7.5).
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ from delivery_copilot.bootstrap.weekly_run import (
     finalise_weekly,
     override_weekly,
     run_weekly,
+    trace_export_file,
 )
 from delivery_copilot.cli.demo import Demo, add_demo
 from delivery_copilot.cli.edit import Editor, add_edit
@@ -327,6 +329,14 @@ def _add_ask(
             raise typer.Exit(EXIT_FAILED)
 
 
+def _trace_export_line(export_dir: Path, run_id: str) -> str:
+    """Name the run's trace export, or say it was not written (the tracer logged why)."""
+    exported = trace_export_file(export_dir, run_id)
+    if exported.is_file():
+        return f"Trace export: {exported}"
+    return "Trace export not written: see the warning above"
+
+
 def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable for tests
     runner: Callable[..., StartedRun] = run_weekly,
     env: Mapping[str, str] | None = None,
@@ -393,6 +403,13 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
                 "data gap.",
             ),
         ] = None,
+        trace_export: Annotated[
+            Path | None,
+            typer.Option(
+                "--trace-export",
+                help="Also write the run's redacted trace to <DIR>/<run_id>.trace.json.",
+            ),
+        ] = None,
     ) -> None:
         """Start the Weekly Run of one Program week and create its run folder."""
         configure(env)
@@ -410,6 +427,8 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             options["disabled_operations"] = tuple(
                 SourceOperation(operation.value) for operation in disable_source
             )
+        if trace_export is not None:
+            options["trace_export"] = trace_export
         try:
             started = runner(**options)
         except CopilotError as error:
@@ -422,6 +441,8 @@ def create_app(  # noqa: PLR0913, PLR0917  # every collaborator is injectable fo
             f"{len(record.gaps)} data gaps)"
         )
         typer.echo(f"Run Report: {started.report_path}")
+        if trace_export is not None:
+            typer.echo(_trace_export_line(trace_export, record.run_id))
         for line in (_comparison(started), *_pack_lines(started)):
             typer.echo(line)
 

@@ -46,7 +46,10 @@ from delivery_copilot.application.support_verifier import (
 )
 from delivery_copilot.application.verification_gate import (
     CAP_NOTE,
+    CRASH_NOTE,
     MAX_REVISIONS,
+    RECHECK_EVENT,
+    REVISION_EVENT,
     run_verification_gate,
 )
 from delivery_copilot.domain.agent_run import (
@@ -145,7 +148,10 @@ class _Tracer:
         pass  # pragma: no cover  # the gate never flushes
 
     def revisions(self) -> list[TraceEvent]:
-        return [event for event in self.events if event.kind is TraceKind.REVISION]
+        return [event for event in self.events if event.name == REVISION_EVENT]
+
+    def rechecks(self) -> list[TraceEvent]:
+        return [event for event in self.events if event.name == RECHECK_EVENT]
 
 
 @dataclass
@@ -290,6 +296,40 @@ def test_the_tax_api_misattribution_is_sent_back_and_kept_unverified(
         for attempt in (2, 3)
     ]
     assert all(e.role == "risk_analyst" for e in revisions)
+    # What failed goes in: the Claim's text and each failed check with its detail.
+    speaker = f"utterance {U06} was said by Speaker ID {ARCHITECT}, not Speaker ID {OWNER}"
+    assert [e.input for e in revisions] == [
+        {
+            "claims": [
+                {
+                    "location": LOCATION,
+                    "text": f'"{TAX_QUOTE}"',
+                    "failed_checks": [{"check": "speaker_ids_match", "detail": speaker}],
+                }
+            ]
+        }
+    ] * 2
+    # Each re-check says what passed; the last one lists the Claim as still failing.
+    rechecks = gate.tracer.rechecks()
+    assert [(e.kind, e.role) for e in rechecks] == [(TraceKind.REVISION, "risk_analyst")] * 2
+    assert [e.metadata for e in rechecks] == [
+        {
+            "part": "risk",
+            "attempt": attempt,
+            "passed": (),
+            "still_failing": (LOCATION,),
+            "not_checked": (),
+        }
+        for attempt in (2, 3)
+    ]
+    assert rechecks[-1].output == {
+        "still_failing": [
+            {
+                "location": LOCATION,
+                "failed_checks": [{"check": "speaker_ids_match", "detail": speaker}],
+            }
+        ]
+    }
 
 
 def test_a_quote_cited_to_the_wrong_utterance_fails_quotes_match(config: ProgramConfig) -> None:
@@ -322,6 +362,21 @@ def test_a_claim_fixed_on_revision_is_replaced_and_verified(config: ProgramConfi
     assert part.output.raid_entries[0].description.citations == (RIGHT,)
     assert gate.found() == [(ErrorType.WRONG_SPEAKER, "speaker_ids_match")]
     assert len(gate.tracer.revisions()) == 1
+    # The trace alone shows fail, revise, result: revision, the revision call, re-check.
+    assert [(e.kind, e.name) for e in gate.tracer.events] == [
+        (TraceKind.REVISION, REVISION_EVENT),
+        (TraceKind.AGENT_CALL, "risk_analyst"),
+        (TraceKind.REVISION, RECHECK_EVENT),
+    ]
+    [recheck] = gate.tracer.rechecks()
+    assert recheck.metadata == {
+        "part": "risk",
+        "attempt": 2,
+        "passed": (LOCATION,),
+        "still_failing": (),
+        "not_checked": (),
+    }
+    assert recheck.output == {"still_failing": []}
 
 
 def test_at_the_cap_no_revision_is_made_and_the_claim_stays_unverified(
@@ -342,6 +397,7 @@ def test_at_the_cap_no_revision_is_made_and_the_claim_stays_unverified(
     assert unverified.note == CAP_NOTE == "not revised: the run's spend cap was reached"
     assert unverified.reason.endswith(f"; {CAP_NOTE}")
     assert gate.tracer.revisions() == []
+    assert gate.tracer.rechecks() == []
 
 
 def test_a_failed_revision_call_is_logged_and_ends_the_loop(config: ProgramConfig) -> None:
@@ -356,6 +412,7 @@ def test_a_failed_revision_call_is_logged_and_ends_the_loop(config: ProgramConfi
     ]
     assert gate.error_log.entries[1].detail == "risk (risk_analyst) revision failed: no JSON"
     assert len(gate.requests()) == 1  # the loop ended: no second round
+    assert gate.tracer.rechecks() == []  # nothing came back to check
     assert part.revisions == 0
     [unverified] = part.unverified_claims
     assert unverified.note == (
@@ -653,6 +710,8 @@ def test_a_revised_claim_whose_second_verdict_fails_is_not_checked_and_not_sent_
     [unverified] = part.unverified_claims
     assert (unverified.claim.text, unverified.failed) == ("Work waits", ())
     assert unverified.reason.startswith("not checked by the model: the call ended")
+    [recheck] = gate.tracer.rechecks()
+    assert (recheck.metadata["passed"], recheck.metadata["not_checked"]) == ((), (LOCATION,))
 
 
 def test_analysts_revised_together_are_rechecked_one_after_the_other(
@@ -794,6 +853,10 @@ def test_a_crash_in_the_recheck_keeps_the_text_and_its_verdict_together(
     assert unverified.claim.citations == (MISATTRIBUTED,)
     assert unverified.failed[0].check == "speaker_ids_match"
     assert unverified.note == "not revised further: the revision crashed"
+    # The trace says the re-check crashed, not that the round ended before it.
+    [recheck] = gate.tracer.rechecks()
+    assert (recheck.is_error, recheck.error) == (True, CRASH_NOTE)
+    assert recheck.metadata == {"part": "risk", "attempt": 2, "passed": ()}
 
 
 def test_an_unverified_claim_naming_a_person_is_kept_with_the_name_masked(
