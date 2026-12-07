@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Final
 
@@ -13,7 +15,7 @@ from record_fake_demo import FAKE_RECORDING, FakeDemoModel, main, record_fake
 from delivery_contracts.model_roles import AgentRole
 from delivery_copilot.adapters.llm_fake import Responder
 from delivery_copilot.application.agent_steps import AgentRunContext
-from delivery_copilot.bootstrap.demo_replay import CALLS_FOLDER, MANIFEST_FILE
+from delivery_copilot.bootstrap.demo_replay import CALLS_FOLDER, MANIFEST_FILE, SNAPSHOT_FOLDER
 
 REGENERATE: Final = "uv run python scripts/record_fake_demo.py"
 
@@ -23,6 +25,33 @@ def _calls(recording: Path) -> dict[str, str]:
         path.relative_to(recording).as_posix(): path.read_text()
         for path in sorted((recording / CALLS_FOLDER).rglob("*.json"))
     }
+
+
+def _files(snapshot: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(snapshot).as_posix(): path.read_bytes()
+        for path in sorted(snapshot.rglob("*"))
+        if path.is_file() and path.suffix != ".sqlite3"
+    }
+
+
+def _rows(snapshot: Path) -> dict[str, dict[str, list[tuple[object, ...]]]]:
+    """Every table of every state database, row by row in a fixed order."""
+    found: dict[str, dict[str, list[tuple[object, ...]]]] = {}
+    for database in sorted(snapshot.rglob("*.sqlite3")):
+        uri = f"{database.resolve().as_uri()}?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            names = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+            ).fetchall()
+            found[database.relative_to(snapshot).as_posix()] = {
+                str(name): sorted(
+                    connection.execute(f'SELECT * FROM "{name}"').fetchall(),  # noqa: S608  # names from the file
+                    key=repr,
+                )
+                for (name,) in names
+            }
+    return found
 
 
 def test_the_script_regenerates_the_committed_recording(
@@ -35,6 +64,9 @@ def test_the_script_regenerates_the_committed_recording(
         f"the fake recording is stale: run `{REGENERATE}`"
     )
     assert _calls(fresh) == _calls(FAKE_RECORDING), f"stale calls: run `{REGENERATE}`"
+    snapshot, committed = fresh / SNAPSHOT_FOLDER, FAKE_RECORDING / SNAPSHOT_FOLDER
+    assert _files(snapshot) == _files(committed), f"stale snapshot files: run `{REGENERATE}`"
+    assert _rows(snapshot) == _rows(committed), f"stale snapshot state: run `{REGENERATE}`"
 
 
 def test_regenerating_pays_every_call_again_so_a_changed_answer_is_kept(tmp_path: Path) -> None:
