@@ -51,7 +51,8 @@ Most of Phase 1 is built and tested with fake models: the Weekly Run and its Run
 - **Real model runs so far:** the three Weekly Run analysts completed one run on a real model, on one synthetic week (week 5; see [build log, write-up 3](docs/build-log.md#3-a-failed-call-did-not-say-why)).
 - **Fakes only so far:** the verification gate's support verifier, the Pack writer, the Follow-up Run and the eval judge.
 - **No quality numbers yet:** no eval has called a real model, so none is quoted here; the [eval report](evals/report.md) is code-only.
-- **Not built yet in Phase 1:** the offline demo replay (Story 7.1), frozen prompts and the held-out result (Story 7.2), and readable traces (Story 7.5).
+- **Traces:** the verification gate's catch, revision and re-check read in order in a run's trace, and a checker looks for credentials and personal data before a trace is published; shown with a fake model so far, the real traced run is still to be recorded ([Traces](#traces)).
+- **Not built yet in Phase 1:** frozen prompts and the held-out result (Story 7.2).
 - **Phase 2:** Slack and Tech Lead Signals (Epic 8), Standing Rules (Epic 9) and the Critic agent (Epic 10).
 
 ## How it was built
@@ -65,7 +66,8 @@ The author specified the product, the architecture decisions and the evals. Clau
 - [Eval report](evals/report.md): code-scored evals against the answer key.
 - [Build log](docs/build-log.md): how it was built, what review caught, and the failure catalogue.
 - [Command guide](docs/command-guide.md): every command and how to try it with fake models.
-- [Demo](#demo): the offline replay, coming in Story 7.1.
+- [Traces](docs/traces.md): what a run's trace holds, how to find the gate's revisions in it and how to check it before publishing.
+- [Demo](#demo): the offline replay.
 
 ## Install and run checks
 
@@ -153,7 +155,7 @@ Where each Agent SDK mechanism lives:
 | MCP server | Seven read-only tools over the synthetic data; the answer key is out of reach. The copilot reads it through SourcePort; agents never call it directly. | [`mcp_delivery_data/server.py`](src/mcp_delivery_data/server.py), [`adapters/source_mcp.py`](src/delivery_copilot/adapters/source_mcp.py) |
 | Locked-down runtime | Each call: no user or project settings, no built-in file, shell or web tools (only Skill and Agent where a role has Skills or subagents), only the role's in-process tools, JSON-schema output, turn limit and spend cap. | [`adapters/llm_claude_sdk.py`](src/delivery_copilot/adapters/llm_claude_sdk.py), [`agents/toolbox.py`](src/delivery_copilot/agents/toolbox.py) |
 
-Built today: the Weekly Run with its Run Report and SteerCo Pack draft, pack edits, Overrides, finalisation with the send copy, the Follow-up Run, the Citation support verifier (tested with a fake model only, its agreement with the author not yet measured), code-scored evals and the cross-family eval judge (not yet calibrated or run). The SteerCo Pack has been drafted with a fake model only so far. Finalising records the previous actions still open for the next week's pack; new actions agreed in the meeting are not recorded yet. Not built yet: Slack and Tech Lead Signals (Epic 8, Phase 2) and the offline demo replay (Story 7.1).
+Built today: the Weekly Run with its Run Report and SteerCo Pack draft, pack edits, Overrides, finalisation with the send copy, the Follow-up Run, the Citation support verifier (tested with a fake model only, its agreement with the author not yet measured), code-scored evals and the cross-family eval judge (not yet calibrated or run). The SteerCo Pack has been drafted with a fake model only so far. Finalising records the previous actions still open for the next week's pack; new actions agreed in the meeting are not recorded yet. Not built yet: Slack and Tech Lead Signals (Epic 8, Phase 2).
 
 Decisions and their reasons: [five ADRs](docs/adr/README.md). More diagrams: [`docs/architecture/diagrams.md`](docs/architecture/diagrams.md).
 
@@ -166,11 +168,18 @@ Decisions and their reasons: [five ADRs](docs/adr/README.md). More diagrams: [`d
 - `evals/`: eval runner, code scoring, the eval report (`evals/report.md`), judge rubrics (`evals/rubrics/`) and the cross-family eval judge (`evals/judge/`); answer keys are in `evals/answer_keys/` (seed 42 committed). `evals/golden/` is empty.
 - `data/synthetic/`: empty. The generator writes to `src/mcp_delivery_data/data/<seed>/` and `evals/answer_keys/<seed>/`; only seed 42 is committed.
 - `tests/`: mirrors `src/`, `evals/` and `scripts/`, plus repository-level checks (secrets, network, import contracts, this README).
-- `scripts/`: repository tooling (domain coverage gate, Langfuse smoke check) and the fake-model demo and sample scripts.
-- `docs/`: the operating model, ADRs (`docs/adr/`), architecture diagrams (`docs/architecture/`), the build log, the command guide, the demo guide (`docs/demo.md`), the engineering guidelines, other guides (Run Report sections, adding facts and Signal checks, judge calibration, RAID rubric approval, SteerCo visual standard), research, storylines and the demo GIF slot (`docs/media/`).
+- `scripts/`: repository tooling (domain coverage gate, Langfuse smoke check, publish checker, gate revision finder) and the fake-model demo and sample scripts.
+- `docs/`: the operating model, ADRs (`docs/adr/`), architecture diagrams (`docs/architecture/`), the build log, the command guide, the demo guide (`docs/demo.md`), the traces guide (`docs/traces.md`), the engineering guidelines, other guides (Run Report sections, adding facts and Signal checks, judge calibration, RAID rubric approval, SteerCo visual standard), research, storylines, the demo GIF slot (`docs/media/`) and the trace screenshots slot (`docs/media/traces/`).
 - `_bmad-output/`: BMAD artifacts: planning (brief, PRD, architecture, epics) and the story specs.
 - `_bmad/`, `.claude/skills/`, `.agents/skills/`: BMAD method install (Claude Code and Cursor).
 - `.github/workflows/`: CI.
+
+## Traces
+
+Every run is one Langfuse trace, redacted before it leaves the process. When the verification gate catches a Claim, the trace shows it in order: the analyst call, a `claim_revision` span with the failing Claim and the checks it failed, the revision call, and a `claim_recheck` span saying whether the revised Claim passed. `copilot run --trace-export DIR` keeps a local copy of the redacted trace; `scripts/find_gate_revision.py` names the spans to open in it, and `scripts/check_publishable.py` checks a trace, a doc or a screenshot for credentials and personal data before it is published. To see it offline with a fake model, run `uv run python scripts/gate_revision_trace.py`. How to record and publish the real trace: [`docs/traces.md`](docs/traces.md).
+
+<!-- owner slot: traces. After a real run with --trace-export, replace the next line with the Langfuse link or the screenshots saved in docs/media/traces/, once check_publishable.py passes on them and every image has had a human look. -->
+*The real traced run is not recorded yet.*
 
 ## Demo
 
