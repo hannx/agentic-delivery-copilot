@@ -658,3 +658,39 @@ def test_a_new_recording_replaces_the_old_one_and_leaves_no_copy(tmp_path: Path)
     assert not (recording / "stale.json").exists()
     assert DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text()).steps
     assert sorted(path.name for path in tmp_path.iterdir()) == ["cache", "rec"]
+
+
+# --- the real-model branch, with every call reused ---
+
+FAKE_FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "demo_fake_recording"
+
+
+def test_the_real_model_branch_records_through_the_guarded_port_reusing_every_call(
+    tmp_path: Path,
+) -> None:
+    # Every call is in the copied recording, so the guarded SDK port is built but never
+    # called (the model-call guard would fail the test). The stand-in key is not a key.
+    recording = tmp_path / "rec"
+    shutil.copytree(FAKE_FIXTURE, recording)
+    cache = tmp_path / "cache"
+    lines = Lines()
+    manifest = record_demo(
+        recording=recording,
+        cache=cache,
+        assume_yes=True,
+        env=KEY_ENV,
+        config_dir=DEFAULT_CONFIG_DIR,
+        source_factory=in_process_source,
+        echo=lines,
+        confirm=lambda _prompt: False,
+    )
+    fixture = DemoManifest.model_validate_json((FAKE_FIXTURE / MANIFEST_FILE).read_text())
+    assert manifest.steps == fixture.steps
+    assert manifest.origin is RecordingOrigin.REAL_MODEL
+    recorded = sorted(p.relative_to(recording) for p in (recording / CALLS_FOLDER).rglob("*.json"))
+    expected = sorted(
+        p.relative_to(FAKE_FIXTURE) for p in (FAKE_FIXTURE / CALLS_FOLDER).rglob("*.json")
+    )
+    assert recorded == expected
+    assert list(cache.iterdir()) == []
+    assert any(line.startswith("[recording] Worst-case cost") for line in lines)
