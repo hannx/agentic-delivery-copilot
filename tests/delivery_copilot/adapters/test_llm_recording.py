@@ -209,7 +209,9 @@ def test_a_recorded_call_keeps_the_tool_calls_made_inside_it(tmp_path: Path) -> 
     request = _request("x")
     asyncio.run(RecordingLLM(inner, store).call(request))
     record = json.loads(store.path(request).read_text())
-    assert record["tool_calls"] == [{"name": "count_facts", "arguments": {"name": "a"}}]
+    assert record["tool_calls"] == [
+        {"name": "count_facts", "arguments": {"name": "a"}, "is_error": False}
+    ]
     assert REGISTERED == [{"name": "a"}]
 
 
@@ -329,3 +331,79 @@ def test_the_first_store_holding_a_call_is_reused(tmp_path: Path) -> None:
     second.save(request, Answer(text="second"))
     recorder = RecordingLLM(EchoLLM(1), CallRecordStore(tmp_path / "s"), reuse=(first, second))
     assert asyncio.run(recorder.call(request)) == Answer(text="first")
+
+
+# --- a replayed tool call must end as it did when recorded ---
+
+FAIL_ON_REPLAY: list[bool] = []
+
+
+@tool("flaky_facts", "Register a fact, or fail.", {"name": str})
+async def flaky_facts(args: dict[str, Any]) -> dict[str, Any]:
+    if FAIL_ON_REPLAY:
+        return {"content": [{"type": "text", "text": "no week bound"}], "is_error": True}
+    REGISTERED.append(args)
+    return {"content": [{"type": "text", "text": "ok"}]}
+
+
+class FlakyCallingLLM(ToolCallingLLM):
+    """Calls ``flaky_facts`` once."""
+
+    async def call[T: BaseModel](self, request: LLMRequest[T]) -> T:
+        """Call the tool, then answer."""
+        await self.tools["flaky_facts"].handler({"name": "a"})
+        return request.output_schema.model_validate({"text": "done"})
+
+
+def test_a_tool_that_succeeded_when_recorded_and_fails_on_replay_stops_the_call(
+    tmp_path: Path,
+) -> None:
+    store = CallRecordStore(tmp_path)
+    request = _request("x")
+    asyncio.run(
+        RecordingLLM(FlakyCallingLLM(journaled_tools([flaky_facts]), []), store).call(request)
+    )
+    assert json.loads(store.path(request).read_text())["tool_calls"][0]["is_error"] is False
+    FAIL_ON_REPLAY.append(True)
+    try:
+        with pytest.raises(LLMCallError, match=r"risk_analyst.*flaky_facts"):
+            asyncio.run(ReplayLLM(store, tools=[flaky_facts]).call(request))
+    finally:
+        FAIL_ON_REPLAY.clear()
+
+
+def test_a_tool_that_failed_when_recorded_is_recorded_as_failed(tmp_path: Path) -> None:
+    store = CallRecordStore(tmp_path)
+    request = _request("x")
+    FAIL_ON_REPLAY.append(True)
+    try:
+        asyncio.run(
+            RecordingLLM(FlakyCallingLLM(journaled_tools([flaky_facts]), []), store).call(request)
+        )
+        assert json.loads(store.path(request).read_text())["tool_calls"][0]["is_error"] is True
+        assert asyncio.run(ReplayLLM(store, tools=[flaky_facts]).call(request)) == Answer(
+            text="done"
+        )
+    finally:
+        FAIL_ON_REPLAY.clear()
+
+
+def test_an_old_tool_call_without_its_outcome_replays_whatever_the_outcome(
+    tmp_path: Path,
+) -> None:
+    store = CallRecordStore(tmp_path)
+    request = _request("x")
+    asyncio.run(
+        RecordingLLM(FlakyCallingLLM(journaled_tools([flaky_facts]), []), store).call(request)
+    )
+    path = store.path(request)
+    record = json.loads(path.read_text())
+    del record["tool_calls"][0]["is_error"]
+    path.write_text(json.dumps(record))
+    FAIL_ON_REPLAY.append(True)
+    try:
+        assert asyncio.run(ReplayLLM(store, tools=[flaky_facts]).call(request)) == Answer(
+            text="done"
+        )
+    finally:
+        FAIL_ON_REPLAY.clear()

@@ -305,7 +305,9 @@ def test_record_mode_journals_the_tool_calls_of_the_sdk_adapter(
             await registered_tool.handler({"id": 1})
         return calls
 
-    assert asyncio.run(call_inside_a_recorded_call()) == [RecordedToolCall("get_facts", {"id": 1})]
+    assert asyncio.run(call_inside_a_recorded_call()) == [
+        RecordedToolCall("get_facts", {"id": 1}, is_error=False)
+    ]
 
 
 def test_replay_mode_runs_recorded_tool_calls_on_the_tools(tmp_path: Path) -> None:

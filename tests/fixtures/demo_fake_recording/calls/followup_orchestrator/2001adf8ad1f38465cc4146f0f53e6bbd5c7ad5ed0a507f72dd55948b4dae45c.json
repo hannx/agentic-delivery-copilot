@@ -45,6 +45,7 @@
   "tool_calls": [
     {
       "arguments": {},
+      "is_error": false,
       "name": "rank_skus_by_blocked_uat_scenarios"
     }
   ]

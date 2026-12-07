@@ -42,15 +42,18 @@ class RecordedToolCall:
     Attributes:
         name: The tool's name in the product toolbox.
         arguments: The JSON arguments it was called with.
+        is_error: Whether it ended in an error; None in records written before outcomes were
+            kept, whose replay then accepts either outcome.
     """
 
     name: str
     # Any: SDK tool arguments are untyped JSON.
     arguments: Any
+    is_error: bool | None = None
 
     def as_json(self) -> dict[str, Any]:
         """Return the call as it is written in a record."""
-        return {"name": self.name, "arguments": self.arguments}
+        return {"name": self.name, "arguments": self.arguments, "is_error": self.is_error}
 
 
 @dataclass(frozen=True)
@@ -82,12 +85,21 @@ def _journaled(sdk_tool: SdkMcpTool[Any]) -> SdkMcpTool[Any]:
     # Any: SDK tool handlers take and return untyped JSON-like dicts.
     async def journaled(args: Any) -> dict[str, Any]:
         journal = _JOURNAL.get()
-        if journal is not None:
-            journal.append(RecordedToolCall(sdk_tool.name, args))
+        if journal is None:
+            plain: dict[str, Any] = await handler(args)
+            return plain
+        index = len(journal)
+        journal.append(RecordedToolCall(sdk_tool.name, args, is_error=True))
         result: dict[str, Any] = await handler(args)
+        journal[index] = RecordedToolCall(sdk_tool.name, args, is_error=_failed(result))
         return result
 
     return dataclasses.replace(sdk_tool, handler=journaled)
+
+
+# Any: SDK tool results are untyped JSON-like dicts.
+def _failed(result: Mapping[str, Any]) -> bool:
+    return bool(result.get("is_error", False))
 
 
 def journaled_tools(tools: Sequence[SdkMcpTool[Any]]) -> list[SdkMcpTool[Any]]:
@@ -105,9 +117,16 @@ def _sha256(text: str) -> str:
 # Any: a record is JSON read from disk.
 def _tool_calls(record: Mapping[str, Any]) -> tuple[RecordedToolCall, ...]:
     return tuple(
-        RecordedToolCall(str(call["name"]), call["arguments"])
+        RecordedToolCall(str(call["name"]), call["arguments"], _outcome(call.get("is_error")))
         for call in record.get("tool_calls", ())
     )
+
+
+def _outcome(value: object) -> bool | None:
+    if value is None or isinstance(value, bool):
+        return value
+    msg = f"a tool call's is_error is {value!r}, not true, false or absent"
+    raise TypeError(msg)
 
 
 class CallRecordStore:
@@ -220,7 +239,13 @@ async def _answer[T: BaseModel](
             raise LLMCallError(
                 f"role {request.role.value}: recorded tool call {call.name} is not in the toolbox"
             )
-        await sdk_tool.handler(call.arguments)
+        failed = _failed(await sdk_tool.handler(call.arguments))
+        if call.is_error is not None and failed != call.is_error:
+            ended = {True: "failed", False: "succeeded"}
+            raise LLMCallError(
+                f"role {request.role.value}: tool {call.name} {ended[failed]} on replay but"
+                f" {ended[call.is_error]} when recorded"
+            )
     return answer
 
 
