@@ -20,7 +20,7 @@
       "run_id": "04-20260330T090000Z",
       "target_id": "WS-FIN",
       "status": "Amber",
-      "reason": "The data extract slipped again; the DM rates the Workstream harder"
+      "reason": "The data extract slipped again; the DM rates it harder"
     },
     {
       "at": "2026-03-30T09:20:00Z",

@@ -17,6 +17,7 @@ from delivery_copilot.domain.demo import (
     LeakKind,
     NoRagStatusToOverrideError,
     OverrideStep,
+    RagOverrideChoice,
     RecordingOrigin,
     WeeklyRunStep,
     choose_rag_override,
@@ -27,7 +28,7 @@ from delivery_copilot.domain.demo import (
     worst_case_cost_usd,
 )
 from delivery_copilot.domain.override_commands import OverrideKind
-from delivery_copilot.domain.overrides import ReviewItem
+from delivery_copilot.domain.overrides import OverrideDirection, ReviewItem
 
 AT = datetime(2026, 3, 30, 9, tzinfo=UTC)
 
@@ -108,17 +109,31 @@ def _signal(target: str) -> ReviewItem:
 
 @pytest.mark.parametrize(
     ("original", "rank", "chosen"),
-    [("Green", 0, RagStatus.AMBER), ("Amber", 1, RagStatus.RED), ("Red", 2, RagStatus.AMBER)],
+    [("Green", 0, RagStatus.AMBER), ("Amber", 1, RagStatus.RED)],
 )
-def test_the_override_targets_the_first_comparable_rag_status_one_step_off(
+def test_the_override_hardens_the_first_rag_status_that_can_be_harder(
     original: str, rank: int, chosen: RagStatus
 ) -> None:
     items = (
         _signal("SIG-004-001"),
         _rag("MS-04", "Cannot assess", None),
+        _rag("MS-05", "Red", 2),
         _rag("WS-FIN", original, rank),
     )
-    assert choose_rag_override(items) == ("WS-FIN", chosen)
+    assert choose_rag_override(items) == RagOverrideChoice(
+        target_id="WS-FIN", status=chosen, direction=OverrideDirection.HARDENING
+    )
+
+
+def test_with_every_rag_status_red_the_override_softens_the_first_to_amber() -> None:
+    items = (
+        _rag("MS-04", "Cannot assess", None),
+        _rag("MS-05", "Red", 2),
+        _rag("WS-FIN", "Red", 2),
+    )
+    assert choose_rag_override(items) == RagOverrideChoice(
+        target_id="MS-05", status=RagStatus.AMBER, direction=OverrideDirection.SOFTENING
+    )
 
 
 def test_no_rag_status_to_override_is_an_error() -> None:

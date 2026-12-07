@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -28,7 +29,7 @@ from delivery_contracts.program_config import SimpleName
 from delivery_copilot.domain.errors import CopilotError
 from delivery_copilot.domain.followup import FOLLOWUP_ID_PATTERN
 from delivery_copilot.domain.override_commands import OverrideKind
-from delivery_copilot.domain.overrides import RAG_RANK, ReviewItem
+from delivery_copilot.domain.overrides import RAG_RANK, OverrideDirection, ReviewItem
 from delivery_copilot.domain.redaction import EMAIL, PHONE, SECRET, Redactor
 
 FIRST_RUN_AT: Final = datetime(2026, 3, 9, 9, tzinfo=UTC)
@@ -144,19 +145,35 @@ def describe_step(number: int, step: DemoStep) -> str:
     return f"step {number} ({_LABELS[step.kind].format(**fields)})"
 
 
-def choose_rag_override(items: Sequence[ReviewItem]) -> tuple[str, RagStatus]:
-    """Return the target and status of the demo's Override among a run's Review Items.
+@dataclass(frozen=True)
+class RagOverrideChoice:
+    """The demo's Override: its target, the DM's status and whether it hardens or softens."""
 
-    The first RAG Status that can be compared is moved one step: Green to Amber, Amber to
-    Red, Red to Amber.
+    target_id: str
+    status: RagStatus
+    direction: OverrideDirection
+
+
+def choose_rag_override(items: Sequence[ReviewItem]) -> RagOverrideChoice:
+    """Return the demo's Override among a run's Review Items.
+
+    The first RAG Status that can be made harder moves one step harder (Green to Amber,
+    Amber to Red). With none, the first Red one is softened to Amber.
 
     Raises:
         NoRagStatusToOverrideError: The run proposed no comparable RAG Status.
     """
-    for item in items:
-        if item.kind is OverrideKind.RAG_STATUS and item.rag_rank is not None:
-            harder = [status for status, rank in RAG_RANK.items() if rank == item.rag_rank + 1]
-            return item.target_id, harder[0] if harder else RagStatus.AMBER
+    comparable = [
+        (item.target_id, item.rag_rank)
+        for item in items
+        if item.kind is OverrideKind.RAG_STATUS and item.rag_rank is not None
+    ]
+    for target_id, current in comparable:
+        harder = [status for status, rank in RAG_RANK.items() if rank == current + 1]
+        if harder:
+            return RagOverrideChoice(target_id, harder[0], OverrideDirection.HARDENING)
+    if comparable:
+        return RagOverrideChoice(comparable[0][0], RagStatus.AMBER, OverrideDirection.SOFTENING)
     msg = "the run proposed no RAG Status that can be overridden"
     raise NoRagStatusToOverrideError(msg)
 

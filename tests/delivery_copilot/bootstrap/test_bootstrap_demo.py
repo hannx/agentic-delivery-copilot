@@ -18,6 +18,7 @@ from claude_agent_sdk import SdkMcpTool
 from demo_fake_run import in_process_source
 from record_fake_demo import FakeDemoModel
 
+from delivery_contracts.answer_key import RagStatus
 from delivery_contracts.pack_editor import PackEditOutput, TextChange
 from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
@@ -25,10 +26,13 @@ from delivery_copilot.application.agent_steps import AgentRunContext
 from delivery_copilot.bootstrap.demo import live_demo, run_demo
 from delivery_copilot.bootstrap.demo_gate import DemoDeclinedError, DemoKeyMissingError
 from delivery_copilot.bootstrap.demo_record import (
+    PACK_REASONS,
+    REVIEW_REASONS,
     SCRIPTED_EDITS,
     LeakFoundError,
     PackNotReadyForRecordingError,
     RecordingFailedError,
+    override_step,
     record_demo,
 )
 from delivery_copilot.bootstrap.demo_replay import (
@@ -53,7 +57,10 @@ from delivery_copilot.domain.demo import (
     OverrideStep,
     RecordingOrigin,
     WeeklyRunStep,
+    step_time,
 )
+from delivery_copilot.domain.override_commands import OverrideKind
+from delivery_copilot.domain.overrides import OverrideDirection, ReviewItem
 from delivery_copilot.ports.llm import LLMError, LLMPort
 
 MAC_HOME = "/".join(("", "Users", "someone"))
@@ -519,3 +526,36 @@ def test_record_adds_the_owners_edits_to_the_scripted_ones(tmp_path: Path) -> No
 def test_live_runs_the_asked_week(tmp_path: Path) -> None:
     with pytest.raises(DemoKeyMissingError):
         run_demo(live=True, week=3, out=tmp_path / "out", env={}, echo=Lines(), confirm=bool)
+
+
+# --- the Override's reason fits its direction ---
+
+
+def _rag_item(target: str, original: str, rank: int) -> ReviewItem:
+    return ReviewItem(
+        kind=OverrideKind.RAG_STATUS,
+        target_id=target,
+        label=target,
+        original=original,
+        rag_rank=rank,
+    )
+
+
+def test_a_hardening_override_gets_the_hardening_reason() -> None:
+    step = override_step(
+        (_rag_item("WS-FIN", "Green", 0),),
+        run_id="04-x",
+        at=step_time(4, 1),
+        reasons=REVIEW_REASONS,
+    )
+    assert (step.target_id, step.status) == ("WS-FIN", RagStatus.AMBER)
+    assert step.reason == REVIEW_REASONS[OverrideDirection.HARDENING]
+
+
+def test_a_red_status_is_softened_with_the_softening_reason() -> None:
+    step = override_step(
+        (_rag_item("WS-FIN", "Red", 2),), run_id="04-x", at=step_time(4, 1), reasons=PACK_REASONS
+    )
+    assert (step.target_id, step.status) == ("WS-FIN", RagStatus.AMBER)
+    assert step.reason == PACK_REASONS[OverrideDirection.SOFTENING]
+    assert "harder" not in step.reason

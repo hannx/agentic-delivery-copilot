@@ -71,6 +71,7 @@ from delivery_copilot.domain.demo import (
     step_time,
 )
 from delivery_copilot.domain.errors import CopilotError, PackNotReadyError
+from delivery_copilot.domain.overrides import OverrideDirection, ReviewItem
 from delivery_copilot.ports.llm import LLMPort
 
 PROGRAM_ID: Final = "PRG-ERP"
@@ -78,8 +79,15 @@ SNAPSHOT_WEEKS: Final = (1, 2, 3)
 REVIEW_WEEK: Final = 4
 PACK_WEEK: Final = 5
 QUESTION: Final = "Which SKUs block most UAT scenarios?"
-REVIEW_REASON: Final = "The data extract slipped again; the DM rates the Workstream harder"
-PACK_REASON: Final = "The rehearsal still depends on the late extract"
+REVIEW_REASONS: Final = {
+    OverrideDirection.HARDENING: "The data extract slipped again; the DM rates it harder",
+    OverrideDirection.SOFTENING: "The extract recovery plan is agreed; the DM rates it Amber",
+}
+PACK_REASONS: Final = {
+    OverrideDirection.HARDENING: "The rehearsal still depends on the late extract",
+    OverrideDirection.SOFTENING: "The extract date is now agreed; the DM rates it Amber",
+}
+"""The reason of each step's Override, by whether it makes the picture harder or softer."""
 SCRIPTED_EDITS: Final = (
     "Name the Client sponsor as the owner of each decision",
     "Say on the Benefits slide and in its note that benefits tracking starts after go-live",
@@ -132,10 +140,22 @@ def _build_snapshot(session: DemoSession, echo: Echo) -> None:
         echo(f"[recording] Week {week} run code-only and finalised: {started.record.run_id}")
 
 
-def _override_step(session: DemoSession, run_id: str, at: datetime, reason: str) -> OverrideStep:
-    state = SqliteState(session.runs_dir)
-    target, status = choose_rag_override(state.review_items(PROGRAM_ID, run_id))
-    return OverrideStep(at=at, run_id=run_id, target_id=target, status=status, reason=reason)
+def override_step(
+    items: Sequence[ReviewItem],
+    *,
+    run_id: str,
+    at: datetime,
+    reasons: Mapping[OverrideDirection, str],
+) -> OverrideStep:
+    """Return the demo's Override among ``items``, with the reason that fits its direction."""
+    choice = choose_rag_override(items)
+    return OverrideStep(
+        at=at,
+        run_id=run_id,
+        target_id=choice.target_id,
+        status=choice.status,
+        reason=reasons[choice.direction],
+    )
 
 
 @dataclass
@@ -157,8 +177,9 @@ class _Script:
         self._done(step, weekly_output("", started))
         return run_id
 
-    def override(self, run_id: str, reason: str) -> None:
-        step = _override_step(self.session, run_id, self._at(), reason)
+    def override(self, run_id: str, reasons: Mapping[OverrideDirection, str]) -> None:
+        items = SqliteState(self.session.runs_dir).review_items(PROGRAM_ID, run_id)
+        step = override_step(items, run_id=run_id, at=self._at(), reasons=reasons)
         self._done(step, override_output("", self.session.override(step)))
 
     def ask(self, run_id: str) -> None:
@@ -191,11 +212,11 @@ class _Script:
 
 def _run_script(script: _Script, edits: Sequence[str]) -> None:
     review = script.weekly(REVIEW_WEEK, draft_pack=False)
-    script.override(review, REVIEW_REASON)
+    script.override(review, REVIEW_REASONS)
     script.finalise(review)
     pack = script.weekly(PACK_WEEK, draft_pack=True)
     script.ask(pack)
-    script.override(pack, PACK_REASON)
+    script.override(pack, PACK_REASONS)
     for request in edits:
         script.edit(pack, request)
     try:
