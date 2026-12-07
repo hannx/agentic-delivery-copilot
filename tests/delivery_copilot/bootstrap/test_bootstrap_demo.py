@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
@@ -162,6 +163,32 @@ def test_a_recording_passes_the_leak_scan(recording: Path) -> None:
     assert scan_for_leaks(recording, secrets=()) == ()
 
 
+def test_the_snapshot_holds_its_whole_state_and_no_sqlite_side_files(recording: Path) -> None:
+    snapshot = recording / SNAPSHOT_FOLDER
+    side = [p.name for p in snapshot.rglob("*") if p.name.endswith(("-wal", "-shm"))]
+    assert side == []
+    state = snapshot / "PRG-ERP" / "state.sqlite3"
+    uri = f"{state.resolve().as_uri()}?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        [(runs,)] = connection.execute("SELECT count(*) FROM runs").fetchall()
+    assert runs == 3
+
+
+def test_the_scan_changes_no_file_of_a_wal_database(tmp_path: Path) -> None:
+    database = tmp_path / "state.sqlite3"
+    writer = sqlite3.connect(database)
+    writer.execute("PRAGMA journal_mode = WAL")
+    with writer:
+        writer.execute("CREATE TABLE t (v TEXT)")
+        writer.execute("INSERT INTO t VALUES ('x')")
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    try:
+        assert scan_for_leaks(tmp_path, secrets=()) == ()
+        assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+    finally:
+        writer.close()
+
+
 def test_the_scan_names_a_leaking_file_and_its_kinds(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "x.json").write_text(f'{{"p": "{MAC_HOME}/x", "m": "a@example.com"}}')
@@ -190,8 +217,6 @@ def test_the_scan_reads_inside_zipped_files(tmp_path: Path) -> None:
 
 
 def test_the_scan_reads_a_sqlite_state_value_by_value(tmp_path: Path) -> None:
-    import sqlite3  # noqa: PLC0415  # only this test writes a database
-
     with closing(sqlite3.connect(tmp_path / "state.sqlite3")) as connection, connection:
         connection.execute("CREATE TABLE facts (run_id TEXT, fact_id TEXT, owner TEXT)")
         connection.execute(

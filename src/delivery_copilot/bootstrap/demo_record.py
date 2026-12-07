@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import functools
 import shutil
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -234,6 +236,21 @@ def _run_script(script: _Script, edits: Sequence[str]) -> None:
         raise PackNotReadyForRecordingError(msg) from error
 
 
+SQLITE_SIDE_FILES: Final = ("*.sqlite3-wal", "*.sqlite3-shm")
+
+
+def copy_state(runs: Path, target: Path) -> None:
+    """Copy a runs root to ``target``: each state database whole, without its side files.
+
+    Each database's write-ahead log is checkpointed into it first, so the copy holds every
+    change and opens on its own.
+    """
+    for database in runs.rglob("*.sqlite3"):
+        with closing(sqlite3.connect(database)) as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    shutil.copytree(runs, target, ignore=shutil.ignore_patterns(*SQLITE_SIDE_FILES))
+
+
 def _reset(*folders: Path) -> None:
     for folder in folders:
         shutil.rmtree(folder, ignore_errors=True)
@@ -317,7 +334,7 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
         program_id=PROGRAM_ID,
     )
     _build_snapshot(session, echo)
-    shutil.copytree(runs, staging / SNAPSHOT_FOLDER)
+    copy_state(runs, staging / SNAPSHOT_FOLDER)
     script = _Script(session, echo)
     _run_script(script, edits)
     origin = RecordingOrigin.REAL_MODEL if inner is None else RecordingOrigin.FAKE_MODEL

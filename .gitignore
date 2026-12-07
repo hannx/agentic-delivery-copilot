@@ -17,6 +17,9 @@ htmlcov/
 .DS_Store
 *.duckdb
 *.duckdb.wal
+# SQLite side files: a committed state is checkpointed and copied without them (Story 7.1).
+*.sqlite3-wal
+*.sqlite3-shm
 _bmad/render/
 # Generator output: only the development seed (42) is committed; other seeds stay local (D4).
 /src/mcp_delivery_data/data/*

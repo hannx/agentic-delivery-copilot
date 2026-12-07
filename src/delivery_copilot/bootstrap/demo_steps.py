@@ -279,7 +279,9 @@ _SQLITE_HEADER: Final = b"SQLite format 3\x00"
 def _sqlite_text(path: Path) -> str:
     """Every value of every table, one per line: raw pages put unrelated values side by side."""
     lines: list[str] = []
-    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as connection:
+    # Read-only and immutable: the scan never writes the database or its -wal and -shm files.
+    uri = f"{path.resolve().as_uri()}?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
         tables = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         for (table,) in tables.fetchall():
             quoted = str(table).replace('"', '""')
