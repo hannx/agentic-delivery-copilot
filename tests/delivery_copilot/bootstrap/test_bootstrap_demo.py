@@ -30,6 +30,7 @@ from delivery_copilot.bootstrap.demo_record import (
     REVIEW_REASONS,
     SCRIPTED_EDITS,
     LeakFoundError,
+    NotARecordingError,
     PackNotReadyForRecordingError,
     RecordingFailedError,
     override_step,
@@ -559,3 +560,47 @@ def test_a_red_status_is_softened_with_the_softening_reason() -> None:
     assert (step.target_id, step.status) == ("WS-FIN", RagStatus.AMBER)
     assert step.reason == PACK_REASONS[OverrideDirection.SOFTENING]
     assert "harder" not in step.reason
+
+
+# --- the recorded location is replaced safely ---
+
+
+def test_record_refuses_a_target_folder_that_is_not_a_recording(tmp_path: Path) -> None:
+    target = tmp_path / "mine"
+    target.mkdir()
+    (target / "notes.txt").write_text("keep me")
+    model = FakeDemoModel()
+    calls: list[AgentRunContext] = []
+
+    def spy(context: AgentRunContext, tools: Any) -> LLMPort:
+        calls.append(context)
+        return model(context, tools)
+
+    with pytest.raises(NotARecordingError, match=r"manifest\.json"):
+        _record(target, tmp_path / "cache", spy)
+    assert [path.name for path in target.iterdir()] == ["notes.txt"]
+    assert calls == []
+
+
+def test_a_failed_move_puts_the_earlier_recording_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording = _unchanged(tmp_path / "rec")
+
+    def broken_move(source: object, target: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("delivery_copilot.bootstrap.demo_record.shutil.move", broken_move)
+    with pytest.raises(RecordingFailedError, match="unchanged"):
+        _record(recording, tmp_path / "cache")
+    assert (recording / MANIFEST_FILE).read_text() == "earlier recording"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["cache", "rec"]
+
+
+def test_a_new_recording_replaces_the_old_one_and_leaves_no_copy(tmp_path: Path) -> None:
+    recording = _unchanged(tmp_path / "rec")
+    (recording / "stale.json").write_text("{}")
+    _record(recording, tmp_path / "cache")
+    assert not (recording / "stale.json").exists()
+    assert DemoManifest.model_validate_json((recording / MANIFEST_FILE).read_text()).steps
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["cache", "rec"]

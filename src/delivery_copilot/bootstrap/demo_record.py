@@ -106,6 +106,10 @@ class RecordingFailedError(DemoError):
     """The new recording does not replay; it is not kept."""
 
 
+class NotARecordingError(DemoError):
+    """The folder to record into holds files but no recording; it is never deleted."""
+
+
 class LeakFoundError(DemoError):
     """A file of the new recording leaks a secret, contact data or a home-folder path."""
 
@@ -263,6 +267,7 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
         LeakFoundError: A file of the new recording leaks; the message names it and the kind.
     """
     source_env = environ(env)
+    _check_target(recording)
     config = load_program_config(config_dir, PROGRAM_ID)
     if inner is None:
         cost_gate(
@@ -322,12 +327,42 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
     (staging / MANIFEST_FILE).write_text(manifest.model_dump_json(indent=2) + "\n")
     _verify(staging, verify, config_dir, source_factory)
     _check_leaks(staging, source_env)
-    _reset(recording)
-    recording.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(staging, recording)
+    _replace(recording, staging)
     _reset(work, verify, calls_cache)
     echo(f"[recording] Recorded {len(manifest.steps)} steps ({origin.value}) in {recording}")
     return manifest
+
+
+def _check_target(recording: Path) -> None:
+    """Refuse a folder that holds files but no recording: replacing it would delete them."""
+    holds_files = recording.is_dir() and any(recording.iterdir())
+    if holds_files and not (recording / MANIFEST_FILE).is_file():
+        msg = (
+            f"{recording} holds files but no {MANIFEST_FILE}: it is not a recording, so it is "
+            "not replaced; give an empty or new folder with --recording"
+        )
+        raise NotARecordingError(msg)
+
+
+def _replace(recording: Path, staging: Path) -> None:
+    """Put ``staging`` at ``recording``; the old recording comes back if the move fails."""
+    _check_target(recording)
+    old = recording.with_name(f"{recording.name}.old")
+    _reset(old)
+    recording.parent.mkdir(parents=True, exist_ok=True)
+    if recording.exists():
+        recording.rename(old)
+    try:
+        shutil.move(staging, recording)
+    except OSError as error:
+        _reset(recording)
+        if old.exists():
+            old.rename(recording)
+        msg = (
+            f"the new recording could not be moved in ({error}); the recorded location is unchanged"
+        )
+        raise RecordingFailedError(msg) from error
+    _reset(old)
 
 
 def _verify(staging: Path, out: Path, config_dir: Path, source_factory: SourceFactory) -> None:
