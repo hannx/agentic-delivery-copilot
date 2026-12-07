@@ -98,7 +98,7 @@ development_status:
   epic-6-retrospective: optional
 
   epic-7: backlog
-  7-1-demo-mode-replays-uj-1-offline: in-progress
+  7-1-demo-mode-replays-uj-1-offline: review  # merged 898c2b7; owner to record once with `copilot demo --record`
   7-2-frozen-prompts-and-the-held-out-result: backlog
   7-3-operating-model-note: done  # approved by the owner 2026-12-04
   7-4-architecture-section-and-five-adrs: done
