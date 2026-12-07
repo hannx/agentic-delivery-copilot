@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Final
 
 from delivery_contracts.answer_key import RagStatus
 
@@ -48,11 +49,11 @@ class Paragraph:
 
 @dataclass(frozen=True)
 class RagChip:
-    """A RAG status chip: the word in capitals on its colour, then any review note.
+    """A RAG status: a dot in its colour beside its words, then any review note.
 
     Attributes:
-        label: The effective status in capitals, e.g. ``RED`` or ``CANNOT ASSESS``.
-        status: The RAG Status that picks the fill; None for a status with no colour.
+        label: The effective status in words, e.g. ``Off track`` or ``Cannot assess``.
+        status: The RAG Status that picks the dot's colour; None for a status with no dot.
         notes: Review-only runs after the label, e.g. the copilot's original.
     """
 
@@ -67,19 +68,34 @@ type Cell = Paragraph | RagChip
 
 @dataclass(frozen=True)
 class TableBlock:
-    """A table: a header row, body rows and each column's relative width."""
+    """A table: a header row, body rows, each column's relative width, its number columns.
+
+    Attributes:
+        header: The column headings.
+        rows: The body rows, one cell per column.
+        weights: Each column's relative width.
+        numeric_columns: The indexes of the columns that hold numbers, drawn right-aligned.
+    """
 
     header: tuple[str, ...]
     rows: tuple[tuple[Cell, ...], ...]
     weights: tuple[int, ...]
+    numeric_columns: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
 class Box:
-    """A side box under a heading: the "so what", a recommendation or next period."""
+    """A side box under a heading: the "so what", a recommendation or next period.
+
+    Attributes:
+        heading: The box's heading.
+        paragraphs: Its paragraphs.
+        emphasis: Whether the heading is drawn in the accent colour (the recommendation).
+    """
 
     heading: str
     paragraphs: tuple[Paragraph, ...]
+    emphasis: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,6 +123,24 @@ class SlideKind(StrEnum):
     READ_BACK = "read_back"
     DIVIDER = "divider"
     APPENDIX = "appendix"
+
+
+SECTION_LABELS: Final = {
+    SlideKind.AGENDA: "Agenda",
+    SlideKind.EXECUTIVE_SUMMARY: "Executive summary",
+    SlideKind.DECISIONS: "Decisions",
+    SlideKind.DECISION_DETAIL: "Decision",
+    SlideKind.MILESTONES: "Schedule",
+    SlideKind.BUDGET: "Budget",
+    SlideKind.RISKS: "Risks and issues",
+    SlideKind.CHANGE_REQUESTS: "Change requests",
+    SlideKind.BENEFITS: "Benefits",
+    SlideKind.ACTIONS: "Actions",
+    SlideKind.READ_BACK: "Read-back",
+    SlideKind.APPENDIX: "Appendix",
+}
+"""The section label (tracker) above each content slide's title, in sentence case; the
+adapter draws it in capitals. The Cover and the divider have none."""
 
 
 class Layout(StrEnum):
@@ -143,6 +177,9 @@ class SlideView:
         footer: The footer of a content slide; None on the cover and divider.
         tag: A review tag on the cover, e.g. ``DRAFT FOR REVIEW``.
         notes: The speaker notes, one paragraph each; none on the Read-back and divider.
+        section: The section label above the title; None on the cover and divider.
+        marking: The cover's handling marking, e.g. ``Confidential · Pre-read``; kept on
+            the final pack and the send copy.
     """
 
     kind: SlideKind
@@ -154,6 +191,8 @@ class SlideView:
     footer: Footer | None = None
     tag: str | None = None
     notes: tuple[str, ...] = ()
+    section: str | None = None
+    marking: str | None = None
 
     @property
     def title_text(self) -> str:

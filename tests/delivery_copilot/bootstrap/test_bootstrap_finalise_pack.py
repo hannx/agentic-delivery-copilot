@@ -187,7 +187,10 @@ def test_a_fixed_pack_is_final_with_its_files_and_review_is_gone(tmp_path: Path)
         "steerco-pack-send-copy.pptx",
         "cover-message.txt",
         "edit-log.json",
+        "PRG-ERP_SteerCo_2026-04-08_pre-read.pptx",
     } <= set(manifest)
+    pre_read = (final / "PRG-ERP_SteerCo_2026-04-08_pre-read.pptx").read_bytes()
+    assert pre_read == (final / "steerco-pack-send-copy.pptx").read_bytes()
     assert "Quoted by the client" in (final / "run-report.html").read_text(encoding="utf-8")
 
 

@@ -58,6 +58,7 @@ from delivery_copilot.domain.steerco_deck import (
     slide_order,
 )
 from delivery_copilot.domain.steerco_deck_view import (
+    SECTION_LABELS,
     Cell,
     Paragraph,
     RagChip,
@@ -70,6 +71,7 @@ from delivery_copilot.domain.steerco_deck_view import (
 
 K = SlideKind
 CONTEXT = DeckContext(
+    program_id="PRG-ORC",
     program_name="Orchard Retail Replatform",
     run_id="5-20261127T090000Z",
     as_of=date(2026, 11, 27),
@@ -415,6 +417,31 @@ def test_the_cover_names_the_program_meeting_and_week_and_is_tagged_for_review()
     assert cover.title_text == "Steering Committee: Orchard Retail Replatform"
     assert [p.text for p in cover.body] == ["02 Dec 2026 \N{MIDDLE DOT} Reporting week 5"]
     assert cover.tag == "DRAFT FOR REVIEW"
+    assert cover.marking == "Confidential \N{MIDDLE DOT} Pre-read"
+
+
+def test_every_content_slide_has_its_section_label_and_the_cover_and_divider_none() -> None:
+    deck = _deck()
+    for slide in deck.slides:
+        if slide.kind in {K.COVER, K.DIVIDER}:
+            assert slide.section is None
+        else:
+            assert slide.section == SECTION_LABELS[slide.kind]
+    assert _slide(deck, K.MILESTONES).section == "Schedule"
+
+
+def test_number_columns_are_flagged_for_right_alignment() -> None:
+    deck = _deck()
+    budget, risks = _slide(deck, K.BUDGET).table, _slide(deck, K.RISKS).table
+    assert budget is not None
+    assert risks is not None
+    assert budget.header[1] == "Figure"
+    assert budget.numeric_columns == (1,)
+    assert risks.header[2] == "Score"
+    assert risks.numeric_columns == (2,)
+    milestones = _slide(deck, K.MILESTONES).table
+    assert milestones is not None
+    assert milestones.numeric_columns == ()
 
 
 def test_the_divider_precedes_the_appendix() -> None:
@@ -475,11 +502,11 @@ def _chips(slide: SlideView) -> list[RagChip]:
     return [cell for row in slide.table.rows for cell in row if isinstance(cell, RagChip)]
 
 
-def test_rag_chips_carry_the_effective_status_in_capitals() -> None:
+def test_rag_chips_carry_the_effective_status_as_words() -> None:
     chips = _chips(_slide(_deck(), K.EXECUTIVE_SUMMARY))
     assert [(c.label, c.status, c.notes) for c in chips] == [
-        ("GREEN", RagStatus.GREEN, ()),
-        ("CANNOT ASSESS", None, ()),
+        ("On track", RagStatus.GREEN, ()),
+        ("Cannot assess", None, ()),
     ]
 
 
@@ -492,8 +519,8 @@ def test_an_overridden_rag_status_shows_the_dm_value_and_the_copilot_original() 
         status=RagStatus.RED,
     )
     [chip] = _chips(_slide(_deck(state=_state(command)), K.MILESTONES))
-    assert (chip.label, chip.status) == ("RED", RagStatus.RED)
-    assert chip.notes == (TextRun(RunKind.REVIEW_NOTE, " [Copilot: Amber]"),)
+    assert (chip.label, chip.status) == ("Off track", RagStatus.RED)
+    assert chip.notes == (TextRun(RunKind.REVIEW_NOTE, " [Copilot: At risk]"),)
 
 
 def test_an_unknown_rag_subject_shows_the_status_placeholder() -> None:

@@ -5,7 +5,9 @@ with the copilot's originals, and the review tag; a Signal ID shown as a Risk ID
 Candidate ID becomes a short label (``R1``, ``C1``). :func:`final_deck` moves what it removed
 into the slide's speaker notes: after the presenting sentences, a Sources list with each
 Citation beside its text, then each label with its real ID. :func:`send_copy`, the version the
-client gets, keeps the presenting sentences only: speaker notes travel with the file.
+client gets, keeps the presenting sentences only: speaker notes travel with the file. The
+Cover keeps its ``Confidential · Pre-read`` marking in both. :func:`pre_read_file_name` names
+the send copy as the SteerCo guideline asks (section 10).
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Final
 
 from delivery_copilot.domain.steerco_deck_view import (
@@ -33,6 +36,7 @@ ID_LABELS: Final = {SlideKind.RISKS: "R", SlideKind.CHANGE_REQUESTS: "C"}
 _RUN: Final = re.compile(r"Weekly Run \S+, ")
 """The run a footer names as its source."""
 _SIGNAL_ID: Final = re.compile(r"SIG-\d{3}-\d{3}")
+PRE_READ_SUFFIX: Final = "_pre-read.pptx"
 
 
 @dataclass
@@ -111,3 +115,11 @@ def send_copy(review: SteercoDeck) -> SteercoDeck:
         review,
         slides=tuple(replace(slide, footer=_without_run(slide.footer)) for slide in slides),
     )
+
+
+def pre_read_file_name(program_id: str, meeting_date: date) -> str:
+    """Return the send copy's file name, e.g. ``PRG-ERP_SteerCo_2026-12-02_pre-read.pptx``.
+
+    The date is the run's meeting date, never the clock's.
+    """
+    return f"{program_id}_SteerCo_{meeting_date.isoformat()}{PRE_READ_SUFFIX}"

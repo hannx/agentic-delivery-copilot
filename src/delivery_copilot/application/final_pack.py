@@ -2,8 +2,9 @@
 
 :func:`build_final_pack` takes the latest version of the run's pack, reloads the run's week and
 runs every readiness check. Ready, it returns the files of the run's ``final/`` folder: the
-final pack, the send copy, the cover message and the edit log, and the previous actions still
-open, for the next week's pack. It makes no model call, writes nothing and sends nothing: the
+final pack, the send copy (also as ``<Program ID>_SteerCo_<meeting date>_pre-read.pptx``, dated
+from the run, not the clock), the cover message and the edit log, and the previous actions
+still open, for the next week's pack. It makes no model call, writes nothing and sends nothing: the
 DM sends the send copy. The same version, state and source give the same bytes.
 """
 
@@ -22,7 +23,7 @@ from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.pack_readiness import check_readiness, readiness_message
 from delivery_copilot.domain.pack_review import cover_text, review_deck
 from delivery_copilot.domain.pack_versions import PackEditLog
-from delivery_copilot.domain.steerco_deck_final import final_deck, send_copy
+from delivery_copilot.domain.steerco_deck_final import final_deck, pre_read_file_name, send_copy
 from delivery_copilot.ports.run_store import PackVersionStorePort
 from delivery_copilot.ports.state import PackEditLogPort
 
@@ -100,10 +101,13 @@ async def build_final_pack(
         raise PackNotReadyError(readiness_message(record.run_id, failures))
     deck = review_deck(version, inputs)
     render = review.artifact.render_steerco_pack
+    send = render(send_copy(deck))
+    pre_read = pre_read_file_name(inputs.context.program_id, inputs.context.meeting_date)
     return FinalPack(
         files={
             FINAL_PACK_FILE: render(final_deck(deck)),
-            SEND_COPY_FILE: render(send_copy(deck)),
+            SEND_COPY_FILE: send,
+            pre_read: send,
             COVER_MESSAGE_FILE: cover_text(version, inputs).encode("utf-8"),
             EDIT_LOG_FILE: _edit_log(log),
         },

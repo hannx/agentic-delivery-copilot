@@ -42,6 +42,21 @@ BRACKETED: Final = re.compile(r"\[[^\[\]]+\]")
 no brackets inside; fact tokens are split off before it is looked for."""
 
 
+STATUS_WORDS: Final = {
+    RagStatus.GREEN: "On track",
+    RagStatus.AMBER: "At risk",
+    RagStatus.RED: "Off track",
+}
+"""How the deck words each RAG Status (SteerCo guideline section 5)."""
+
+
+def status_words(value: str, status: RagStatus | None) -> str:
+    """The words of a status: a RAG Status's words, any other value in sentence case."""
+    if status is not None:
+        return STATUS_WORDS[status]
+    return value[:1].upper() + value[1:].lower()
+
+
 def deck_date(day: date) -> str:
     """Return ``day`` as ``DD Mon YYYY``, e.g. ``27 Nov 2026``."""
     return f"{day.day:02d} {MONTHS[day.month - 1]} {day.year}"
@@ -154,8 +169,11 @@ class DeckValues:
         if entry is None:
             return placeholder_paragraph(STATUS_PLACEHOLDER)
         statuses = {status.value: status for status in RagStatus}
-        notes = () if entry.override is None else (_note(entry.item.original),)
-        return RagChip(entry.value.upper(), statuses.get(entry.value), notes)
+        status = statuses.get(entry.value)
+        original = entry.item.original
+        words = status_words(original, statuses[original]) if original in statuses else original
+        notes = () if entry.override is None else (_note(words),)
+        return RagChip(status_words(entry.value, status), status, notes)
 
     def value(self, kind: OverrideKind, target_id: str, placeholder: str) -> Paragraph:
         """The effective value of a Review Item with its review note; placeholder if unknown."""

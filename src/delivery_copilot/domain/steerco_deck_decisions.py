@@ -92,5 +92,5 @@ def decision_detail_slide(decision: Decision, values: DeckValues) -> SlideView:
             rows,
             (2, *(3 for _ in options)),
         ),
-        box=Box(DRAFT_RECOMMENDATION, recommendation),
+        box=Box(DRAFT_RECOMMENDATION, recommendation, emphasis=True),
     )

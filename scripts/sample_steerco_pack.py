@@ -4,9 +4,9 @@ Run ``uv run python scripts/sample_steerco_pack.py`` and open the file in PowerP
 Keynote. Everything is synthetic and built here by hand: a pack as the Pack writer (Story
 5.3) will return it, a small Fact Registry, the effective state after two DM Overrides and
 one unverified Claim. No model is called and no run is read. The deck shows the FR-18 order,
-the footers, Citations after each Claim, a Lilac placeholder, an ``[Unverified]`` marker,
-an overridden RAG Status with the copilot's original, and a Risk left out as a false
-positive. ``--out`` writes elsewhere.
+the footers, Citations after each Claim, a placeholder with a dotted blue underline, an
+``[Unverified]`` marker, an overridden RAG Status with the copilot's original, and a Risk
+left out as a false positive. ``--out`` writes elsewhere.
 """
 
 from __future__ import annotations
@@ -63,6 +63,7 @@ PROGRAM_ID: Final = "PRG-ERP"
 RUN_ID: Final = "5-20261127T090000Z"
 RECORDED_AT: Final = datetime(2026, 11, 28, 9, tzinfo=UTC)
 CONTEXT: Final = DeckContext(
+    program_id=PROGRAM_ID,
     program_name="Synthetic ERP Programme",
     run_id=RUN_ID,
     as_of=date(2026, 11, 27),

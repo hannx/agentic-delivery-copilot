@@ -4,9 +4,8 @@
 
 - **Order** (:func:`slide_order`): the FR-18 order; the Change requests slide is dropped
   when no change request row shows (approved CR, or CR Candidate not dismissed as a false
-  positive); the Previous
-  actions slide moves right after the Agenda when a previous action is overdue (open and
-  due before the meeting date, :func:`is_overdue`).
+  positive); the Previous actions slide moves right after the Agenda when a previous action
+  is overdue (open and due before the meeting date, :func:`is_overdue`).
 - **Values**: a fact token ``[[fact:<id>]]`` shows :func:`resolve_fact` text (an unknown
   one the ``[Missing figure]`` placeholder); RAG Status, Risk Score and CR Candidate status
   are the effective values looked up by stable ID (an unknown ID shows ``[Status]`` or
@@ -14,8 +13,9 @@
   original; a Risk dismissed as a false positive is left out.
 - **Runs**: each Claim's Citations follow it as their own run (:func:`pack_citation_label`),
   then ``[Unverified]`` if the :class:`ClaimIndex` holds it.
-- **Footers**: every content slide (Read-back included) gets the source, the as-of date
-  (``DD Mon YYYY``) and its page number; the Cover and the divider get none.
+- **Footers and section labels**: every content slide (Read-back included) gets the
+  source, the as-of date (``DD Mon YYYY``), its page number and its section label; the
+  Cover and the divider get none. The Cover is marked ``Confidential · Pre-read``.
 """
 
 from __future__ import annotations
@@ -54,6 +54,7 @@ from delivery_copilot.domain.steerco_deck_values import (
     text_paragraph,
 )
 from delivery_copilot.domain.steerco_deck_view import (
+    SECTION_LABELS,
     Box,
     Cell,
     Footer,
@@ -78,6 +79,7 @@ __all__ = [
 ]
 
 REVIEW_TAG: Final = "DRAFT FOR REVIEW"
+COVER_MARKING: Final = f"Confidential{SEPARATOR}Pre-read"
 APPROVED_TEXT: Final = "Approved"
 DONE_TEXT: Final = "Done"
 OPEN_TEXT: Final = "Open"
@@ -105,6 +107,7 @@ NO_FOOTER: Final = frozenset({SlideKind.COVER, SlideKind.DIVIDER})
 SO_WHAT: Final = "So what"
 NEXT_PERIOD: Final = "Next period"
 FOR_AWARENESS: Final = "For awareness"
+RISK_HEADER: Final = ("Risk ID", "Risk", "Score", "Mitigation", "Owner", "Ask")
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,7 @@ class DeckContext:
     """What the deck needs besides the pack: names, run and dates, all from code and config.
 
     Attributes:
+        program_id: The Program's ID from its config; it names the pre-read file.
         program_name: The Program's name from its config.
         run_id: The Weekly Run the pack reports.
         as_of: The date the Program data is as of.
@@ -119,6 +123,7 @@ class DeckContext:
         reporting_week: The Program week reported.
     """
 
+    program_id: str
     program_name: str
     run_id: str
     as_of: date
@@ -168,6 +173,7 @@ def _cover(context: DeckContext) -> SlideView:
         (TextRun(RunKind.TEXT, f"Steering Committee: {context.program_name}"),),
         body=(text_paragraph(line),),
         tag=REVIEW_TAG,
+        marking=COVER_MARKING,
     )
 
 
@@ -226,7 +232,7 @@ def _budget(pack: SteercoPack, values: DeckValues) -> SlideView:
         SlideKind.BUDGET,
         Layout.TABLE_AND_BOX,
         values.runs(section.title),
-        table=TableBlock(("Line", "Figure"), rows, (1, 1)),
+        table=TableBlock(("Line", "Figure"), rows, (1, 1), numeric_columns=(1,)),
         box=Box(SO_WHAT, values.claims(section.so_what)),
     )
 
@@ -253,9 +259,7 @@ def _risks(pack: SteercoPack, values: DeckValues) -> SlideView:
         SlideKind.RISKS,
         Layout.TABLE_AND_BOX,
         values.runs(section.title),
-        table=TableBlock(
-            ("Risk ID", "Risk", "Score", "Mitigation", "Owner", "Ask"), rows, (2, 4, 2, 3, 2, 3)
-        ),
+        table=TableBlock(RISK_HEADER, rows, (2, 4, 2, 3, 2, 3), numeric_columns=(2,)),
         box=Box(SO_WHAT, values.claims(section.so_what)),
     )
 
@@ -390,7 +394,9 @@ def build_deck(  # noqa: PLR0913, PLR0917  # the pack, its notes and where each 
     source = f"Source: Weekly Run {context.run_id}, Program data as of {deck_date(context.as_of)}"
     noted = _with_notes(_slides(pack, order, context, values), notes, values)
     slides = tuple(
-        slide if slide.kind in NO_FOOTER else replace(slide, footer=Footer(source, str(page)))
+        slide
+        if slide.kind in NO_FOOTER
+        else replace(slide, footer=Footer(source, str(page)), section=SECTION_LABELS[slide.kind])
         for page, slide in enumerate(noted, start=1)
     )
     return SteercoDeck(title=f"Steering Committee: {context.program_name}", slides=slides)

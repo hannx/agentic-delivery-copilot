@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import date
 from functools import cache
@@ -12,10 +12,13 @@ from io import BytesIO
 
 import pytest
 from pptx import Presentation
+from pptx.enum.dml import MSO_FILL
+from pptx.enum.text import PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as PresentationFile
 from pptx.shapes.base import BaseShape
 from pptx.slide import Slide
+from pptx.table import _Cell
 from pptx.text.text import TextFrame, _Run
 from pptx.util import Pt
 from sample_steerco_pack import (
@@ -31,18 +34,22 @@ from delivery_contracts.steerco_pack import PreviousAction
 from delivery_copilot.adapters.steerco_pptx import (
     FOOTER_PAGE_NAME,
     FOOTER_SOURCE_NAME,
+    SECTION_NAME,
     TITLE_NAME,
     PptxSteercoRenderer,
 )
 from delivery_copilot.adapters.steerco_template import SLIDE_HEIGHT, SLIDE_WIDTH
 from delivery_copilot.domain.facts import resolve_fact
 from delivery_copilot.domain.steerco_deck import pack_citation_label
+from delivery_copilot.domain.steerco_deck_final import final_deck, send_copy
 from delivery_copilot.domain.steerco_deck_view import (
     Layout,
+    RagChip,
     RunKind,
     SlideKind,
     SlideView,
     SteercoDeck,
+    TableBlock,
     TextRun,
 )
 from delivery_copilot.ports.artifact import PackArtifactPort
@@ -51,7 +58,14 @@ BRAND_DENYLIST = ("Office Theme", "Microsoft", "Calibri", "Steve Canny", "python
 """Real product, font and person names that must not reach the package."""
 SLATE = "5A6472"
 RUST = "A84800"
-INK = "1B1F24"
+NAVY = "14213A"
+ACCENT = "2D5BE3"
+BACKGROUND = "FBFAF7"
+RULE_GREY = "C2C5C8"
+WHITE = "FFFFFF"
+STATUS_DOTS = {"On track": "009E73", "At risk": "E69F00", "Off track": "D55E00"}
+PALETTE = {NAVY, ACCENT, SLATE, RULE_GREY, BACKGROUND, RUST, *STATUS_DOTS.values()}
+DOT = "\N{BLACK CIRCLE} "
 FOOTER_SOURCE = re.compile(
     r"^Source: Weekly Run \S+, Program data as of \d{2} [A-Z][a-z]{2} \d{4}$"
 )
@@ -137,7 +151,9 @@ def test_the_read_back_slide_holds_only_its_title_and_footer() -> None:
     prs = _open(_sample_bytes())
     [read_back] = [slide for slide in prs.slides if _title(slide) == "Read-back"]
     names = sorted(shape.name for shape in read_back.shapes)
-    assert names == sorted([TITLE_NAME, "Title rule", FOOTER_SOURCE_NAME, FOOTER_PAGE_NAME])
+    assert names == sorted(
+        [SECTION_NAME, TITLE_NAME, "Title rule", FOOTER_SOURCE_NAME, FOOTER_PAGE_NAME]
+    )
 
 
 # --- footers (FR-19) ---
@@ -158,13 +174,13 @@ def test_every_content_slide_has_source_left_and_page_number_right() -> None:
         assert _frame(page).text == str(number)
         assert source.left < page.left
         for run in (*_frame(source).paragraphs[0].runs, *_frame(page).paragraphs[0].runs):
-            assert (run.font.size, _colour(run)) == (Pt(9), SLATE)
+            assert (run.font.size, _colour(run)) == (Pt(12), SLATE)
 
 
 # --- runs (FR-20) ---
 
 
-def test_a_claim_is_followed_by_its_citation_run_in_9_pt_slate() -> None:
+def test_a_claim_is_followed_by_its_citation_run_in_12_pt_slate() -> None:
     label = pack_citation_label(SLIP_CLAIM.citations)
     assert label == "[WI-142; TR-07-3-U06 \N{MIDDLE DOT} SPK-01]"
     runs = list(_runs(_open(_sample_bytes())))
@@ -172,7 +188,7 @@ def test_a_claim_is_followed_by_its_citation_run_in_9_pt_slate() -> None:
     assert citations
     for index in citations:
         run = runs[index]
-        assert (run.font.size, _colour(run)) == (Pt(9), SLATE)
+        assert (run.font.size, _colour(run)) == (Pt(12), SLATE)
         assert "slipped by" in runs[index - 1].text
 
 
@@ -184,45 +200,114 @@ def test_an_unverified_claim_is_marked_in_rust_after_its_citation() -> None:
     assert _colour(runs[claim + 2]) == RUST
 
 
-def test_placeholders_are_highlighted_in_lilac_before_the_latin_font() -> None:
+def _is_placeholder_mark(run: _Run) -> bool:
+    """A dotted blue underline, before the latin font (schema order), and no highlight."""
+    properties = run._r.rPr
+    assert properties is not None
+    tags = [child.tag for child in properties]
+    fill = properties.find(qn("a:uFill"))
+    return (
+        properties.get("u") == "dotted"
+        and qn("a:highlight") not in tags
+        and tags.index(qn("a:uFill")) < tags.index(qn("a:latin"))
+        and fill.find(qn("a:solidFill")).find(qn("a:srgbClr")).get("val") == ACCENT
+        and _colour(run) == NAVY
+    )
+
+
+def test_placeholders_are_marked_by_a_dotted_blue_underline_not_a_fill() -> None:
     runs = [run for run in _runs(_open(_sample_bytes())) if run.text == "[Missing figure]"]
     assert runs
-    for run in runs:
-        properties = run._r.rPr
-        assert properties is not None
-        tags = [child.tag for child in properties]
-        assert tags.index(qn("a:highlight")) < tags.index(qn("a:latin"))
-        colour = properties.find(qn("a:highlight")).find(qn("a:srgbClr"))
-        assert colour.get("val") == "EFE8F7"
+    assert all(_is_placeholder_mark(run) for run in runs)
 
 
-def test_every_run_is_arial() -> None:
-    for run in _runs(_open(_sample_bytes())):
-        assert run.font.name == "Arial", run.text
-
-
-def test_rag_chips_are_filled_and_labelled_in_bold_ink_capitals() -> None:
-    prs = _open(_sample_bytes())
-    chips: dict[str, str] = {}
+def _runs_by_shape(prs: PresentationFile) -> Iterator[tuple[str, _Run]]:
     for slide in prs.slides:
         for shape in slide.shapes:
-            if not shape.has_table:
-                continue
-            for row in shape.table.rows:
-                for cell in row.cells:
-                    runs = cell.text_frame.paragraphs[0].runs
-                    if runs and runs[0].text in {"RED", "AMBER", "GREEN"}:
-                        assert runs[0].font.bold
-                        assert _colour(runs[0]) == INK
-                        chips.setdefault(runs[0].text, str(cell.fill.fore_color.rgb))
-    assert chips == {"RED": "E06A1A", "AMBER": "E69F00", "GREEN": "009E73"}
+            frames = [_frame(shape)] if shape.has_text_frame else []
+            if shape.has_table:
+                rows = shape.table.rows
+                frames += [cell.text_frame for row in rows for cell in row.cells]
+            for frame in frames:
+                for paragraph in frame.paragraphs:
+                    yield from ((shape.name, run) for run in paragraph.runs)
+
+
+def test_titles_are_georgia_every_other_run_arial_and_none_under_12_pt() -> None:
+    found = list(_runs_by_shape(_open(_sample_bytes())))
+    assert {name for name, _ in found} >= {TITLE_NAME, SECTION_NAME, "Table", "Box"}
+    for name, run in found:
+        font = "Georgia" if name == TITLE_NAME else "Arial"
+        assert run.font.name == font, run.text
+        assert run.font.size is not None
+        assert run.font.size >= Pt(12), run.text
+
+
+def _slide_parts(data: bytes) -> dict[str, str]:
+    return {
+        name: xml
+        for name, xml in _xml_parts(data).items()
+        if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
+    }
+
+
+@pytest.mark.parametrize("version", [lambda deck: deck, final_deck, send_copy])
+def test_every_slide_colour_is_from_the_palette_and_status_colours_only_on_dots(
+    version: Callable[[SteercoDeck], SteercoDeck],
+) -> None:
+    data = _render(version(sample_deck()))
+    divider = next(
+        i for i, view in enumerate(sample_deck().slides, 1) if view.kind is SlideKind.DIVIDER
+    )
+    for name, xml in _slide_parts(data).items():
+        allowed = PALETTE | ({WHITE} if name == f"ppt/slides/slide{divider}.xml" else set())
+        assert set(re.findall(r'srgbClr val="([0-9A-F]{6})"', xml)) <= allowed, name
+    for run in _runs(_open(data)):
+        if _colour(run) in STATUS_DOTS.values():
+            assert run.text == DOT, run.text
+
+
+def _status_cells(prs: PresentationFile) -> Iterator[list[_Run]]:
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_table:
+                for row in shape.table.rows:
+                    for cell in row.cells:
+                        runs = cell.text_frame.paragraphs[0].runs
+                        if runs and runs[0].text == DOT:
+                            yield runs
+
+
+def test_a_status_is_a_coloured_dot_beside_its_words_in_navy() -> None:
+    seen: dict[str, str] = {}
+    for dot, words, *_ in _status_cells(_open(_sample_bytes())):
+        assert _colour(words) == NAVY
+        seen.setdefault(words.text, _colour(dot))
+    assert seen == STATUS_DOTS
+
+
+def test_a_status_with_no_colour_has_no_dot() -> None:
+    table = TableBlock(("Status",), ((RagChip("Cannot assess", None, ()),),), (1,))
+    view = SlideView(
+        SlideKind.EXECUTIVE_SUMMARY, Layout.TABLE, (TextRun(RunKind.TEXT, "T"),), table=table
+    )
+    [runs] = [
+        cell.text_frame.paragraphs[0].runs
+        for slide in _open(_render(SteercoDeck(title="Edge", slides=(view,)))).slides
+        for shape in slide.shapes
+        if shape.has_table
+        for row in list(shape.table.rows)[1:]
+        for cell in row.cells
+    ]
+    assert [run.text for run in runs] == ["Cannot assess"]
+    assert _colour(runs[0]) == NAVY
 
 
 def test_an_overridden_status_shows_the_copilot_original_as_a_review_note() -> None:
     runs = list(_runs(_open(_sample_bytes())))
-    [red] = [i for i, run in enumerate(runs) if run.text == "RED"]
-    assert runs[red + 1].text == " [Copilot: Amber]"
-    assert (runs[red + 1].font.size, _colour(runs[red + 1])) == (Pt(9), SLATE)
+    [red] = [i for i, run in enumerate(runs) if run.text == "Off track"]
+    assert runs[red + 1].text == " [Copilot: At risk]"
+    assert (runs[red + 1].font.size, _colour(runs[red + 1])) == (Pt(12), SLATE)
 
 
 def test_a_false_positive_risk_is_not_in_the_deck() -> None:
@@ -305,7 +390,7 @@ def test_every_package_entry_has_the_fixed_time() -> None:
 # --- edge layouts ---
 
 
-def test_a_placeholder_in_a_title_is_highlighted() -> None:
+def test_a_placeholder_in_a_title_is_marked() -> None:
     view = SlideView(
         SlideKind.BENEFITS,
         Layout.TEXT,
@@ -316,8 +401,7 @@ def test_a_placeholder_in_a_title_is_highlighted() -> None:
     [title] = _named(slide, TITLE_NAME)
     runs = _frame(title).paragraphs[0].runs
     assert [run.text for run in runs] == ["Savings are ", "[Missing figure]"]
-    assert runs[1]._r.rPr is not None
-    assert runs[1]._r.rPr.find(qn("a:highlight")) is not None
+    assert _is_placeholder_mark(runs[1])
     assert runs[0].font.size == Pt(24)
 
 
@@ -369,7 +453,7 @@ def test_a_box_holds_its_heading_then_bulleted_claims_with_citation_runs() -> No
         text_run, citation = paragraph.runs
         assert text_run.text == decision.question.text
         assert citation.text == f" {pack_citation_label(decision.question.citations)}"
-        assert (citation.font.size, _colour(citation)) == (Pt(9), SLATE)
+        assert (citation.font.size, _colour(citation)) == (Pt(12), SLATE)
 
 
 def test_the_cover_shows_its_line_and_the_review_tag() -> None:
@@ -378,6 +462,106 @@ def test_the_cover_shows_its_line_and_the_review_tag() -> None:
     assert _frame(line).text == "02 Dec 2026 \N{MIDDLE DOT} Reporting week 5"
     [tag] = _named(cover, "Review tag")
     assert _frame(tag).text == "DRAFT FOR REVIEW"
+    assert tag.fill.type == MSO_FILL.BACKGROUND  # type: ignore[attr-defined]  # an autoshape
+    assert str(tag.line.color.rgb) == ACCENT  # type: ignore[attr-defined]  # an autoshape
+    assert tag.line.width == Pt(1)  # type: ignore[attr-defined]  # an autoshape
+    [marking] = _named(cover, "Cover marking")
+    assert _frame(marking).text == "Confidential \N{MIDDLE DOT} Pre-read"
+    [bar] = _named(cover, "Cover bar")
+    assert str(bar.fill.fore_color.rgb) == ACCENT  # type: ignore[attr-defined]  # an autoshape
+    [mark] = _named(cover, "Wordmark")
+    assert _colour(_frame(mark).paragraphs[0].runs[0]) == ACCENT
+
+
+def test_backgrounds_are_warm_white_and_the_divider_navy_with_a_white_title() -> None:
+    deck = sample_deck()
+    for view, slide in zip(deck.slides, _open(_sample_bytes()).slides, strict=True):
+        colour = NAVY if view.kind is SlideKind.DIVIDER else BACKGROUND
+        assert str(slide.background.fill.fore_color.rgb) == colour
+    divider = _open(_sample_bytes()).slides[[v.kind for v in deck.slides].index(SlideKind.DIVIDER)]
+    [title] = _named(divider, TITLE_NAME)
+    assert {_colour(run) for run in _frame(title).paragraphs[0].runs} == {WHITE}
+
+
+def test_every_content_slide_has_its_section_label_in_blue_capitals_in_one_place() -> None:
+    deck = sample_deck()
+    places = set()
+    for view, slide in zip(deck.slides, _open(_sample_bytes()).slides, strict=True):
+        labels = _named(slide, SECTION_NAME)
+        if view.section is None:
+            assert labels == []
+            continue
+        [label] = labels
+        places.add((label.left, label.top, label.width, label.height))
+        [run] = _frame(label).paragraphs[0].runs
+        assert run.text == view.section
+        assert _colour(run) == ACCENT
+        assert run._r.rPr is not None
+        assert run._r.rPr.get("cap") == "all"
+        [title] = _named(slide, TITLE_NAME)
+        assert label.top < title.top
+    assert len(places) == 1
+
+
+def _cell_lines(cell: _Cell) -> dict[str, str | None]:
+    """Each side's line colour; None for a side with no line."""
+    properties = cell._tc.tcPr
+    assert properties is not None
+    lines: dict[str, str | None] = {}
+    for side in ("lnL", "lnR", "lnT", "lnB"):
+        line = properties.find(qn(f"a:{side}"))
+        colour = None if line is None else line.find(f"{qn('a:solidFill')}/{qn('a:srgbClr')}")
+        lines[side] = None if colour is None else colour.get("val")
+    return lines
+
+
+def test_tables_have_no_fills_no_vertical_lines_and_slate_capital_headers() -> None:
+    budget_index = [v.kind for v in sample_deck().slides].index(SlideKind.BUDGET)
+    tables = [
+        shape.table
+        for slide in _open(_sample_bytes()).slides
+        for shape in slide.shapes
+        if shape.has_table
+    ]
+    assert tables
+    for table in tables:
+        for row_index, row in enumerate(table.rows):
+            for cell in row.cells:
+                assert cell._tc.tcPr.find(qn("a:noFill")) is not None
+                lines = _cell_lines(cell)
+                assert (lines["lnL"], lines["lnR"]) == (None, None)
+                if row_index == 0:
+                    assert (lines["lnT"], lines["lnB"]) == (None, NAVY)
+                    for run in cell.text_frame.paragraphs[0].runs:
+                        assert _colour(run) == SLATE
+                        assert run._r.rPr.get("cap") == "all"
+                else:
+                    top = NAVY if row_index == 1 else RULE_GREY
+                    assert (lines["lnT"], lines["lnB"]) == (top, RULE_GREY)
+    budget = _open(_sample_bytes()).slides[budget_index]
+    [frame] = [shape for shape in budget.shapes if shape.has_table]
+    for row in frame.table.rows:
+        alignments = [cell.text_frame.paragraphs[0].alignment for cell in row.cells]
+        assert alignments[1] == PP_ALIGN.RIGHT
+        assert alignments[0] != PP_ALIGN.RIGHT
+
+
+def test_bullets_are_blue_and_the_draft_recommendation_heading_is_blue() -> None:
+    slides = _open(_sample_bytes()).slides
+    agenda = slides[1]
+    [body] = _named(agenda, "Body")
+    for paragraph in _frame(body).paragraphs:
+        assert paragraph._p.pPr is not None
+        colour = paragraph._p.pPr.find(f"{qn('a:buClr')}/{qn('a:srgbClr')}")
+        assert colour.get("val") == ACCENT
+    kinds = [v.kind for v in sample_deck().slides]
+    detail = slides[kinds.index(SlideKind.DECISION_DETAIL)]
+    [box] = _named(detail, "Box")
+    heading = _frame(box).paragraphs[0]
+    assert heading.text == "Draft recommendation"
+    assert _colour(heading.runs[0]) == ACCENT
+    [so_what] = _named(slides[kinds.index(SlideKind.MILESTONES)], "Box")
+    assert _colour(_frame(so_what).paragraphs[0].runs[0]) == NAVY
 
 
 def test_the_renderer_is_a_pack_artifact_port() -> None:
