@@ -1,0 +1,1349 @@
+{
+  "run_id": "03-20260323T090000Z",
+  "facts": [
+    {
+      "fact_id": "budget.program",
+      "value": "725611.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "workstream_budgets",
+          "record_ids": [
+            "WS-FIN",
+            "WS-INT",
+            "WS-SCM",
+            "WS-TST"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "planned_value.program",
+      "value": "218602.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": null
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "earned_value.program",
+      "value": "180611.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": null
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "actual_cost.program",
+      "value": "228196.000",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": null
+        },
+        {
+          "dataset": "rate_card",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "burn_vs_plan.program",
+      "value": "1.043887979066980174014876351",
+      "unit": "percent",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "actual_cost.program",
+        "planned_value.program"
+      ]
+    },
+    {
+      "fact_id": "eac.program",
+      "value": "916785.3993167636522692416298",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "budget.program",
+        "actual_cost.program",
+        "earned_value.program"
+      ]
+    },
+    {
+      "fact_id": "budget.workstream.ws_fin",
+      "value": "193961.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "workstream_budgets",
+          "record_ids": [
+            "WS-FIN"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "planned_value.workstream.ws_fin",
+      "value": "58208.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "earned_value.workstream.ws_fin",
+      "value": "48412.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "actual_cost.workstream.ws_fin",
+      "value": "58174.400",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        },
+        {
+          "dataset": "rate_card",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "burn_vs_plan.workstream.ws_fin",
+      "value": "0.9994227597581088510170423310",
+      "unit": "percent",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "actual_cost.workstream.ws_fin",
+        "planned_value.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "eac.workstream.ws_fin",
+      "value": "233073.7172271337684871519458",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "budget.workstream.ws_fin",
+        "actual_cost.workstream.ws_fin",
+        "earned_value.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "budget.workstream.ws_int",
+      "value": "220540.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "workstream_budgets",
+          "record_ids": [
+            "WS-INT"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "planned_value.workstream.ws_int",
+      "value": "65023.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "earned_value.workstream.ws_int",
+      "value": "56880.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "actual_cost.workstream.ws_int",
+      "value": "73664.000",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        },
+        {
+          "dataset": "rate_card",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "burn_vs_plan.workstream.ws_int",
+      "value": "1.132891438414099626286083386",
+      "unit": "percent",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "actual_cost.workstream.ws_int",
+        "planned_value.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "eac.workstream.ws_int",
+      "value": "285616.3600562587904360056259",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "budget.workstream.ws_int",
+        "actual_cost.workstream.ws_int",
+        "earned_value.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "budget.workstream.ws_scm",
+      "value": "187333.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "workstream_budgets",
+          "record_ids": [
+            "WS-SCM"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "planned_value.workstream.ws_scm",
+      "value": "59578.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "earned_value.workstream.ws_scm",
+      "value": "45070.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "actual_cost.workstream.ws_scm",
+      "value": "60228.000",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        },
+        {
+          "dataset": "rate_card",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "burn_vs_plan.workstream.ws_scm",
+      "value": "1.010910067474571150424653396",
+      "unit": "percent",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "actual_cost.workstream.ws_scm",
+        "planned_value.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "eac.workstream.ws_scm",
+      "value": "250337.0739738185045484801420",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "budget.workstream.ws_scm",
+        "actual_cost.workstream.ws_scm",
+        "earned_value.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "budget.workstream.ws_tst",
+      "value": "123777.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "workstream_budgets",
+          "record_ids": [
+            "WS-TST"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "planned_value.workstream.ws_tst",
+      "value": "35793.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "earned_value.workstream.ws_tst",
+      "value": "30249.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "actual_cost.workstream.ws_tst",
+      "value": "36129.600",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        },
+        {
+          "dataset": "rate_card",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "burn_vs_plan.workstream.ws_tst",
+      "value": "1.009404073422177520744279608",
+      "unit": "percent",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "actual_cost.workstream.ws_tst",
+        "planned_value.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "eac.workstream.ws_tst",
+      "value": "147840.0442725379351383516810",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "budget.workstream.ws_tst",
+        "actual_cost.workstream.ws_tst",
+        "earned_value.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "contract_value.program",
+      "value": "1025000.00",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "contract",
+          "record_ids": [
+            "CTR-001"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "approved_change_requests.program",
+      "value": "30000.00",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "change_requests",
+          "record_ids": [
+            "CR-001",
+            "CR-002"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "contingency_reserve.program",
+      "value": "72600.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "contingency_reserve",
+          "record_ids": [
+            "PRG-ERP"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "contingency_used.program",
+      "value": "8939.70",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "contingency_drawdowns",
+          "record_ids": [
+            "CD-001",
+            "CD-002"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "contingency_remaining.program",
+      "value": "63660.30",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "contingency_reserve.program",
+        "contingency_used.program"
+      ]
+    },
+    {
+      "fact_id": "planned_margin.program",
+      "value": "256789.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "contract_value.program",
+        "approved_change_requests.program",
+        "budget.program",
+        "contingency_reserve.program"
+      ]
+    },
+    {
+      "fact_id": "forecast_margin.program",
+      "value": "74554.3006832363477307583702",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "contract_value.program",
+        "approved_change_requests.program",
+        "eac.program",
+        "contingency_remaining.program"
+      ]
+    },
+    {
+      "fact_id": "margin_vs_plan.program",
+      "value": "-182234.6993167636522692416298",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "forecast_margin.program",
+        "planned_margin.program"
+      ]
+    },
+    {
+      "fact_id": "penalty_exposure.milestone.ms_01",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "milestones",
+          "record_ids": [
+            "MS-01"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "penalty_exposure.milestone.ms_02",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "milestones",
+          "record_ids": [
+            "MS-02"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "penalty_exposure.milestone.ms_03",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "milestones",
+          "record_ids": [
+            "MS-03"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "penalty_exposure.milestone.ms_04",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "milestones",
+          "record_ids": [
+            "MS-04"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "penalty_exposure.milestone.ms_05",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "milestones",
+          "record_ids": [
+            "MS-05"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "bonus_at_risk.milestone.ms_05",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "milestones",
+          "record_ids": [
+            "MS-05"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "penalty_exposure.program",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "penalty_exposure.milestone.ms_01",
+        "penalty_exposure.milestone.ms_02",
+        "penalty_exposure.milestone.ms_03",
+        "penalty_exposure.milestone.ms_04",
+        "penalty_exposure.milestone.ms_05"
+      ]
+    },
+    {
+      "fact_id": "bonus_at_risk.program",
+      "value": "0",
+      "unit": "money",
+      "audience": "client_safe",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "bonus_at_risk.milestone.ms_05"
+      ]
+    },
+    {
+      "fact_id": "cost_variance.program",
+      "value": "-47585.000",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.program",
+        "actual_cost.program"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance.program",
+      "value": "-37991.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.program",
+        "planned_value.program"
+      ]
+    },
+    {
+      "fact_id": "cpi.program",
+      "value": "0.7914731195989412610212273659",
+      "unit": "ratio",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.program",
+        "actual_cost.program"
+      ]
+    },
+    {
+      "fact_id": "spi.program",
+      "value": "0.8262092753039770907859946387",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.program",
+        "planned_value.program"
+      ]
+    },
+    {
+      "fact_id": "etc.program",
+      "value": "688589.3993167636522692416298",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "eac.program",
+        "actual_cost.program"
+      ]
+    },
+    {
+      "fact_id": "earned_schedule.program",
+      "value": "2.485167969861639992953261149",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": null
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": [
+        "earned_value.program"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance_time.program",
+      "value": "-0.514832030138360007046738851",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.program"
+      ]
+    },
+    {
+      "fact_id": "spi_time.program",
+      "value": "0.828389323287213330984420383",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.program"
+      ]
+    },
+    {
+      "fact_id": "cost_variance.workstream.ws_fin",
+      "value": "-9762.400",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_fin",
+        "actual_cost.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance.workstream.ws_fin",
+      "value": "-9796.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_fin",
+        "planned_value.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "cpi.workstream.ws_fin",
+      "value": "0.8321873538876206716356335433",
+      "unit": "ratio",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_fin",
+        "actual_cost.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "spi.workstream.ws_fin",
+      "value": "0.8317069818581638262781748213",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_fin",
+        "planned_value.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "etc.workstream.ws_fin",
+      "value": "174899.3172271337684871519458",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "eac.workstream.ws_fin",
+        "actual_cost.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "earned_schedule.workstream.ws_fin",
+      "value": "2.532276546982429335370511841",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-FIN"
+        }
+      ],
+      "derived_from": [
+        "earned_value.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance_time.workstream.ws_fin",
+      "value": "-0.467723453017570664629488159",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "spi_time.workstream.ws_fin",
+      "value": "0.844092182327476445123503947",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_fin"
+      ]
+    },
+    {
+      "fact_id": "cost_variance.workstream.ws_int",
+      "value": "-16784.000",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_int",
+        "actual_cost.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance.workstream.ws_int",
+      "value": "-8143.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_int",
+        "planned_value.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "cpi.workstream.ws_int",
+      "value": "0.7721546481320590790616854909",
+      "unit": "ratio",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_int",
+        "actual_cost.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "spi.workstream.ws_int",
+      "value": "0.8747673900004613752056964459",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_int",
+        "planned_value.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "etc.workstream.ws_int",
+      "value": "211952.3600562587904360056259",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "eac.workstream.ws_int",
+        "actual_cost.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "earned_schedule.workstream.ws_int",
+      "value": "2.593480105835954270880135790",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-INT"
+        }
+      ],
+      "derived_from": [
+        "earned_value.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance_time.workstream.ws_int",
+      "value": "-0.406519894164045729119864210",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "spi_time.workstream.ws_int",
+      "value": "0.8644933686119847569600452633",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_int"
+      ]
+    },
+    {
+      "fact_id": "cost_variance.workstream.ws_scm",
+      "value": "-15158.000",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_scm",
+        "actual_cost.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance.workstream.ws_scm",
+      "value": "-14508.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_scm",
+        "planned_value.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "cpi.workstream.ws_scm",
+      "value": "0.7483230391180181975161054659",
+      "unit": "ratio",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_scm",
+        "actual_cost.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "spi.workstream.ws_scm",
+      "value": "0.7564872939675719225217362114",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_scm",
+        "planned_value.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "etc.workstream.ws_scm",
+      "value": "190109.0739738185045484801420",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "eac.workstream.ws_scm",
+        "actual_cost.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "earned_schedule.workstream.ws_scm",
+      "value": "2.253165860187377741171625656",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-SCM"
+        }
+      ],
+      "derived_from": [
+        "earned_value.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance_time.workstream.ws_scm",
+      "value": "-0.746834139812622258828374344",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "spi_time.workstream.ws_scm",
+      "value": "0.7510552867291259137238752187",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_scm"
+      ]
+    },
+    {
+      "fact_id": "cost_variance.workstream.ws_tst",
+      "value": "-5880.600",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_tst",
+        "actual_cost.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance.workstream.ws_tst",
+      "value": "-5544.00",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_tst",
+        "planned_value.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "cpi.workstream.ws_tst",
+      "value": "0.8372359505779194898365882822",
+      "unit": "ratio",
+      "audience": "internal",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_tst",
+        "actual_cost.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "spi.workstream.ws_tst",
+      "value": "0.8451093789288408348001005783",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_value.workstream.ws_tst",
+        "planned_value.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "etc.workstream.ws_tst",
+      "value": "111710.4442725379351383516810",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "eac.workstream.ws_tst",
+        "actual_cost.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "earned_schedule.workstream.ws_tst",
+      "value": "2.586021505376344086021505376",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [
+        {
+          "dataset": "planned_value",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        },
+        {
+          "dataset": "work_items",
+          "record_ids": [],
+          "workstream_id": "WS-TST"
+        }
+      ],
+      "derived_from": [
+        "earned_value.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "schedule_variance_time.workstream.ws_tst",
+      "value": "-0.413978494623655913978494624",
+      "unit": "weeks",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "spi_time.workstream.ws_tst",
+      "value": "0.8620071684587813620071684587",
+      "unit": "ratio",
+      "audience": "client_safe",
+      "currency": null,
+      "sources": [],
+      "derived_from": [
+        "earned_schedule.workstream.ws_tst"
+      ]
+    },
+    {
+      "fact_id": "contingency_drawdown.drawdown.cd_001",
+      "value": "702.90",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "contingency_drawdowns",
+          "record_ids": [
+            "CD-001"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "contingency_drawdown.drawdown.cd_002",
+      "value": "8236.80",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "contingency_drawdowns",
+          "record_ids": [
+            "CD-002"
+          ],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    },
+    {
+      "fact_id": "contingency_linked.program",
+      "value": "8939.70",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [],
+      "derived_from": [
+        "contingency_drawdown.drawdown.cd_001",
+        "contingency_drawdown.drawdown.cd_002"
+      ]
+    },
+    {
+      "fact_id": "contingency_unlinked.program",
+      "value": "0",
+      "unit": "money",
+      "audience": "internal",
+      "currency": "EUR",
+      "sources": [
+        {
+          "dataset": "contingency_drawdowns",
+          "record_ids": [],
+          "workstream_id": null
+        }
+      ],
+      "derived_from": []
+    }
+  ]
+}

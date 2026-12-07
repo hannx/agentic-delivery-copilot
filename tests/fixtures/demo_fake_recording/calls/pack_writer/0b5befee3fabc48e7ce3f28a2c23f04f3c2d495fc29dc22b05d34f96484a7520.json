@@ -1,0 +1,199 @@
+{
+  "input_sha256": "0b5befee3fabc48e7ce3f28a2c23f04f3c2d495fc29dc22b05d34f96484a7520",
+  "request": {
+    "schema_title": "PackCoreOutput",
+    "system_prompt_sha256": "7eab30fd6e334a391b0a350867c50a0352ca10b84fc78e4ed2c6c9fe4b3c3999",
+    "user_prompt_sha256": "7d638c3020c2aeadb9a42a68bef7681b6b33106edb3dc44639a357564a597625"
+  },
+  "response": {
+    "change_requests": [
+      {
+        "change_request_id": "SIG-005-001",
+        "description": {
+          "citations": [
+            {
+              "kind": "utterance",
+              "speaker_id": "P-007",
+              "utterance_id": "TR-05-2-U02"
+            }
+          ],
+          "text": "An additional extract was requested"
+        },
+        "kind": "candidate"
+      }
+    ],
+    "change_requests_title": "One request needs a scope decision",
+    "decisions": [
+      {
+        "approval": "The SteerCo accepts a partial data extract for the rehearsal",
+        "cost_of_delay": {
+          "citations": [
+            {
+              "kind": "work_item",
+              "work_item_id": "INT-819"
+            }
+          ],
+          "text": "The rehearsal moves with the extract"
+        },
+        "deadline": "10 Apr 2026",
+        "options": [
+          {
+            "cost": {
+              "citations": [],
+              "text": "No extra cost"
+            },
+            "name": "Accept",
+            "risk": {
+              "citations": [],
+              "text": "Some data untested"
+            },
+            "timeline": {
+              "citations": [],
+              "text": "Rehearsal on time"
+            }
+          },
+          {
+            "cost": {
+              "citations": [],
+              "text": "No extra cost"
+            },
+            "name": "Wait",
+            "risk": {
+              "citations": [],
+              "text": "Go-live under pressure"
+            },
+            "timeline": {
+              "citations": [],
+              "text": "Rehearsal moves"
+            }
+          }
+        ],
+        "owner": null,
+        "question": {
+          "citations": [
+            {
+              "kind": "work_item",
+              "work_item_id": "INT-819"
+            }
+          ],
+          "text": "Accept a partial data extract for the rehearsal?"
+        },
+        "recommendation": {
+          "citations": [],
+          "text": "Accept the partial extract and add the rest later"
+        },
+        "title": "A partial extract lets the rehearsal start on time"
+      }
+    ],
+    "decisions_title": "One decision protects the rehearsal date",
+    "executive_summary": {
+      "claims": [
+        {
+          "citations": [],
+          "text": "The Program stands [[fact:schedule_variance_time.program]] against the baseline plan"
+        },
+        {
+          "citations": [
+            {
+              "kind": "work_item",
+              "work_item_id": "INT-819"
+            }
+          ],
+          "text": "The legacy data extract is late and blocks the rehearsal"
+        }
+      ],
+      "rag_subject_ids": [
+        "WS-FIN",
+        "MS-05"
+      ],
+      "title": "The data extract now decides whether the rehearsal holds"
+    },
+    "milestones": {
+      "rows": [
+        {
+          "milestone_id": "MS-05",
+          "name": "Go-live readiness",
+          "variance": {
+            "citations": [
+              {
+                "kind": "work_item",
+                "work_item_id": "INT-819"
+              }
+            ],
+            "text": "Depends on the blocked data extract"
+          }
+        }
+      ],
+      "so_what": [
+        {
+          "citations": [],
+          "text": "A date for the extract settles the plan"
+        }
+      ],
+      "title": "The next Milestone depends on the late extract"
+    },
+    "notes": {
+      "agenda": [
+        "Name the one decision sought."
+      ],
+      "change_requests": [
+        "Say that the request is not agreed yet."
+      ],
+      "cover": [
+        "Welcome the committee."
+      ],
+      "decision_details": [
+        [
+          "Recommend the partial extract."
+        ]
+      ],
+      "decisions": [
+        "Explain that the decision keeps the rehearsal on time."
+      ],
+      "executive_summary": [
+        "Lead with the extract.",
+        "Say what a date would settle."
+      ],
+      "milestones": [
+        "Show how the Milestone depends on the extract."
+      ],
+      "risks": [
+        "Ask for a date."
+      ]
+    },
+    "risks": {
+      "rows": [
+        {
+          "ask": {
+            "citations": [],
+            "text": "Confirm a date for the extract"
+          },
+          "description": {
+            "citations": [
+              {
+                "kind": "work_item",
+                "work_item_id": "INT-819"
+              }
+            ],
+            "text": "The rehearsal load may fail without data"
+          },
+          "mitigation": {
+            "citations": [],
+            "text": "Load the cleansed tables first"
+          },
+          "owner": "Client data lead",
+          "risk_id": "SIG-004-004"
+        }
+      ],
+      "so_what": [
+        {
+          "citations": [],
+          "text": "Escalate if no date is agreed at the meeting"
+        }
+      ],
+      "title": "The late data extract is the top Risk this week"
+    }
+  },
+  "role": "pack_writer",
+  "tool_calls": []
+}

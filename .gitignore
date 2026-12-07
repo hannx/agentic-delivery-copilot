@@ -17,14 +17,18 @@ htmlcov/
 .DS_Store
 *.duckdb
 *.duckdb.wal
+# SQLite side files: a committed state is checkpointed and copied without them (Story 7.1).
+*.sqlite3-wal
+*.sqlite3-shm
 _bmad/render/
 # Generator output: only the development seed (42) is committed; other seeds stay local (D4).
 /src/mcp_delivery_data/data/*
 !/src/mcp_delivery_data/data/42/
 /evals/answer_keys/*
 !/evals/answer_keys/42/
-# Run folders; recorded demo runs are committed later (Epic 7).
-/runs/
+# Run folders. Only the recorded demo is committed (Story 7.1); its recording cache stays local.
+/runs/*
+!/runs/demo-recorded/
 # Eval folders: throwaway state scopes and results of `copilot eval` (Story 4.1).
 /eval_runs/
 /out/

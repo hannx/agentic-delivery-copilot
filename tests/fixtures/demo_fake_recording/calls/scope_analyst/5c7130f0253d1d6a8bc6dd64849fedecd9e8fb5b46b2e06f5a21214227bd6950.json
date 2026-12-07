@@ -1,0 +1,32 @@
+{
+  "input_sha256": "5c7130f0253d1d6a8bc6dd64849fedecd9e8fb5b46b2e06f5a21214227bd6950",
+  "request": {
+    "schema_title": "ScopeAnalystOutput",
+    "system_prompt_sha256": "4b042f7be39b49914a9d7e1ae16dbedd973cded8ce15e9d1e6657790aa2cbb2f",
+    "user_prompt_sha256": "c976d8a06565b4fb9ae04c802769303d90a97c556690c2465777e4655ade3a88"
+  },
+  "response": {
+    "cr_candidates": [
+      {
+        "description": {
+          "answers_request": false,
+          "basis": "fact",
+          "citations": [
+            {
+              "kind": "utterance",
+              "speaker_id": "P-009",
+              "utterance_id": "TR-05-1-U08"
+            }
+          ],
+          "text": "The client asked for a second approval step"
+        },
+        "source_type": "Transcript phrase"
+      }
+    ],
+    "reopened_judgements": [],
+    "signals": [],
+    "suspected_injections": []
+  },
+  "role": "scope_analyst",
+  "tool_calls": []
+}

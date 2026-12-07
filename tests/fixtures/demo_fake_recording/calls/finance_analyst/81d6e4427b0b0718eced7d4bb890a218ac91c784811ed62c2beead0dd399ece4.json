@@ -1,0 +1,31 @@
+{
+  "input_sha256": "81d6e4427b0b0718eced7d4bb890a218ac91c784811ed62c2beead0dd399ece4",
+  "request": {
+    "schema_title": "FinanceAnalystOutput",
+    "system_prompt_sha256": "e7aeb25a93fd3342abc8737403d454e73688938b261865d62a328862c768d852",
+    "user_prompt_sha256": "62d73d421acf917b1ca8304f989a661ccdc145e1675b721aae1d8c8afe69508d"
+  },
+  "response": {
+    "explanations": [
+      {
+        "anchors": null,
+        "statement": {
+          "answers_request": false,
+          "basis": "fact",
+          "citations": [
+            {
+              "fact_id": "margin_vs_plan.program",
+              "kind": "fact"
+            }
+          ],
+          "text": "Margin vs plan is [[fact:margin_vs_plan.program]]"
+        },
+        "topic": "margin"
+      }
+    ],
+    "signals": [],
+    "suspected_injections": []
+  },
+  "role": "finance_analyst",
+  "tool_calls": []
+}

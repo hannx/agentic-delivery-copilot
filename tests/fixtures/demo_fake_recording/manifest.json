@@ -1,0 +1,70 @@
+{
+  "program_id": "PRG-ERP",
+  "origin": "fake-model",
+  "snapshot_weeks": [
+    1,
+    2,
+    3
+  ],
+  "steps": [
+    {
+      "at": "2026-03-30T09:00:00Z",
+      "kind": "weekly_run",
+      "week": 4,
+      "draft_pack": false,
+      "run_id": "04-20260330T090000Z"
+    },
+    {
+      "at": "2026-03-30T09:10:00Z",
+      "kind": "override",
+      "run_id": "04-20260330T090000Z",
+      "target_id": "WS-FIN",
+      "status": "Amber",
+      "reason": "The data extract slipped again; the DM rates it harder"
+    },
+    {
+      "at": "2026-03-30T09:20:00Z",
+      "kind": "finalise",
+      "run_id": "04-20260330T090000Z"
+    },
+    {
+      "at": "2026-04-06T09:00:00Z",
+      "kind": "weekly_run",
+      "week": 5,
+      "draft_pack": true,
+      "run_id": "05-20260406T090000Z"
+    },
+    {
+      "at": "2026-04-06T09:10:00Z",
+      "kind": "followup",
+      "run_id": "05-20260406T090000Z",
+      "question": "Which SKUs block most UAT scenarios?",
+      "followup_id": "fu-20260406T091000Z"
+    },
+    {
+      "at": "2026-04-06T09:20:00Z",
+      "kind": "override",
+      "run_id": "05-20260406T090000Z",
+      "target_id": "WS-FIN",
+      "status": "Amber",
+      "reason": "The rehearsal still depends on the late extract"
+    },
+    {
+      "at": "2026-04-06T09:30:00Z",
+      "kind": "edit",
+      "run_id": "05-20260406T090000Z",
+      "request": "Name the Client sponsor as the owner of each decision"
+    },
+    {
+      "at": "2026-04-06T09:40:00Z",
+      "kind": "edit",
+      "run_id": "05-20260406T090000Z",
+      "request": "Say on the Benefits slide and in its note that benefits tracking starts after go-live"
+    },
+    {
+      "at": "2026-04-06T09:50:00Z",
+      "kind": "finalise",
+      "run_id": "05-20260406T090000Z"
+    }
+  ]
+}

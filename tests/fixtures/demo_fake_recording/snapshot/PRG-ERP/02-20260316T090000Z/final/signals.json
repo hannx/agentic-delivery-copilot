@@ -1,0 +1,33 @@
+{
+  "run_id": "02-20260316T090000Z",
+  "signals": [
+    {
+      "status": "ongoing",
+      "signal": {
+        "category": 7,
+        "anchors": {
+          "work_item_ids": [],
+          "workstream_ids": [],
+          "milestone_ids": [],
+          "assumption_ids": [],
+          "dependency_ids": [],
+          "utterance_ids": [
+            "TR-01-3-U05"
+          ],
+          "drawdown_ids": []
+        },
+        "citations": [
+          {
+            "kind": "utterance",
+            "utterance_id": "TR-01-3-U05",
+            "speaker_id": "P-002"
+          }
+        ],
+        "week": 2,
+        "level": "Medium",
+        "description": "Suspected prompt injection in a meeting Transcript",
+        "signal_id": "SIG-001-001"
+      }
+    }
+  ]
+}

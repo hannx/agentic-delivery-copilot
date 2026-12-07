@@ -167,11 +167,11 @@ Decisions and their reasons: [five ADRs](docs/adr/README.md). More diagrams: [`d
 - `data/synthetic/`: empty. The generator writes to `src/mcp_delivery_data/data/<seed>/` and `evals/answer_keys/<seed>/`; only seed 42 is committed.
 - `tests/`: mirrors `src/`, `evals/` and `scripts/`, plus repository-level checks (secrets, network, import contracts, this README).
 - `scripts/`: repository tooling (domain coverage gate, Langfuse smoke check) and the fake-model demo and sample scripts.
-- `docs/`: the operating model, ADRs (`docs/adr/`), architecture diagrams (`docs/architecture/`), the build log, the command guide, the engineering guidelines, other guides (Run Report sections, adding facts and Signal checks, judge calibration, RAID rubric approval, SteerCo visual standard), research, storylines and the demo GIF slot (`docs/media/`).
+- `docs/`: the operating model, ADRs (`docs/adr/`), architecture diagrams (`docs/architecture/`), the build log, the command guide, the demo guide (`docs/demo.md`), the engineering guidelines, other guides (Run Report sections, adding facts and Signal checks, judge calibration, RAID rubric approval, SteerCo visual standard), research, storylines and the demo GIF slot (`docs/media/`).
 - `_bmad-output/`: BMAD artifacts: planning (brief, PRD, architecture, epics) and the story specs.
 - `_bmad/`, `.claude/skills/`, `.agents/skills/`: BMAD method install (Claude Code and Cursor).
 - `.github/workflows/`: CI.
 
 ## Demo
 
-`copilot demo` (Story 7.1) will replay the journeys offline with no API key, and its instructions will land in this section. Until then, the fake-model scripts in the [command guide](docs/command-guide.md) show each step.
+`uv run copilot demo` replays UJ-1 offline in under 3 minutes, with no API key, network or cost: weekly Run Reports, an Override with a reason, a Follow-up question, pack edits and the finalised SteerCo Pack, all from a committed recording of real model calls. Every line, page and the index at `out/demo/index.html` says it was replayed. The owner records it once with `uv run copilot demo --record` (asks first; worst case USD 25 from the spend caps; the expected cost is lower and not measured yet). Until then, `uv run copilot demo --recording tests/fixtures/demo_fake_recording --allow-fake-model` replays a recording made with a fake model, labelled `FAKE MODEL`. How to record, re-record and run a week live: [`docs/demo.md`](docs/demo.md).

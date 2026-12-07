@@ -31,7 +31,13 @@ from delivery_contracts.program_config import ProgramConfig
 from delivery_copilot.adapters import llm_claude_sdk
 from delivery_copilot.adapters.config_toml import load_program_config
 from delivery_copilot.adapters.llm_claude_sdk import ClaudeSdkLLM
-from delivery_copilot.adapters.llm_recording import RecordingLLM, ReplayLLM
+from delivery_copilot.adapters.llm_recording import (
+    CallRecordStore,
+    RecordedToolCall,
+    RecordingLLM,
+    ReplayLLM,
+    tool_journal,
+)
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer
 from delivery_copilot.agents.runtime_dir import AGENT_RUNTIME_DIR
@@ -255,3 +261,127 @@ def test_the_guarded_port_in_record_mode_wraps_the_guarded_adapter(
     assert isinstance(port, RecordingLLM)
     assert isinstance(port.inner, ClaudeSdkLLM)
     assert port.inner.build_options(REQUEST).hooks is not None
+
+
+# --- the demo's recording (Story 7.1) ---
+
+
+def _spy_tools(monkeypatch: pytest.MonkeyPatch) -> list[SdkMcpTool[Any]]:
+    registered: list[SdkMcpTool[Any]] = []
+
+    def spy(
+        name: str, version: str = "1.0.0", tools: list[SdkMcpTool[Any]] | None = None
+    ) -> McpSdkServerConfig:
+        registered.extend(tools or [])
+        return create_sdk_mcp_server(name, version, tools)
+
+    monkeypatch.setattr(llm_claude_sdk, "create_sdk_mcp_server", spy)
+    return registered
+
+
+def _risk_roles() -> ModelRoles:
+    roles = {
+        role: settings.model_copy(update={"allowed_tools": (), "subagents": {}})
+        for role, settings in DEFAULT_MODEL_ROLES.roles.items()
+    }
+    roles[AgentRole.RISK_ANALYST] = ModelRoleSettings(
+        model="claude-opus-5-5", effort="max", allowed_tools=("get_facts",)
+    )
+    return ModelRoles(roles=roles)
+
+
+def test_record_mode_journals_the_tool_calls_of_the_sdk_adapter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registered = _spy_tools(monkeypatch)
+    port = build_llm_port("record", tmp_path, roles=_risk_roles(), tools=(get_facts,))
+    assert isinstance(port, RecordingLLM)
+    assert isinstance(port.inner, ClaudeSdkLLM)
+    port.inner.build_options(REQUEST)
+    [registered_tool] = registered
+
+    async def call_inside_a_recorded_call() -> list[RecordedToolCall]:
+        with tool_journal() as calls:
+            await registered_tool.handler({"id": 1})
+        return calls
+
+    assert asyncio.run(call_inside_a_recorded_call()) == [
+        RecordedToolCall("get_facts", {"id": 1}, is_error=False)
+    ]
+
+
+def test_replay_mode_runs_recorded_tool_calls_on_the_tools(tmp_path: Path) -> None:
+    ran: list[dict[str, Any]] = []
+
+    @tool("get_facts", "Return facts.", {})
+    async def counting(args: dict[str, Any]) -> dict[str, Any]:
+        ran.append(args)
+        return {"content": []}
+
+    CallRecordStore(tmp_path).save(
+        REQUEST, Answer(text="x"), [RecordedToolCall("get_facts", {"id": 1})]
+    )
+    port = build_llm_port("replay", tmp_path, tools=(counting,))
+    assert asyncio.run(port.call(REQUEST)) == Answer(text="x")
+    assert ran == [{"id": 1}]
+
+
+def test_record_mode_reuses_earlier_recordings_and_fills_the_cache(tmp_path: Path) -> None:
+    committed = tmp_path / "committed"
+    CallRecordStore(committed).save(REQUEST, Answer(text="recorded"))
+    port = build_llm_port(
+        "record", tmp_path / "staging", reuse_dirs=(committed,), cache_dir=tmp_path / "cache"
+    )
+    # The SDK adapter is never called: the model-call guard would fail the test.
+    assert asyncio.run(port.call(REQUEST)) == Answer(text="recorded")
+    assert CallRecordStore(tmp_path / "staging").holds(REQUEST)
+    assert CallRecordStore(tmp_path / "cache").holds(REQUEST)
+
+
+class _HookClock:
+    def now(self) -> datetime:
+        return datetime(2030, 1, 1, tzinfo=UTC)
+
+
+class _UnreadClock:
+    def now(self) -> datetime:
+        raise AssertionError("the run's own clock must not be read by a hook")
+
+
+def test_the_guarded_ports_hooks_can_read_their_own_clock(
+    tmp_path: Path, config: ProgramConfig
+) -> None:
+    state = SqliteState(tmp_path / "runs")
+    tracer = RunTracer(InMemoryTraceSink(), Redactor.from_name_pools())
+    context = _context(tmp_path, tracer)
+    port = build_guarded_llm(
+        context,
+        config=config,
+        state=state,
+        clock=_UnreadClock(),
+        hook_clock=_HookClock(),
+        mode="record",
+        recordings_dir=tmp_path / "recordings",
+    )
+    assert isinstance(port, RecordingLLM)
+    assert isinstance(port.inner, ClaudeSdkLLM)
+    hooks = port.inner.build_options(REQUEST).hooks
+    assert hooks is not None
+    [matcher] = hooks["PreToolUse"]
+    [callback] = matcher.hooks
+    hook_input: Any = {
+        "session_id": "s1",
+        "transcript_path": "",
+        "cwd": "",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "ls"},
+        "tool_use_id": "tu-1",
+    }
+
+    async def decide() -> None:
+        await callback(hook_input, "tu-1", {"signal": None})
+
+    asyncio.run(decide())
+    [entry] = state.error_log("PRG-ERP", context.run_id)
+    assert entry.recorded_at == datetime(2030, 1, 1, tzinfo=UTC)
