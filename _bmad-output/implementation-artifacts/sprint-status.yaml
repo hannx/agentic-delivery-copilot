@@ -89,7 +89,7 @@ development_status:
   5-6-conversational-edits-with-versions-and-an-edit-log: done  # merged 2c3c69c; wiring the Pack writer into the Weekly Run, slide-number requests and a .pptx per version deferred
   5-7-readiness-checks-speaker-notes-and-the-send-copy: done  # merged 3bf2e25; owner to open the two .pptx files once
   5-8-the-dm-reports-misses-from-the-cli: done
-  5-9-steerco-pack-restyled-to-the-consulting-template: in-progress  # spec approved by the owner 2026-12-07
+  5-9-steerco-pack-restyled-to-the-consulting-template: review  # merged 2036b59; owner to open the restyled .pptx and re-approve docs/steerco-visual-standard.md; overall-status check deferred
   epic-5-retrospective: optional
 
   epic-6: in-progress
