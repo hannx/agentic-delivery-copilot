@@ -2,6 +2,8 @@
 
 A multi-agent delivery copilot on the Claude Agent SDK (Python): it reads a Program's work, budget, staffing and meetings, flags risks, forecasts margin and drafts the SteerCo Pack for the Delivery Manager, who decides and sends. The copilot sends nothing.
 
+> **Synthetic data, fictional company.** Every Program, client, person and project figure in this repository is generated; none comes from a real client or project.
+
 <!--
 Owner: to show the demo, record a GIF of at most 30 seconds and at most 10 MB from `copilot demo`
 and save it at exactly docs/media/demo.gif, replacing the placeholder. No README edit is needed.
@@ -39,8 +41,6 @@ flowchart TB
 ```
 
 The copilot proposes; people decide. Each box shows a Signal Category's autonomy, who decides and who receives it; dashed boxes are not built yet. Full RACI, channels and escalation policy: [operating model, section 1](docs/operating-model.md#1-who-decides-what).
-
-> **Synthetic data, fictional company.** Every Program, client, person and project figure in this repository is generated; none comes from a real client or project.
 
 <!-- end of first screen -->
 

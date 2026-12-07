@@ -217,6 +217,8 @@ def test_first_screen_holds_its_parts_in_order_and_nothing_else() -> None:
     position = 1
     if not lines[position].startswith(("#", "!", "<!--")):
         position += 1  # one short subtitle line under the title
+    assert SYNTHETIC_LABEL in lines[position], "the synthetic-data label follows the subtitle"
+    position += 1
     if lines[position].startswith("<!--"):
         while not lines[position].rstrip().endswith("-->"):
             position += 1
@@ -233,8 +235,6 @@ def test_first_screen_holds_its_parts_in_order_and_nothing_else() -> None:
     assert lines[position] == "```mermaid", "the diagram heading must be followed by mermaid"
     position = lines.index("```", position) + 1
     assert RACI_LINK in lines[position], "the line after the diagram links to the full RACI"
-    position += 1
-    assert SYNTHETIC_LABEL in lines[position], "the synthetic-data label follows the RACI link"
     extra = lines[position + 1 :]
     assert extra == [], f"unexpected lines before the marker: {extra}"
 
