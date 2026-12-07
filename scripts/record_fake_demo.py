@@ -176,7 +176,10 @@ def record_fake(
     model: Callable[..., LLMPort] | None = None,
     echo: Callable[[str], None] = print,
 ) -> DemoManifest:
-    """Record the demo with the fake model into ``recording``; return its manifest."""
+    """Record the demo with the fake model into ``recording``; return its manifest.
+
+    Every call is answered again: an earlier recording's answer is never reused.
+    """
     with tempfile.TemporaryDirectory() as cache:
         return record_demo(
             recording=recording,
@@ -185,6 +188,7 @@ def record_fake(
             config_dir=DEFAULT_CONFIG_DIR,
             source_factory=in_process_source,
             inner=model or FakeDemoModel(),
+            reuse=False,  # a canned answer may change while its prompt does not
             echo=echo,
             confirm=lambda _prompt: True,
         )

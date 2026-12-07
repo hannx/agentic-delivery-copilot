@@ -33,6 +33,7 @@ uv run copilot demo --record
 - Needs `ANTHROPIC_API_KEY` in the environment (checked, never printed). Without it, nothing is called.
 - States the worst-case cost and asks before any call (`--yes` skips the question). Each capped call costs at most `run_budget.max_budget_usd` from `config/programs/PRG-ERP.toml` (USD 5): 2 Weekly Runs, 1 Follow-up and one per edit, so USD 25 with the two scripted edits, plus USD 5 per `--edit`.
 - Calls already recorded are reused and cost nothing: those in `runs/demo-recorded/` and those kept from a failed attempt in `runs/demo-recording-cache/` (git-ignored). A re-recording pays only for calls that changed.
+- A call is reused whenever its input is unchanged. To have one answered (and paid for) again, delete its record, `runs/demo-recorded/calls/<role>/<input key>.json`, and the same file under `runs/demo-recording-cache/calls/` if it is there; to pay for every call again, delete both `calls/` folders.
 - The hooks of the real model's calls read their own clock, so a recorded step reads the run's clock exactly as often as its replay.
 
 The new recording is written to a staging folder. It replaces `runs/demo-recorded/` only when both checks pass:
@@ -64,7 +65,7 @@ Builds weeks 1 to 4 code-only and final, then runs week 5 for real with its Stee
 uv run copilot demo --recording tests/fixtures/demo_fake_recording --allow-fake-model --out out/demo
 ```
 
-Regenerate it after a change to a prompt, a schema or the script (a test says when it is stale):
+Regenerate it after a change to a prompt, a schema, a canned answer or the script (a test says when it is stale). Regenerating never reuses earlier calls: every canned answer is asked for again.
 
 ```bash
 uv run python scripts/record_fake_demo.py

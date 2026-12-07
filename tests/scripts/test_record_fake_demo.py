@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Final
 
 import pytest
-from record_fake_demo import FAKE_RECORDING, main
+from demo_fake_run import FINANCE
+from record_fake_demo import FAKE_RECORDING, FakeDemoModel, main, record_fake
 
+from delivery_contracts.model_roles import AgentRole
+from delivery_copilot.adapters.llm_fake import Responder
+from delivery_copilot.application.agent_steps import AgentRunContext
 from delivery_copilot.bootstrap.demo_replay import CALLS_FOLDER, MANIFEST_FILE
 
 REGENERATE: Final = "uv run python scripts/record_fake_demo.py"
@@ -30,3 +35,23 @@ def test_the_script_regenerates_the_committed_recording(
         f"the fake recording is stale: run `{REGENERATE}`"
     )
     assert _calls(fresh) == _calls(FAKE_RECORDING), f"stale calls: run `{REGENERATE}`"
+
+
+def test_regenerating_pays_every_call_again_so_a_changed_answer_is_kept(tmp_path: Path) -> None:
+    recording = tmp_path / "recording"
+    record_fake(recording, echo=lambda _line: None)
+    changed = FINANCE.model_copy(update={"explanations": ()})
+
+    class Changed(FakeDemoModel):
+        def answers(self, context: AgentRunContext) -> dict[AgentRole, Responder]:
+            answers = super().answers(context)
+            answers[AgentRole.FINANCE_ANALYST] = lambda _request: changed
+            return answers
+
+    record_fake(recording, Changed(), echo=lambda _line: None)
+    records = [
+        json.loads(path.read_text())["response"]
+        for path in (recording / CALLS_FOLDER / "finance_analyst").glob("*.json")
+    ]
+    assert records
+    assert all(record["explanations"] == [] for record in records)

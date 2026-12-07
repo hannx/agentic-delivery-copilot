@@ -249,6 +249,7 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
     config_dir: Path = DEFAULT_CONFIG_DIR,
     source_factory: SourceFactory = build_source,
     inner: InnerModel | None = None,
+    reuse: bool = True,
     echo: Echo,
     confirm: Confirm,
 ) -> DemoManifest:
@@ -257,13 +258,15 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
     With ``inner`` None the real model is recorded (``real-model``): the key must be set and
     the owner confirms the worst-case cost first, unless ``assume_yes``. With ``inner`` (a
     fake model) the recording is labelled ``fake-model``. Calls already in ``recording`` or in
-    ``cache`` are reused; every call made is kept in ``cache`` until a recording succeeds.
+    ``cache`` are reused unless ``reuse`` is False (a fake model's answers may change while
+    its prompts do not); every call made is kept in ``cache`` until a recording succeeds.
 
     Raises:
+        NotARecordingError: ``recording`` holds files but no manifest; nothing is called.
         DemoKeyMissingError: The real model is recorded and the key is not set.
         DemoDeclinedError: The owner declined the cost.
         PackNotReadyForRecordingError: The pack is not ready after the edits.
-        RecordingFailedError: The new recording does not replay.
+        RecordingFailedError: The new recording does not replay, or cannot be moved in.
         LeakFoundError: A file of the new recording leaks; the message names it and the kind.
     """
     source_env = environ(env)
@@ -289,7 +292,7 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
     _reset(work, staging, verify)
     runs = work / RUNS_FOLDER
     clock = SimulatedClock(step_time(1, 0))
-    reuse = (recording / CALLS_FOLDER, calls_cache)
+    earlier = (recording / CALLS_FOLDER, calls_cache) if reuse else ()
     guarded = None
     if inner is None:
         guarded = functools.partial(
@@ -301,14 +304,14 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
             mode="record",
             recordings_dir=staging / CALLS_FOLDER,
             redactor=build_redactor(source_env),
-            reuse_dirs=reuse,
+            reuse_dirs=earlier,
             cache_dir=calls_cache,
         )
     session = DemoSession(
         runs_dir=runs,
         config_dir=config_dir,
         source_factory=source_factory,
-        llm_factory=_Recorder(staging / CALLS_FOLDER, reuse, calls_cache, inner, guarded),
+        llm_factory=_Recorder(staging / CALLS_FOLDER, earlier, calls_cache, inner, guarded),
         env=source_env,
         clock=clock,
         program_id=PROGRAM_ID,
