@@ -24,7 +24,13 @@ from delivery_contracts.pack_editor import PackEditOutput, TextChange
 from delivery_contracts.scope import ScopeAnalystOutput
 from delivery_copilot.agents.toolbox import PRODUCT_TOOLS
 from delivery_copilot.application.agent_steps import AgentRunContext
-from delivery_copilot.bootstrap.demo import live_demo, run_demo
+from delivery_copilot.bootstrap.demo import (
+    DEFAULT_LIVE_OUT,
+    DEFAULT_LIVE_WEEK,
+    DEFAULT_OUT,
+    live_demo,
+    run_demo,
+)
 from delivery_copilot.bootstrap.demo_gate import DemoDeclinedError, DemoKeyMissingError
 from delivery_copilot.bootstrap.demo_record import (
     PACK_REASONS,
@@ -344,6 +350,7 @@ def test_record_states_the_worst_case_cost_and_stops_when_declined(tmp_path: Pat
         )
     # 2 Weekly Runs + 1 Follow-up + 3 edits, each capped at USD 5.
     assert any("USD 30" in line for line in lines), lines
+    assert all(line.startswith("[recording] ") for line in lines), lines
     assert prompts
     assert "placeholder-value-for-tests" not in "\n".join([*lines, *prompts])
     assert list(tmp_path.iterdir()) == []
@@ -494,7 +501,8 @@ def test_live_builds_earlier_weeks_code_only_then_runs_the_week(tmp_path: Path) 
     assert started.history.previous is not None
     assert started.history.previous.week == 1
     assert any("USD 5" in line for line in lines)
-    assert any(line.startswith("[live]") and "Run Report" in line for line in lines)
+    assert all(line.startswith("[live] ") for line in lines), lines
+    assert any("Run Report" in line for line in lines)
 
 
 def test_live_declined_writes_nothing(tmp_path: Path) -> None:
@@ -520,6 +528,10 @@ def test_live_declined_writes_nothing(tmp_path: Path) -> None:
         ({"record": True, "live": True}, "not both"),
         ({"week": 5}, "--week goes with --live"),
         ({"edits": ("x",)}, "--edit goes with --record"),
+        ({"record": True, "allow_fake_model": True}, "--allow-fake-model goes with a replay"),
+        ({"live": True, "allow_fake_model": True}, "--allow-fake-model goes with a replay"),
+        ({"live": True, "recording": Path("rec")}, "--recording does not go with --live"),
+        ({"record": True, "out": Path("out")}, "--out does not go with --record"),
     ],
 )
 def test_options_that_do_not_fit_together_are_refused(
@@ -557,9 +569,18 @@ def test_record_adds_the_owners_edits_to_the_scripted_ones(tmp_path: Path) -> No
     assert any("3 edit(s)" in line for line in lines)
 
 
-def test_live_runs_the_asked_week(tmp_path: Path) -> None:
-    with pytest.raises(DemoKeyMissingError):
-        run_demo(live=True, week=3, out=tmp_path / "out", env={}, echo=Lines(), confirm=bool)
+@pytest.mark.parametrize(("week", "expected"), [(3, 3), (None, DEFAULT_LIVE_WEEK)])
+def test_live_runs_the_asked_week_in_its_own_out_folder(
+    week: int | None, expected: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "delivery_copilot.bootstrap.demo.live_demo", lambda **kwargs: seen.append(kwargs)
+    )
+    run_demo(live=True, week=week, env={}, echo=Lines(), confirm=bool)
+    [call] = seen
+    assert call["week"] == expected
+    assert call["out"] == DEFAULT_LIVE_OUT != DEFAULT_OUT
 
 
 # --- the Override's reason fits its direction ---

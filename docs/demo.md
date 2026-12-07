@@ -31,7 +31,7 @@ uv run copilot demo --record
 ```
 
 - Needs `ANTHROPIC_API_KEY` in the environment (checked, never printed). Without it, nothing is called.
-- States the worst-case cost and asks before any call (`--yes` skips the question). Each capped call costs at most `run_budget.max_budget_usd` from `config/programs/PRG-ERP.toml` (USD 5): 2 Weekly Runs, 1 Follow-up and one per edit, so USD 25 with the two scripted edits, plus USD 5 per `--edit`.
+- States the worst-case cost and asks before any call (`--yes` skips the question). Every line it prints starts with `[recording]`. Each capped call costs at most `run_budget.max_budget_usd` from `config/programs/PRG-ERP.toml` (USD 5): 2 Weekly Runs, 1 Follow-up and one per edit, so USD 25 with the two scripted edits, plus USD 5 per `--edit`.
 - Calls already recorded are reused and cost nothing: those in `runs/demo-recorded/` and those kept from a failed attempt in `runs/demo-recording-cache/` (git-ignored). A re-recording pays only for calls that changed.
 - A call is reused whenever its input is unchanged. To have one answered (and paid for) again, delete its record, `runs/demo-recorded/calls/<role>/<input key>.json`, and the same file under `runs/demo-recording-cache/calls/` if it is there; to pay for every call again, delete both `calls/` folders.
 - The hooks of the real model's calls read their own clock, so a recorded step reads the run's clock exactly as often as its replay.
@@ -49,13 +49,17 @@ uv run copilot demo --record --edit "Shorten the decisions title"
 
 The recording holds `manifest.json` (every step as done, and `origin: real-model`), `calls/<role>/<input key>.json` (each answer and the product tool calls made inside the call, which replay runs again so the facts a query tool registered exist again) and `snapshot/` (the state after weeks 1 to 3). Commit `runs/demo-recorded/`.
 
+## Options that do not go together
+
+`--record` and `--live` exclude each other. `--edit` goes only with `--record`, `--week` only with `--live`, `--allow-fake-model` only with a replay; `--recording` does not go with `--live`, and `--out` does not go with `--record`. Such a combination is refused with exit code 1.
+
 ## Run one week live
 
 ```bash
 uv run copilot demo --live --week 5
 ```
 
-Builds weeks 1 to 4 code-only and final, then runs week 5 for real with its SteerCo Pack, under the normal spend cap and timeout (worst case USD 5). It needs the key and asks first, like `--record`. Its lines start with `[live]`.
+Builds weeks 1 to 4 code-only and final, then runs week 5 for real with its SteerCo Pack, under the normal spend cap and timeout (worst case USD 5). It needs the key and asks first, like `--record`. It writes to `out/demo-live/` (`--out` to change it), apart from replays, so a later `copilot demo` never wipes a paid live run. Every line it prints, the cost question included, starts with `[live]`.
 
 ## The fake-model recording (tests and CI)
 

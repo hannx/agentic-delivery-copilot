@@ -299,6 +299,7 @@ def record_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
             assume_yes=assume_yes,
             echo=echo,
             confirm=confirm,
+            label="recording",
         )
     work, staging, calls_cache, verify = (
         cache / "work",

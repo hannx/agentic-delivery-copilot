@@ -49,16 +49,21 @@ def cost_gate(  # noqa: PLR0913  # the cap, what is capped and how to ask
     assume_yes: bool,
     echo: Echo,
     confirm: Confirm,
+    label: str,
 ) -> None:
-    """Check the key is set (never print it), state the worst-case cost and ask."""
+    """Check the key is set (never print it), state the worst-case cost and ask.
+
+    Each line and the question start with ``[label]``, like every other line of the run.
+    """
     if not env.get(API_KEY, "").strip():
         msg = f"this needs {API_KEY} in the environment; nothing was called (docs/demo.md)"
         raise DemoKeyMissingError(msg)
     worst = worst_case_cost_usd(cap, runs=runs, followups=followups, edits=edits)
     echo(
-        f"Worst-case cost: USD {worst} ({runs} Weekly Run(s), {followups} Follow-up(s) and "
-        f"{edits} edit(s), each capped at USD {cap}); reused recorded calls cost nothing."
+        f"[{label}] Worst-case cost: USD {worst} ({runs} Weekly Run(s), {followups} "
+        f"Follow-up(s) and {edits} edit(s), each capped at USD {cap}); reused recorded calls "
+        "cost nothing."
     )
-    if not assume_yes and not confirm(f"Make real model calls for up to USD {worst}?"):
+    if not assume_yes and not confirm(f"[{label}] Make real model calls for up to USD {worst}?"):
         msg = "declined: no model was called, nothing was spent and nothing was written"
         raise DemoDeclinedError(msg)

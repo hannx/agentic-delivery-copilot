@@ -56,6 +56,9 @@ DEMO_RECORDING_DIR: Final = REPO_ROOT / "runs" / "demo-recorded"
 DEMO_CACHE_DIR: Final = REPO_ROOT / "runs" / "demo-recording-cache"
 """Git-ignored: the calls of a failed recording attempt, kept for the next one."""
 DEFAULT_OUT: Final = Path("out/demo")
+"""Where a replay writes; replaced at each replay."""
+DEFAULT_LIVE_OUT: Final = Path("out/demo-live")
+"""Where a live week writes: apart from replays, so a replay never wipes a paid run."""
 
 
 def live_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
@@ -90,6 +93,7 @@ def live_demo(  # noqa: PLR0913  # every collaborator is injectable for tests
         assume_yes=assume_yes,
         echo=echo,
         confirm=confirm,
+        label="live",
     )
     prepare_out(out)
     session = DemoSession(
@@ -140,6 +144,12 @@ def run_demo(  # noqa: PLR0913  # one keyword per CLI option and collaborator
         raise DemoError("--week goes with --live")
     if edits and not record:
         raise DemoError("--edit goes with --record")
+    if allow_fake_model and (record or live):
+        raise DemoError("--allow-fake-model goes with a replay, not with --record or --live")
+    if recording is not None and live:
+        raise DemoError("--recording does not go with --live")
+    if out is not None and record:
+        raise DemoError("--out does not go with --record: a recording is written to --recording")
     if record:
         record_demo(
             recording=recording or DEMO_RECORDING_DIR,
@@ -156,7 +166,7 @@ def run_demo(  # noqa: PLR0913  # one keyword per CLI option and collaborator
     if live:
         live_demo(
             week=week or DEFAULT_LIVE_WEEK,
-            out=out or DEFAULT_OUT,
+            out=out or DEFAULT_LIVE_OUT,
             assume_yes=assume_yes,
             env=env,
             config_dir=config_dir,
