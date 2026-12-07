@@ -15,15 +15,18 @@ from delivery_copilot.domain.cover_message import PLACEHOLDER_BULLETS
 from delivery_copilot.domain.number_justifications import NumberJustification
 from delivery_copilot.domain.overrides import EffectiveState
 from delivery_copilot.domain.pack_readiness import (
+    DECK,
     ReadinessCheck,
     ReadinessFailure,
     check_readiness,
     deck_style_failures,
+    pre_read_name_failures,
     readiness_message,
+    source_date_failures,
 )
 from delivery_copilot.domain.pack_review import PackReviewInputs, review_deck
 from delivery_copilot.domain.pack_versions import PackVersion
-from delivery_copilot.domain.steerco_deck_view import SlideKind
+from delivery_copilot.domain.steerco_deck_view import Footer, SlideKind, SteercoDeck
 
 INPUTS = PackReviewInputs(
     sample_state(), replace(sample_records(), registry=leak_registry()), CONTEXT
@@ -189,6 +192,54 @@ def test_the_deck_keeps_the_fr18_order_and_its_footers() -> None:
     )
     [failure] = deck_style_failures(bare, order, CONTEXT)
     assert "footer" in failure.detail
+
+
+def _footer_changed(deck: SteercoDeck, kind: SlideKind, footer: Footer | None) -> SteercoDeck:
+    return replace(
+        deck,
+        slides=tuple(
+            replace(slide, footer=footer) if slide.kind is kind else slide for slide in deck.slides
+        ),
+    )
+
+
+def test_a_slide_showing_a_number_needs_a_source_and_a_dd_mon_yyyy_date() -> None:
+    deck = review_deck(READY, INPUTS)
+    assert source_date_failures(deck, CONTEXT) == ()
+    budget = next(slide for slide in deck.slides if slide.kind is SlideKind.BUDGET)
+    page = deck.slides.index(budget) + 1
+    for footer in (
+        None,
+        Footer("Source: Weekly Run 5-x, Program data as of 2026-11-27", str(page)),
+        Footer("Program data as of 27 Nov 2026", str(page)),
+        Footer("Source: 27 Nov 2026", str(page)),
+        Footer("Source: Weekly Run 5-x, Program data as of 27 Foo 2026", str(page)),
+    ):
+        [failure] = source_date_failures(_footer_changed(deck, SlideKind.BUDGET, footer), CONTEXT)
+        assert failure.check is ReadinessCheck.SOURCE_DATE
+        assert (failure.location, failure.slide) == ("budget", page)
+        assert "DD Mon YYYY" in failure.detail
+        assert failure.fix.startswith("this cannot be edited, start a new run")
+
+
+def test_a_slide_with_no_number_needs_no_source_and_date() -> None:
+    deck = review_deck(READY, INPUTS)
+    assert source_date_failures(_footer_changed(deck, SlideKind.READ_BACK, None), CONTEXT) == ()
+    assert source_date_failures(_footer_changed(deck, SlideKind.COVER, None), CONTEXT) == ()
+
+
+def test_the_pre_read_file_name_must_be_file_safe() -> None:
+    assert pre_read_name_failures(CONTEXT) == ()
+    [failure] = pre_read_name_failures(replace(CONTEXT, program_id="PRG ERP/2"))
+    assert failure.check is ReadinessCheck.PRE_READ_NAME
+    assert (failure.location, failure.slide) == (DECK, None)
+    assert "PRG ERP/2_SteerCo_2026-12-02_pre-read.pptx" in failure.detail
+    assert "config/programs/" in failure.fix
+
+
+def test_readiness_runs_the_source_and_date_and_file_name_checks() -> None:
+    inputs = replace(INPUTS, context=replace(CONTEXT, program_id="bad id"))
+    assert [f.check for f in _check(READY, inputs=inputs)] == [ReadinessCheck.PRE_READ_NAME]
 
 
 def test_a_number_blocks_until_it_is_justified_for_the_same_values() -> None:

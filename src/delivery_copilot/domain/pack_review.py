@@ -35,6 +35,7 @@ from delivery_copilot.domain.steerco_deck_view import SteercoDeck
 def deck_context(record: RunRecord, context: PackContext) -> DeckContext:
     """Return the deck context of ``record``'s pack."""
     return DeckContext(
+        program_id=record.program_id,
         program_name=context.program_name,
         run_id=record.run_id,
         as_of=context.as_of,

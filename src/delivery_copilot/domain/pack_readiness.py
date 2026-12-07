@@ -11,8 +11,11 @@ text no slide shows. It returns every failure at once, in this order:
 4. an Override in effect without a reason;
 5. style: the FR-18 slide order, one-sentence action titles of at most 15 words, footers, and
    one to three presenting sentences per slide;
-6. a number that differs from its source, unless the DM justified exactly that difference;
-7. a cover message with other figures than the Executive summary slide's.
+6. source and date: every slide showing a number has a footer with a source and an as-of
+   date written ``DD Mon YYYY`` (SteerCo guideline);
+7. the send copy's pre-read file name (guideline section 10) is file-safe;
+8. a number that differs from its source, unless the DM justified exactly that difference;
+9. a cover message with other figures than the Executive summary slide's.
 
 Each failure says where it is and names the command that fixes it.
 """
@@ -53,8 +56,16 @@ from delivery_copilot.domain.pack_text_checks import KNOWN_IDS
 from delivery_copilot.domain.pack_versions import PackVersion
 from delivery_copilot.domain.report_section_overrides import KIND_COMMANDS
 from delivery_copilot.domain.steerco_deck import NO_FOOTER, DeckContext
-from delivery_copilot.domain.steerco_deck_values import BRACKETED, deck_date
-from delivery_copilot.domain.steerco_deck_view import SlideKind, SteercoDeck
+from delivery_copilot.domain.steerco_deck_final import pre_read_file_name
+from delivery_copilot.domain.steerco_deck_values import BRACKETED, MONTHS, deck_date
+from delivery_copilot.domain.steerco_deck_view import (
+    Paragraph,
+    RagChip,
+    RunKind,
+    SlideKind,
+    SlideView,
+    SteercoDeck,
+)
 
 MAX_NOTE_SENTENCES: Final = 3
 NO_NOTES: Final = frozenset({SlideKind.READ_BACK, SlideKind.DIVIDER})
@@ -78,6 +89,14 @@ _SENTENCE_END: Final = re.compile(
     r"\s+(?=[\"'(\u201c\u2018]*[A-Z\u00c0-\u00de\d\[$\u20ac\u00a3])|[\r\n]+(?=\S)"
 )
 """Where one sentence ends and another starts."""
+_DIGIT: Final = re.compile(r"\d")
+_DECK_DATE: Final = re.compile(rf"\b\d{{2}} (?:{'|'.join(MONTHS)}) \d{{4}}\b")
+"""A date written ``DD Mon YYYY``."""
+SOURCE_PREFIX: Final = "Source: "
+NO_SOURCE_DATE: Final = (
+    "the slide shows a number but its footer lacks a source or an as-of date written DD Mon YYYY"
+)
+_FILE_SAFE: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
 class ReadinessCheck(StrEnum):
@@ -88,6 +107,8 @@ class ReadinessCheck(StrEnum):
     UNVERIFIED = "unverified Claim"
     OVERRIDE_REASON = "Override without a reason"
     STYLE = "style"
+    SOURCE_DATE = "source and date"
+    PRE_READ_NAME = "pre-read file name"
     NUMBER = "number differs from its source"
     COVER_MESSAGE = "cover message"
 
@@ -277,6 +298,63 @@ def deck_style_failures(
     )
 
 
+def _shown_text(slide: SlideView) -> Iterator[str]:
+    """The slide's visible text above the footer: title, body, table and box."""
+    yield from (run.text for run in slide.title)
+    paragraphs: list[Paragraph] = [*slide.body, *(slide.box.paragraphs if slide.box else ())]
+    if slide.table is not None:
+        yield from slide.table.header
+        for row in slide.table.rows:
+            for cell in row:
+                if isinstance(cell, RagChip):
+                    yield cell.label
+                else:
+                    paragraphs.append(cell)
+    for paragraph in paragraphs:
+        yield from (run.text for run in paragraph.runs if run.kind is not RunKind.CITATION)
+
+
+def _has_source_and_date(slide: SlideView) -> bool:
+    footer = slide.footer
+    if footer is None or not footer.source.startswith(SOURCE_PREFIX):
+        return False
+    source = footer.source.removeprefix(SOURCE_PREFIX)
+    return bool(_DECK_DATE.search(source)) and bool(_DECK_DATE.sub("", source).strip(" ,"))
+
+
+def source_date_failures(deck: SteercoDeck, context: DeckContext) -> tuple[ReadinessFailure, ...]:
+    """Every slide that shows a number without a source and a ``DD Mon YYYY`` as-of date.
+
+    The Cover is left out: its date and week number are the meeting's, not Program data,
+    and the visual standard gives it no footer. Citation runs are labels, not figures.
+
+    Args:
+        deck: The version's review deck.
+        context: The run whose new run fixes a footer (code builds every footer).
+    """
+    fix = _new_run_fix(context)
+    return tuple(
+        ReadinessFailure(ReadinessCheck.SOURCE_DATE, slide.kind.value, page, NO_SOURCE_DATE, fix)
+        for page, slide in enumerate(deck.slides, start=1)
+        if slide.kind is not SlideKind.COVER
+        and any(_DIGIT.search(text) for text in _shown_text(slide))
+        and not _has_source_and_date(slide)
+    )
+
+
+def pre_read_name_failures(context: DeckContext) -> tuple[ReadinessFailure, ...]:
+    """A failure when the send copy's pre-read file name is not file-safe."""
+    name = pre_read_file_name(context.program_id, context.meeting_date)
+    if _FILE_SAFE.fullmatch(name):
+        return ()
+    detail = f"the pre-read file name {name!r} is not file-safe"
+    fix = (
+        f"give the Program an ID of letters, digits, - and _ in "
+        f"config/programs/<program>.toml, then start a new run of week {context.reporting_week}"
+    )
+    return (ReadinessFailure(ReadinessCheck.PRE_READ_NAME, DECK, None, detail, fix),)
+
+
 def check_readiness(
     version: PackVersion,
     inputs: PackReviewInputs,
@@ -296,6 +374,8 @@ def check_readiness(
         *checker.unverified(),
         *checker.override_reasons(),
         *checker.style(),
+        *source_date_failures(review_deck(version, inputs), inputs.context),
+        *pre_read_name_failures(inputs.context),
         *checker.numbers(justifications),
         *checker.cover_message(),
     )

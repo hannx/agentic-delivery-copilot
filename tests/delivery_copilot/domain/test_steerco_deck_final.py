@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import date
 
 from sample_pack_draft import sample_draft
 from sample_steerco_pack import CONTEXT, sample_claims, sample_registry, sample_state
 
 from delivery_copilot.domain.steerco_deck import build_deck
-from delivery_copilot.domain.steerco_deck_final import SOURCES, final_deck, send_copy
+from delivery_copilot.domain.steerco_deck_final import (
+    SOURCES,
+    final_deck,
+    pre_read_file_name,
+    send_copy,
+)
 from delivery_copilot.domain.steerco_deck_view import (
     Paragraph,
     RagChip,
@@ -132,3 +138,15 @@ def test_the_send_copys_footer_names_no_run() -> None:
     assert sources == {"Source: Program data as of 27 Nov 2026"}
     assert CONTEXT.run_id in repr(final_deck(REVIEW))
     assert CONTEXT.run_id not in repr(send_copy(REVIEW))
+
+
+def test_the_cover_marking_stays_on_the_final_pack_and_the_send_copy() -> None:
+    marking = "Confidential \N{MIDDLE DOT} Pre-read"
+    assert _slide(REVIEW, SlideKind.COVER).marking == marking
+    for deck in (final_deck(REVIEW), send_copy(REVIEW)):
+        assert _slide(deck, SlideKind.COVER).marking == marking
+
+
+def test_the_pre_read_file_is_named_by_program_id_and_meeting_date() -> None:
+    name = pre_read_file_name("PRG-ERP", date(2026, 12, 2))
+    assert name == "PRG-ERP_SteerCo_2026-12-02_pre-read.pptx"

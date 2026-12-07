@@ -3,8 +3,10 @@
 The renderer only places and styles what the deck view gives it (G-8): it computes no value,
 decides no order and writes no text of its own beyond the template's wordmark. Slides are
 laid out on the 12-column grid by their layout; runs, tables and boxes are styled in
-:mod:`delivery_copilot.adapters.steerco_pptx_blocks`. The package is re-zipped with fixed
-entry times, so the same deck gives the same bytes.
+:mod:`delivery_copilot.adapters.steerco_pptx_blocks`. Slides are warm white with the section
+label in blue capitals above a Georgia title; the divider is navy with a white title; the
+cover has a blue bar and wordmark, its marking, and in review a blue-outlined tag. The
+package is re-zipped with fixed entry times, so the same deck gives the same bytes.
 """
 
 from __future__ import annotations
@@ -24,15 +26,18 @@ from delivery_copilot.adapters.steerco_pptx_blocks import (
     NO_INSET,
     Place,
     add_run,
+    capitals,
     draw_box,
     draw_table,
-    highlight,
+    mark_placeholder,
     set_font,
     solid,
     text_box,
     write_paragraphs,
 )
 from delivery_copilot.adapters.steerco_template import (
+    ACCENT,
+    BACKGROUND,
     BODY_HEIGHT,
     BODY_SIZE,
     BODY_TOP,
@@ -44,18 +49,20 @@ from delivery_copilot.adapters.steerco_template import (
     FOOTER_HEIGHT,
     FOOTER_TOP,
     GUTTER,
-    INK,
-    LILAC,
+    LABEL_SPACING,
     MARGIN_X,
-    MIST,
+    NAVY,
     PAGE_NUMBER_WIDTH,
-    PLUM,
+    RULE_GREY,
     RULE_WIDTH,
     RULE_Y,
+    SECTION_HEIGHT,
+    SECTION_TOP,
     SLATE,
     SLIDE_HEIGHT,
     SMALL_SIZE,
     TABLE_SIZE,
+    TITLE_FONT,
     TITLE_HEIGHT,
     TITLE_LAYOUT,
     TITLE_SIZE,
@@ -78,6 +85,8 @@ from delivery_copilot.domain.steerco_deck_view import (
 )
 
 TITLE_NAME: Final = "Title"
+SECTION_NAME: Final = "Section label"
+MARKING_NAME: Final = "Cover marking"
 FOOTER_SOURCE_NAME: Final = "Footer source"
 FOOTER_PAGE_NAME: Final = "Footer page"
 ZIP_TIME: Final = (1980, 1, 1, 0, 0, 0)
@@ -94,6 +103,7 @@ LINE_HEIGHT: Final = Inches(0.5)
 TAG_TOP: Final = Inches(3.6)
 TAG_WIDTH: Final = Inches(2.6)
 TAG_HEIGHT: Final = Inches(0.4)
+MARKING_TOP: Final = Inches(6.6)
 DIVIDER_TOP: Final = Inches(3.1)
 FULL: Final = (0, 12)
 MAIN: Final = (0, 8)
@@ -121,7 +131,7 @@ def _title(slide: Slide, view: SlideView, place: Place) -> None:
     frame.margin_left = frame.margin_right = NO_INSET
     paragraph = frame.paragraphs[0]
     paragraph.alignment = PP_ALIGN.LEFT
-    size, colour = TITLE_SIZE, INK
+    size, colour = TITLE_SIZE, NAVY
     if view.layout is Layout.COVER:
         size = COVER_TITLE_SIZE
     elif view.layout is Layout.DIVIDER:
@@ -129,9 +139,20 @@ def _title(slide: Slide, view: SlideView, place: Place) -> None:
     for run in view.title:
         added = paragraph.add_run()
         added.text = run.text
-        set_font(added, size, colour, bold=True)
+        set_font(added, size, colour, typeface=TITLE_FONT)
         if run.kind is RunKind.PLACEHOLDER:
-            highlight(added)
+            mark_placeholder(added)
+
+
+def _section(slide: Slide, view: SlideView) -> None:
+    """The section label in blue capitals, in the same place above every content title."""
+    if view.section is None:
+        return
+    frame = text_box(slide, (MARGIN_X, SECTION_TOP, CONTENT_WIDTH, SECTION_HEIGHT), SECTION_NAME)
+    run = frame.paragraphs[0].add_run()
+    run.text = view.section
+    set_font(run, SMALL_SIZE, ACCENT, bold=True)
+    capitals(run, LABEL_SPACING)
 
 
 def _rule(slide: Slide) -> None:
@@ -139,7 +160,7 @@ def _rule(slide: Slide) -> None:
         MSO_CONNECTOR.STRAIGHT, MARGIN_X, RULE_Y, Emu(MARGIN_X + CONTENT_WIDTH), RULE_Y
     )
     line.name = "Title rule"
-    line.line.color.rgb = rgb(MIST)
+    line.line.color.rgb = rgb(RULE_GREY)
     line.line.width = RULE_WIDTH
 
 
@@ -169,6 +190,15 @@ def _filled_shape(slide: Slide, place: Place, colour: str, name: str) -> Shape:
     shape.name = name
     solid(shape.fill, colour)
     shape.line.fill.background()
+    return shape
+
+
+def _outlined_shape(slide: Slide, place: Place, colour: str, name: str) -> Shape:
+    shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, *place)
+    shape.name = name
+    shape.fill.background()
+    shape.line.color.rgb = rgb(colour)
+    shape.line.width = RULE_WIDTH
     return shape
 
 
@@ -210,7 +240,8 @@ def _table_layout(slide: Slide, view: SlideView) -> None:
 
 
 def _content(slide: Slide, view: SlideView) -> None:
-    _background(slide, WHITE)
+    _background(slide, BACKGROUND)
+    _section(slide, view)
     _title(slide, view, (MARGIN_X, TITLE_TOP, CONTENT_WIDTH, TITLE_HEIGHT))
     _rule(slide)
     if view.layout in TABLE_SPANS:
@@ -230,29 +261,33 @@ def _content(slide: Slide, view: SlideView) -> None:
 
 
 def _cover(slide: Slide, view: SlideView) -> None:
-    _background(slide, WHITE)
-    _filled_shape(slide, (Emu(0), Emu(0), COVER_BAR_WIDTH, SLIDE_HEIGHT), PLUM, "Cover bar")
+    _background(slide, BACKGROUND)
+    _filled_shape(slide, (Emu(0), Emu(0), COVER_BAR_WIDTH, SLIDE_HEIGHT), ACCENT, "Cover bar")
     mark = text_box(slide, (COVER_LEFT, WORDMARK_TOP, COVER_TEXT_WIDTH, LINE_HEIGHT), "Wordmark")
     run = mark.paragraphs[0].add_run()
     run.text = WORDMARK
-    set_font(run, WORDMARK_SIZE, PLUM, bold=True)
+    set_font(run, WORDMARK_SIZE, ACCENT, bold=True)
     run._r.get_or_add_rPr().set("spc", str(WORDMARK_SPACING))  # letter spacing
     _title(slide, view, (COVER_LEFT, COVER_TITLE_TOP, COVER_TEXT_WIDTH, COVER_TITLE_HEIGHT))
     line = text_box(
         slide, (COVER_LEFT, COVER_LINE_TOP, COVER_TEXT_WIDTH, LINE_HEIGHT), "Cover line"
     )
     write_paragraphs(line, view.body, COVER_LINE_SIZE)
+    if view.marking is not None:
+        marking = text_box(
+            slide, (COVER_LEFT, MARKING_TOP, COVER_TEXT_WIDTH, LINE_HEIGHT), MARKING_NAME
+        )
+        _font_run(marking.paragraphs[0], view.marking)
     if view.tag is not None:
-        tag = _filled_shape(
-            slide, (COVER_LEFT, TAG_TOP, TAG_WIDTH, TAG_HEIGHT), LILAC, "Review tag"
+        tag = _outlined_shape(
+            slide, (COVER_LEFT, TAG_TOP, TAG_WIDTH, TAG_HEIGHT), ACCENT, "Review tag"
         )
-        add_run(
-            tag.text_frame.paragraphs[0], TextRun(RunKind.TEXT, view.tag), TABLE_SIZE, bold=True
-        )
+        tag_text = TextRun(RunKind.TEXT, view.tag)
+        add_run(tag.text_frame.paragraphs[0], tag_text, TABLE_SIZE, bold=True, colour=ACCENT)
 
 
 def _divider(slide: Slide, view: SlideView) -> None:
-    _background(slide, PLUM)
+    _background(slide, NAVY)
     _title(slide, view, (MARGIN_X, DIVIDER_TOP, CONTENT_WIDTH, TITLE_HEIGHT))
 
 

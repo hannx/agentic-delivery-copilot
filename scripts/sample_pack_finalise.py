@@ -8,8 +8,9 @@ mistake of each kind and never corrects it. Then, as the DM would with the CLI:
 1. ``copilot finalise`` refuses and lists every failure with its fix; nothing is written;
 2. ``copilot edit`` (a fake editor), ``copilot justify-number`` and ``copilot override`` fix
    them;
-3. ``copilot finalise`` writes the final pack, the send copy, the cover message and the edit
-   log into the run's ``final/`` folder. Nothing is sent.
+3. ``copilot finalise`` writes the final pack, the send copy (also as the dated pre-read
+   file), the cover message and the edit log into the run's ``final/`` folder. Nothing is
+   sent.
 """
 
 from __future__ import annotations

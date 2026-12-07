@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import anyio
@@ -63,16 +63,21 @@ def _build(
     return anyio.run(build)
 
 
-def test_a_ready_pack_gives_four_files_and_its_open_previous_actions(tmp_path: Path) -> None:
+PRE_READ = "PRG-ERP_SteerCo_2026-12-02_pre-read.pptx"
+
+
+def test_a_ready_pack_gives_five_files_and_its_open_previous_actions(tmp_path: Path) -> None:
     inputs = PackReviewInputs(sample_state(), sample_records(), CONTEXT)
     pack = _build(tmp_path, _State(), PackReview(inputs, PptxSteercoRenderer()))
     assert pack is not None
     assert sorted(pack.files) == [
+        PRE_READ,
         "cover-message.txt",
         "edit-log.json",
         "steerco-pack-send-copy.pptx",
         "steerco-pack.pptx",
     ]
+    assert pack.files[PRE_READ] == pack.files["steerco-pack-send-copy.pptx"]
     assert [action.description for action in pack.open_actions] == [
         "Sign off the data cleansing rules"
     ]
@@ -94,3 +99,11 @@ def test_a_drafted_pack_whose_first_version_was_never_saved_is_refused(tmp_path:
     stored = replace(STORED, record=RECORD.model_copy(update={"pack_context": context}))
     with pytest.raises(NoPackDraftError, match="start a new run of week 5"):
         _build(tmp_path, _State(versions=0), None, stored)
+
+
+def test_the_pre_read_file_is_dated_from_the_runs_meeting_date(tmp_path: Path) -> None:
+    context = replace(CONTEXT, meeting_date=date(2027, 1, 15))
+    inputs = PackReviewInputs(sample_state(), sample_records(), context)
+    pack = _build(tmp_path, _State(), PackReview(inputs, PptxSteercoRenderer()))
+    assert pack is not None
+    assert "PRG-ERP_SteerCo_2027-01-15_pre-read.pptx" in pack.files
