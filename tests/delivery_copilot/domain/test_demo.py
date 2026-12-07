@@ -158,6 +158,8 @@ SECRET_VALUE = "not-a-real-value-123456"  # noqa: S105  # a test value
         (f"written under {MAC_HOME}/Coding/x", LeakKind.HOME_PATH),
         ("written under /home/runner/work", LeakKind.HOME_PATH),
         ("written under C:\\Users\\someone\\x", LeakKind.HOME_PATH),
+        ('{"path": "C:\\\\Users\\\\someone\\\\x"}', LeakKind.HOME_PATH),
+        (f"written under C:{MAC_HOME}/x", LeakKind.HOME_PATH),
         (f"key {SECRET_VALUE}", LeakKind.SECRET),
         ("key sk-ant-api03-abcdefgh", LeakKind.SECRET),
         ("mail someone@example.com", LeakKind.EMAIL),

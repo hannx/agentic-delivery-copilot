@@ -306,13 +306,16 @@ def scan_for_leaks(
 ) -> tuple[tuple[Path, tuple[LeakKind, ...]], ...]:
     """Return each file under ``root`` that leaks, relative to it, with the kinds found.
 
+    A file's path under ``root`` (its folder and file names) is scanned with its contents.
+
     A leak is a secret value from ``secrets``, a credential shape, an email address, a phone
     number or a home-folder path (:func:`~delivery_copilot.domain.demo.find_leaks`).
     """
     redactor = leak_redactor(secrets)
     found: list[tuple[Path, tuple[LeakKind, ...]]] = []
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
-        kinds = find_leaks(_text_of(path), redactor)
+        relative = path.relative_to(root)
+        kinds = find_leaks(f"{relative.as_posix()}\n{_text_of(path)}", redactor)
         if kinds:
-            found.append((path.relative_to(root), kinds))
+            found.append((relative, kinds))
     return tuple(found)

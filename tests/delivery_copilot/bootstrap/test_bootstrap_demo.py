@@ -171,6 +171,14 @@ def test_the_scan_names_a_leaking_file_and_its_kinds(tmp_path: Path) -> None:
     )
 
 
+def test_the_scan_reads_file_and_folder_names(tmp_path: Path) -> None:
+    (tmp_path / "someone@example.com").mkdir()
+    (tmp_path / "someone@example.com" / "clean.txt").write_text("nothing here")
+    assert scan_for_leaks(tmp_path, secrets=()) == (
+        (Path("someone@example.com/clean.txt"), (LeakKind.EMAIL,)),
+    )
+
+
 def test_the_scan_reads_inside_zipped_files(tmp_path: Path) -> None:
     import zipfile  # noqa: PLC0415  # only this test writes a zip
 
