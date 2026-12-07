@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Any
 
 from delivery_copilot.adapters.trace_langfuse import LangfuseTraceSink
+from delivery_copilot.domain.redaction import JsonLike
 from delivery_copilot.domain.tracing import TraceEvent, TraceKind, Usage
 
 
@@ -158,3 +159,17 @@ def test_caller_metadata_keys_are_not_overwritten() -> None:
         "event_kind": "hook_decision",
         "event_role": "risk_analyst",
     }
+
+
+def test_the_gate_spans_carry_what_failed_and_what_the_recheck_found() -> None:
+    sink, client = _sink()
+    failing: JsonLike = {"claims": [{"location": "raid_entries[0].description", "text": "Blocked"}]}
+    found: JsonLike = {"still_failing": []}
+    sink.send(TraceEvent(kind=TraceKind.REVISION, name="claim_revision", input=failing))
+    sink.send(TraceEvent(kind=TraceKind.REVISION, name="claim_recheck", output=found))
+
+    _, revision, recheck = client.observations
+    assert (revision.kwargs["name"], revision.kwargs["as_type"]) == ("claim_revision", "span")
+    assert revision.kwargs["input"] == failing
+    assert (recheck.kwargs["name"], recheck.kwargs["as_type"]) == ("claim_recheck", "span")
+    assert recheck.kwargs["output"] == found

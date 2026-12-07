@@ -2,19 +2,22 @@
 
 Secrets come from an explicit environment mapping (default ``os.environ``, AD-11). With
 Langfuse keys the run is traced to Langfuse, which also gets the redactor as its ``mask``
-(defence in depth); without them traces stay in memory.
+(defence in depth); without them traces stay in memory. Either way the redacted trace can
+also be exported to a local JSON file.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Any, Final, Protocol
 
 from langfuse import Langfuse
 
 from delivery_copilot.adapters.log_redaction import RedactingLogFilter
+from delivery_copilot.adapters.trace_file import JsonTraceFileSink
 from delivery_copilot.adapters.trace_langfuse import LangfuseClient, LangfuseTraceSink
 from delivery_copilot.adapters.trace_run import InMemoryTraceSink, RunTracer, TraceSink
 from delivery_copilot.domain.redaction import Redactor
@@ -51,27 +54,33 @@ def _environ(env: Mapping[str, str] | None) -> Mapping[str, str]:
     return os.environ if env is None else env
 
 
-def build_redactor(env: Mapping[str, str] | None = None) -> Redactor:
-    """Return a redactor for the name pools and the secret values set in ``env``."""
+def build_redactor(
+    env: Mapping[str, str] | None = None, extra_names: Iterable[str] = ()
+) -> Redactor:
+    """Return a redactor for the name pools, ``extra_names`` and the secret values in ``env``."""
     source = _environ(env)
     secrets = [value for name in SECRET_ENV_NAMES if (value := source.get(name))]
-    return Redactor.from_name_pools(secrets=secrets)
+    return Redactor.from_name_pools(secrets=secrets, extra_names=extra_names)
 
 
 def build_tracer(
     run_id: str,
     env: Mapping[str, str] | None = None,
     client_factory: LangfuseFactory = Langfuse,
+    export_dir: Path | None = None,
 ) -> RunTracer:
     """Return the run's tracer: Langfuse if both keys are set, in memory otherwise.
 
     If the Langfuse client or the run's root span cannot be created, a warning naming
-    only the error type is logged and traces stay in memory.
+    only the error type is logged and traces stay in memory. With ``export_dir`` the
+    redacted events are also written to ``<export_dir>/<run_id>.trace.json`` on each flush,
+    naming the Langfuse trace ID if there is one (Story 7.5).
 
     Args:
         run_id: Seeds the Langfuse trace ID, so one run is one trace.
         env: Where secrets are read; ``os.environ`` if None.
         client_factory: Builds the Langfuse client; replaced by a fake in tests.
+        export_dir: Where the local JSON export is written; None for no export.
     """
     source = _environ(env)
     redactor = build_redactor(source)
@@ -98,7 +107,9 @@ def build_tracer(
             )
     else:
         logger.info("Langfuse keys are not set; traces stay in memory")
-    return RunTracer(sink or InMemoryTraceSink(), redactor)
+    trace_id = sink.trace_id if isinstance(sink, LangfuseTraceSink) else None
+    export = None if export_dir is None else JsonTraceFileSink(export_dir, run_id, trace_id)
+    return RunTracer(sink or InMemoryTraceSink(), redactor, export=export)
 
 
 def install_log_redaction(

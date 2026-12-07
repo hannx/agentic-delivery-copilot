@@ -130,3 +130,45 @@ def test_redaction_failure_is_logged_not_raised_and_keeps_only_numbers(
         )
     ]
     assert tracer.cost_summary().cost_usd == Decimal("0.5")
+
+
+def test_the_export_gets_the_same_redacted_events_and_the_sink_stays_the_main_one() -> None:
+    sink, export = InMemoryTraceSink(), InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools(), export=export)
+
+    tracer.record(TraceEvent(kind=TraceKind.REVISION, name="claim_revision", input="Ada is late"))
+    tracer.flush()
+
+    assert tracer.sink is sink
+    assert export.events == sink.events
+    assert export.events[0].input == "[PERSON] is late"
+    assert (sink.flushes, export.flushes) == (1, 1)
+
+
+def test_a_failing_export_is_logged_and_neither_the_sink_nor_the_run_stops(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    sink = InMemoryTraceSink()
+    tracer = RunTracer(sink, Redactor.from_name_pools(), export=BrokenSink())
+
+    with caplog.at_level(logging.WARNING):
+        tracer.record(TraceEvent(kind=TraceKind.AGENT_CALL, name="a", cost_usd=Decimal(1)))
+        tracer.flush()
+
+    assert len(sink.events) == 1
+    assert sink.flushes == 1
+    assert tracer.cost_summary().cost_usd == Decimal(1)
+    assert "trace export failed to send an event: ConnectionError" in caplog.text
+    assert "trace export failed to flush: ConnectionError" in caplog.text
+    assert "Ada" not in caplog.text
+
+
+def test_a_failing_sink_does_not_keep_the_event_from_the_export() -> None:
+    export = InMemoryTraceSink()
+    tracer = RunTracer(BrokenSink(), Redactor.from_name_pools(), export=export)
+
+    tracer.record(TraceEvent(kind=TraceKind.AGENT_CALL, name="a"))
+    tracer.flush()
+
+    assert len(export.events) == 1
+    assert export.flushes == 1

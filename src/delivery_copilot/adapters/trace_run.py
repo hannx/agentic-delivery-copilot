@@ -1,7 +1,9 @@
 """The one TracePort implementation: redact, keep for the cost sum, forward to a sink.
 
 Sinks only ever receive events that :class:`RunTracer` has already redacted, so a new sink
-cannot forget redaction (FR-43, NFR-6). Cost is summed from the recorded events (FR-54).
+cannot forget redaction (FR-43, NFR-6). Cost is summed from the recorded events (FR-54). An
+optional export sink (the local JSON file, Story 7.5) gets the same events; ``sink`` stays the
+main one (Langfuse or memory), and a failure of either never reaches the other or the run.
 """
 
 from __future__ import annotations
@@ -55,11 +57,18 @@ def _redact_optional(redactor: Redactor, text: str | None) -> str | None:
 class RunTracer:
     """Redacts every event, keeps it for the run's cost summary and forwards it to a sink."""
 
-    def __init__(self, sink: TraceSink, redactor: Redactor) -> None:
-        """Trace one run into ``sink``, redacting with ``redactor``."""
+    def __init__(
+        self, sink: TraceSink, redactor: Redactor, export: TraceSink | None = None
+    ) -> None:
+        """Trace one run into ``sink`` and ``export`` (if any), redacting with ``redactor``."""
         self.sink = sink
+        self.export = export
         self.redactor = redactor
         self._events: list[TraceEvent] = []
+
+    def _sinks(self) -> tuple[tuple[str, TraceSink], ...]:
+        main = (("trace sink", self.sink),)
+        return main if self.export is None else (*main, ("trace export", self.export))
 
     def record(self, event: TraceEvent) -> None:
         """Redact ``event``, keep it and send it; never raises.
@@ -69,23 +78,24 @@ class RunTracer:
         error type only: a message could echo unredacted text.
         """
         try:
-            try:
-                redacted = self._redact(event)
-            except Exception as error:  # tracing must never stop a run (NFR-4)
-                logger.warning("trace event redaction failed: %s", type(error).__name__)
-                redacted = TraceEvent(
-                    kind=event.kind,
-                    name=REDACTION_FAILED,
-                    usage=event.usage,
-                    cost_usd=event.cost_usd,
-                    budget_usd=event.budget_usd,
-                    is_error=event.is_error,
-                    error=REDACTION_FAILED,
-                )
-            self._events.append(redacted)
-            self.sink.send(redacted)
+            redacted = self._redact(event)
         except Exception as error:  # tracing must never stop a run (NFR-4)
-            logger.warning("trace sink failed to send an event: %s", type(error).__name__)
+            logger.warning("trace event redaction failed: %s", type(error).__name__)
+            redacted = TraceEvent(
+                kind=event.kind,
+                name=REDACTION_FAILED,
+                usage=event.usage,
+                cost_usd=event.cost_usd,
+                budget_usd=event.budget_usd,
+                is_error=event.is_error,
+                error=REDACTION_FAILED,
+            )
+        self._events.append(redacted)
+        for label, sink in self._sinks():
+            try:
+                sink.send(redacted)
+            except Exception as error:  # tracing must never stop a run (NFR-4)
+                logger.warning("%s failed to send an event: %s", label, type(error).__name__)
 
     def _redact(self, event: TraceEvent) -> TraceEvent:
         redactor = self.redactor
@@ -108,8 +118,9 @@ class RunTracer:
         return summarize_cost(self._events)
 
     def flush(self) -> None:
-        """Flush the sink; a failure is logged, not raised."""
-        try:
-            self.sink.flush()
-        except Exception as error:  # tracing must never stop a run (NFR-4)
-            logger.warning("trace sink failed to flush: %s", type(error).__name__)
+        """Flush the sink and the export; a failure is logged, not raised."""
+        for label, sink in self._sinks():
+            try:
+                sink.flush()
+            except Exception as error:  # tracing must never stop a run (NFR-4)
+                logger.warning("%s failed to flush: %s", label, type(error).__name__)

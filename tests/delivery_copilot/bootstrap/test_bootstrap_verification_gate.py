@@ -33,10 +33,11 @@ from delivery_copilot.adapters.llm_fake import FakeLLM
 from delivery_copilot.adapters.source_mcp import McpSource
 from delivery_copilot.adapters.state_sqlite import SqliteState
 from delivery_copilot.application.agent_steps import AgentRunContext
+from delivery_copilot.application.verification_gate import RECHECK_EVENT, REVISION_EVENT
 from delivery_copilot.application.weekly_run import StartedRun
 from delivery_copilot.bootstrap.tracing import build_tracer
 from delivery_copilot.bootstrap.weekly_run import run_weekly
-from delivery_copilot.domain.tracing import RunCost, TraceEvent, TraceKind, Usage
+from delivery_copilot.domain.tracing import RunCost, TraceEvent, Usage
 from delivery_copilot.ports.llm import LLMPort
 from delivery_copilot.ports.source import SourcePort
 from delivery_copilot.ports.trace import TracePort
@@ -160,7 +161,11 @@ class _Run:
 
     def revision_events(self) -> list[TraceEvent]:
         [tracer] = self.tracers
-        return [e for e in tracer.events if e.kind is TraceKind.REVISION]
+        return [e for e in tracer.events if e.name == REVISION_EVENT]
+
+    def recheck_events(self) -> list[TraceEvent]:
+        [tracer] = self.tracers
+        return [e for e in tracer.events if e.name == RECHECK_EVENT]
 
 
 @pytest.fixture
@@ -206,6 +211,7 @@ def test_a_misattribution_repeated_on_both_revisions_is_shown_unverified(
     events = run.revision_events()
     assert len(events) == 2
     assert all(e.metadata["checks"] == ("speaker_ids_match",) for e in events)
+    assert [e.metadata["still_failing"] for e in run.recheck_events()] == [(LOCATION,)] * 2
 
     reason = (
         f"Unverified: speaker_ids_match: utterance {U06} was said by Speaker ID {ARCHITECT},"
@@ -235,6 +241,8 @@ def test_a_misattribution_fixed_on_the_first_revision_is_shown_verified(
 
     assert [e.found_by for e in run.speaker_entries()] == ["speaker_ids_match"]
     assert len(run.revision_events()) == 1
+    [recheck] = run.recheck_events()
+    assert recheck.metadata["passed"] == (LOCATION,)
     raid = run.section("raid")
     assert "The Integration Architect warned" in raid
     assert "Unverified" not in raid

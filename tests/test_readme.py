@@ -16,6 +16,7 @@ import pytest
 REPO_ROOT = Path(__file__).parents[1]
 README = REPO_ROOT / "README.md"
 COMMAND_GUIDE = REPO_ROOT / "docs" / "command-guide.md"
+TRACES_DOC = REPO_ROOT / "docs" / "traces.md"
 OPERATING_MODEL = REPO_ROOT / "docs" / "operating-model.md"
 DEMO_GIF = REPO_ROOT / "docs" / "media" / "demo.gif"
 
@@ -328,7 +329,9 @@ def test_diagram_labels_avoid_characters_mermaid_misreads() -> None:
 # --- Links, GIF slot and hygiene ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", [README, COMMAND_GUIDE], ids=["README", "command-guide"])
+@pytest.mark.parametrize(
+    "path", [README, COMMAND_GUIDE, TRACES_DOC], ids=["README", "command-guide", "traces"]
+)
 def test_every_relative_link_and_anchor_resolves(path: Path) -> None:
     assert _unresolved(path) == []
 
@@ -350,7 +353,9 @@ def test_demo_section_comes_last() -> None:
     assert headings[-1] == "Demo", f"the Demo section (Story 7.1) ends the README: {headings}"
 
 
-@pytest.mark.parametrize("path", [README, COMMAND_GUIDE], ids=["README", "command-guide"])
+@pytest.mark.parametrize(
+    "path", [README, COMMAND_GUIDE, TRACES_DOC], ids=["README", "command-guide", "traces"]
+)
 def test_docs_hold_no_local_paths_emails_or_gendered_pronouns(path: Path) -> None:
     text = _text(path)
     assert "/Users/" not in text

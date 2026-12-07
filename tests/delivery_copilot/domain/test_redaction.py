@@ -240,3 +240,10 @@ def test_literal_secret_is_stripped_before_matching() -> None:
 )
 def test_hex_ids_containing_a_pooled_name_are_kept(redactor: Redactor, identifier: str) -> None:
     assert redactor.redact(identifier) == identifier
+
+
+def test_extra_names_are_redacted_as_people_besides_the_pools() -> None:
+    redactor = Redactor.from_name_pools(extra_names=("Quorbel", " ", "Vintrask"))
+
+    assert redactor.redact("Quorbel Vintrask met Ada") == "[PERSON] met [PERSON]"
+    assert Redactor.from_name_pools().redact("Quorbel met Ada") == "Quorbel met [PERSON]"
